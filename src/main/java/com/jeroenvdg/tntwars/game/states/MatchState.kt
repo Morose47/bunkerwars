@@ -26,6 +26,7 @@ import org.bukkit.boss.BarColor
 import org.bukkit.boss.BarStyle
 import org.bukkit.boss.BossBar
 import org.bukkit.entity.TNTPrimed
+import TestRound
 
 class MatchState : BaseGameState() {
 
@@ -318,6 +319,11 @@ class MatchState : BaseGameState() {
 
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
         val isCoreDefense = GameManager.instance.activeMap.getMapData().isCoreDefense()
+        val isTestRound = GameManager.instance.activeGamemode is TestRound
+
+        if (isTestRound) {
+            return
+        }
 
         if (isCoreDefense) {
             CoreDefense.instance?.overchargeManager?.clearOvercharge(
