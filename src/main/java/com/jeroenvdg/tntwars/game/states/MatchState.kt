@@ -1,0 +1,386 @@
+package com.jeroenvdg.tntwars.game.states
+
+import com.jeroenvdg.minigame_utilities.Scheduler
+import com.jeroenvdg.minigame_utilities.Soundial
+import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.tntwars.EventBus
+import com.jeroenvdg.tntwars.InfluenceType
+import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.MatchEndReason
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.TeamSelectMode
+import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
+import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.managers.mapManager.RegionType
+import com.jeroenvdg.tntwars.misc.PlayerDeathContext
+import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.player.TNTWarsPlayer
+import com.jeroenvdg.tntwars.player.gameContexts.ClassicGameContext
+import com.sk89q.worldedit.bukkit.BukkitAdapter
+import kotlin.math.max
+import kotlin.math.round
+import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
+import org.bukkit.boss.BarColor
+import org.bukkit.boss.BarStyle
+import org.bukkit.boss.BossBar
+import org.bukkit.entity.TNTPrimed
+
+class MatchState : BaseGameState() {
+
+    companion object {
+        val tournamentModeConfig
+            get() = TNTWars.instance.config.gameConfig.tournamentMode
+    }
+
+    override val playerContextProvider = ClassicGameContext.Provider()
+    override val teamSelectMode
+        get() = TeamSelectMode.Join
+
+    private var maxLives = 0
+    private val teamLives = hashMapOf<Team, Int>()
+    private var bossbar: BossBar? = null
+    private var timeLeft = 0
+    private var debugTickCounter = 0
+    private var isGlowing = false
+    private val glowingTime = 45
+    private var glowingUntil = 0
+
+    override fun onActivate() {
+        GameManager.instance.sendQueuedPlayersToTeams()
+        PlayerManager.instance.updatePlayerVisibility()
+
+        val playerCount = Team.Red.usersInTeam().size + Team.Blue.usersInTeam().size
+
+        maxLives =
+                if (tournamentModeConfig.enabled) {
+                    tournamentModeConfig.lives
+                } else {
+                    when {
+                        playerCount <= 6 -> 8
+                        playerCount <= 10 -> 12
+                        else -> 15
+                    }
+                }
+
+        if (GameManager.instance.activeMap.getMapData().gamemodeName == "Bunker Wars") {
+            teamLives[Team.Red] = maxLives * 2
+        } else {
+            teamLives[Team.Red] = maxLives
+        }
+
+        teamLives[Team.Blue] = maxLives
+
+        EventBus.onPlayerDeath += ::handlePlayerDeath
+        EventBus.onPlayerTeamChanged += ::handleTeamChanged
+        EventBus.onPlayerJoined += ::handlePlayerJoined
+        EventBus.onPlayerLeft += ::handlePlayerLeft
+        EventBus.onAdminGameInfluence += ::handleGameInfluence
+
+        gameManager.activeMap.startedTime = System.currentTimeMillis()
+
+        timeLeft = TNTWars.instance.config.gameConfig.matchTime
+
+        startCoroutine { countdownRoutine() }
+    }
+
+    override fun onDeactivate() {
+        // 🎯 HOOK: Safeguard cleanup to clear boss bars and glow frameworks instantly
+        CoreDefense.instance?.onEnd()
+
+        teamLives.clear()
+        if (bossbar != null) {
+            bossbar!!.removeAll()
+            bossbar!!.isVisible = false
+            bossbar = null
+        }
+        EventBus.onPlayerDeath -= ::handlePlayerDeath
+        EventBus.onPlayerTeamChanged -= ::handleTeamChanged
+        EventBus.onPlayerJoined -= ::handlePlayerJoined
+        EventBus.onPlayerLeft -= ::handlePlayerLeft
+        EventBus.onAdminGameInfluence -= ::handleGameInfluence
+    }
+
+    fun getTeamLives(team: Team): Int? {
+        return teamLives[team]
+    }
+
+    fun getTimeLeft(): Int {
+        return timeLeft
+    }
+
+    fun gracePeriodShield() {
+        val gameMap = gameManager.activeMap
+
+        if (gameMap.gracePeriodTicks <= 0) return
+
+        val world = PlayerManager.instance.players.firstOrNull()?.bukkitPlayer?.world ?: return
+
+        val walls = gameMap.getMapData().regions.filter { it.type == RegionType.Wall }
+        if (walls.isEmpty()) return
+
+        val tntEntities = world.getEntitiesByClass(TNTPrimed::class.java)
+
+        for (tnt in tntEntities) {
+            val tntLocation = tnt.location
+            val tntVector = BukkitAdapter.asBlockVector(tntLocation)
+
+            for (mapRegion in walls) {
+                val region = mapRegion.region ?: continue
+
+                if (region.contains(tntVector)) {
+                    tnt.remove()
+                    break
+                }
+            }
+        }
+    }
+
+    private suspend fun countdownRoutine() {
+        val map = gameManager.activeMap
+        val walls = map.getMapData().regions.filter { it.type == RegionType.Wall }
+        val runningGamemode = gameManager.activeGamemode
+
+        var completedNormally = false
+
+        try {
+            TNTWars.instance.mapMechanicManager.handleMatchStart(map.name)
+            runningGamemode?.onTick()
+
+            while (map.gracePeriodTicks > 0) {
+                if (walls.isEmpty()) {
+                    Bukkit.broadcast(
+                            Textial.bc.format(
+                                    "Warning! Could not start grace period: No walls defined"
+                            )
+                    )
+                    break
+                }
+
+                Bukkit.broadcast(
+                        Textial.info.format(
+                                "The match has started with a &p${round(map.gracePeriodTicks / 60.0 / 20.0 * 10.0) / 10.0}&r minute grace period"
+                        )
+                )
+                map.protectedRegions.addAll(walls)
+
+                val name = Component.text("Grace Period: ")
+                bossbar = Bukkit.createBossBar(name.content(), BarColor.GREEN, BarStyle.SEGMENTED_6)
+                val currentBossbar = this.bossbar!!
+
+                for (user in PlayerManager.instance.players) {
+                    currentBossbar.addPlayer(user.bukkitPlayer)
+                }
+                currentBossbar.isVisible = true
+
+                for (i in map.gracePeriodTicks downTo 0) {
+                    if (gameManager.activeGamemode != runningGamemode) break
+
+                    gracePeriodShield()
+
+                    val format =
+                            when (i) {
+                                2 * 60 * 20, 3 * 60 * 20, 4 * 60 * 20, 5 * 60 * 20 ->
+                                        "&p${i / 60 / 20}&r minutes"
+                                2 * 20, 3 * 20, 4 * 20, 5 * 20, 10 * 20, 30 * 20, 60 * 20 ->
+                                        "&p${i / 20}&r seconds"
+                                1 * 20 -> "&p1&r second"
+                                else -> null
+                            }
+
+                    if (format != null) {
+                        Bukkit.broadcast(Textial.bc.format("Grace period ends in $format"))
+                        Soundial.playAll(Soundial.Countdown)
+                    }
+
+                    if (i > 60 * 20) {
+                        currentBossbar.setTitle(
+                                "Grace Period: §a${round(i / 60f / 20f * 10) / 10}§r minutes"
+                        )
+                    } else {
+                        currentBossbar.setTitle("Grace Period: §a${max(i / 20, 1)}§r seconds")
+                    }
+                    currentBossbar.progress = i / map.gracePeriodTicks.toDouble()
+                    Scheduler.delay(1)
+                }
+
+                bossbar?.removeAll()
+                bossbar = null
+
+                if (gameManager.activeGamemode != runningGamemode) break
+
+                map.protectedRegions.removeAll(walls)
+                runningGamemode?.onGracePeriodEnd()
+                break
+            }
+
+            if (gameManager.activeGamemode != runningGamemode) return
+
+            Bukkit.broadcast(Textial.bc.format("The match has started"))
+            Soundial.playAll(Soundial.MatchStarted)
+
+            while (timeLeft > 0) {
+                if (runningGamemode?.isActive == false ||
+                                gameManager.activeGamemode != runningGamemode
+                ) {
+                    break
+                }
+
+                timeLeft--
+                Scheduler.delay(20)
+
+                runningGamemode?.onTick()
+
+                val didDoMessage =
+                        when (timeLeft) {
+                            20 * 60 ->
+                                    Bukkit.broadcast(
+                                            Textial.info.format("Game ends in &p20&r minutes")
+                                    )
+                            15 * 60 ->
+                                    Bukkit.broadcast(
+                                            Textial.info.format("Game ends in &p15&r minutes")
+                                    )
+                            10 * 60 ->
+                                    Bukkit.broadcast(
+                                            Textial.info.format("Game ends in &p10&r minutes")
+                                    )
+                            5 * 60 ->
+                                    Bukkit.broadcast(
+                                            Textial.info.format("Game ends in &p5&r minutes")
+                                    )
+                            1 * 60 ->
+                                    Bukkit.broadcast(
+                                            Textial.info.format("Game ends in &p1&r minutes")
+                                    )
+                            30 ->
+                                    Bukkit.broadcast(
+                                            Textial.info.format("Game ends in &p30&r seconds")
+                                    )
+                            10 ->
+                                    Bukkit.broadcast(
+                                            Textial.info.format("Game ends in &p10&r seconds")
+                                    )
+                            5 -> Bukkit.broadcast(Textial.info.format("Game ends in &p5&r seconds"))
+                            4 -> Bukkit.broadcast(Textial.info.format("Game ends in &p4&r seconds"))
+                            3 -> Bukkit.broadcast(Textial.info.format("Game ends in &p3&r seconds"))
+                            2 -> Bukkit.broadcast(Textial.info.format("Game ends in &p2&r seconds"))
+                            1 -> Bukkit.broadcast(Textial.info.format("Game ends in &p1&r second"))
+                            else -> null
+                        } != null
+
+                if (didDoMessage) {
+                    Soundial.playAll(Soundial.Countdown)
+                }
+
+                if (timeLeft <= 0) {
+                    completedNormally = true
+                    break
+                }
+            }
+        } catch (e: Exception) {
+            // 🎯 THIS WILL LOG WHATEVER IS SILENTLY CRASHING YOUR TIMER
+            Bukkit.getLogger().severe("[TNTWars] ERROR: Countdown routine crashed!")
+            e.printStackTrace()
+        } finally {
+            TNTWars.instance.mapMechanicManager.handleMatchEnd()
+            map.protectedRegions.removeAll(walls)
+
+            if (completedNormally) {
+                if (runningGamemode != null) {
+                    try {
+                        runningGamemode.onTimeOut()
+                    } catch (e: Exception) {
+                        GameManager.instance.endMatch(MatchEndReason.TimeLimitReached)
+                    }
+                } else {
+                    GameManager.instance.endMatch(MatchEndReason.TimeLimitReached)
+                }
+            } else {
+                GameManager.instance.endMatch(MatchEndReason.TimeLimitReached)
+            }
+
+            if (runningGamemode != null && gameManager.activeGamemode == runningGamemode) {
+                runningGamemode.onEnd()
+            }
+
+            bossbar?.removeAll()
+            bossbar = null
+        }
+    }
+
+    private suspend fun disableJoinRoutine() {
+        gameManager.setTeamSelectMode(TeamSelectMode.TempDisable)
+        Scheduler.delay(1 * 60 * 20)
+        gameManager.setTeamSelectMode(TeamSelectMode.Join)
+    }
+
+    private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
+        val isCoreDefense = GameManager.instance.activeMap.getMapData().isCoreDefense()
+
+        if (isCoreDefense) {
+            CoreDefense.instance?.overchargeManager?.clearOvercharge(
+                    deathContext.user.bukkitPlayer,
+                    "&cYou died and lost your overcharge!"
+            )
+            return
+        }
+
+        val user = deathContext.user
+        teamLives[user.team] = teamLives[user.team]!! - 1
+        if (teamLives[user.team]!! > 0) return
+
+        if (user.team == Team.Blue) {
+            val isFlawless = teamLives[Team.Red] == maxLives
+            if (isFlawless) EventBus.onFlawlessMatchEnded.invoke(Team.Red)
+            gameManager.endMatch(MatchEndReason.RedTeamWon)
+        } else {
+            val isFlawless = teamLives[Team.Blue] == maxLives
+            if (isFlawless) EventBus.onFlawlessMatchEnded.invoke(Team.Blue)
+            gameManager.endMatch(MatchEndReason.BlueTeamWon)
+        }
+    }
+
+    private fun handleTeamChanged(user: TNTWarsPlayer, oldTeam: Team) {
+        PlayerManager.instance.updatePlayerVisibility(user)
+
+        if (oldTeam == Team.Blue) {
+            user.bukkitPlayer.removePotionEffect(org.bukkit.potion.PotionEffectType.GLOWING)
+            return
+        }
+
+        (GameManager.instance.activeGamemode as? DefenseGameMode)?.applyGlow(user)
+    }
+
+    private fun handlePlayerJoined(user: TNTWarsPlayer) {
+        if (bossbar == null) return
+        bossbar!!.addPlayer(user.bukkitPlayer)
+
+        (GameManager.instance.activeGamemode as? DefenseGameMode)?.applyGlow(user)
+    }
+
+    private fun handlePlayerLeft(user: TNTWarsPlayer) {
+        if (bossbar != null) bossbar!!.removePlayer(user.bukkitPlayer)
+
+        (GameManager.instance.activeGamemode as? DefenseGameMode)?.removeGlow(user)
+
+        if (!user.team.isGameTeam) return
+        if (user.team.usersInTeam().isNotEmpty()) return
+        gameManager.endMatch(MatchEndReason.NotEnoughPlayers)
+    }
+
+    private fun handleGameInfluence(influenceType: InfluenceType, data: List<Any>) {
+        when (influenceType) {
+            InfluenceType.setLives -> {
+                val team = data[0] as Team
+                val lives = data[1] as Int
+                teamLives[team] = lives
+            }
+            InfluenceType.setTimer -> {
+                timeLeft = (data[0] as Int) * 60
+            }
+            else -> {}
+        }
+    }
+}
