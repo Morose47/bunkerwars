@@ -1,8 +1,8 @@
-# TNTWars Plugin
+# BunkerWars Plugin
 
 ⚠️ WARNING Read and understand the statement underneath ⚠️
 
-This is the open source version of the [Cubedcraft](https://cubedcraft.com) TNTWars plugin.
+This is a modified version of the open source version of the [Cubedcraft](https://cubedcraft.com) TNTWars plugin.
 This is still a W.I.P. version and not made for generic minigame servers. It is designed to take **FULL CONTROL** 
 over the server's players & state. This might change in future versions but for the time being, it will not change.
 

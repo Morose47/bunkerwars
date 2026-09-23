@@ -39,3 +39,4 @@ build/
 
 ### Debug server ###
 .server
+compile.sh
