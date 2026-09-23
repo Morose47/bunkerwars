@@ -6,6 +6,7 @@ import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
@@ -109,6 +110,10 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         Audience.audience(PlayerManager.instance.players.map { it.bukkitPlayer }).showTitle(title)
         Bukkit.broadcast(matchEndReason.message)
         Soundial.playAll(Soundial.MatchEnded, 1f)
+
+        if (activeGamemode is TestRound) {
+            return false
+        }
 
         val playerStatsManager = PlayerStatsManager.instance
         val mostValuablePlayer = playerStatsManager.getMostValuablePlayer()

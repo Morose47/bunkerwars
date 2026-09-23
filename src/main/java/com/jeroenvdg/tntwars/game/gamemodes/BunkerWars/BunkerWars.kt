@@ -69,7 +69,7 @@ class BunkerWars : DefenseGameMode() {
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
-        println("Bunker Wars initiated!")
+        println("Bunker Wars initiated! on ${map.worldName}")
         if (instance != null && instance != this) {
             instance?.onEnd()
         }

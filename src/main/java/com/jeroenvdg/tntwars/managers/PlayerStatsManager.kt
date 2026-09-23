@@ -1,18 +1,20 @@
 package com.jeroenvdg.tntwars.managers
 
-import com.jeroenvdg.tntwars.EventBus
-import com.jeroenvdg.tntwars.RewardConfig
-import com.jeroenvdg.tntwars.TNTWars
-import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.misc.PlayerDeathContext
-import com.jeroenvdg.tntwars.player.TNTWarsPlayer
-import com.jeroenvdg.tntwars.player.PlayerManager
-import com.jeroenvdg.tntwars.services.playerStats.IPlayerStatsService
-import com.jeroenvdg.tntwars.services.playerStats.RoundData
-import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
 import com.jeroenvdg.minigame_utilities.Debug
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.launchCoroutine
+import com.jeroenvdg.tntwars.EventBus
+import com.jeroenvdg.tntwars.RewardConfig
+import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.misc.PlayerDeathContext
+import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.player.TNTWarsPlayer
+import com.jeroenvdg.tntwars.services.playerStats.IPlayerStatsService
+import com.jeroenvdg.tntwars.services.playerStats.RoundData
+import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
 import kotlinx.coroutines.Job
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
@@ -20,10 +22,14 @@ import org.bukkit.Bukkit
 class PlayerStatsManager {
 
     companion object {
-        val instance get() = TNTWars.instance.playerStatsManager
-        val winRewards get() = TNTWars.instance.config.rewardConfig.winRewards
-        val killRewards get() = TNTWars.instance.config.rewardConfig.killRewards
-        val config get() = TNTWars.instance.config;
+        val instance
+            get() = TNTWars.instance.playerStatsManager
+        val winRewards
+            get() = TNTWars.instance.config.rewardConfig.winRewards
+        val killRewards
+            get() = TNTWars.instance.config.rewardConfig.killRewards
+        val config
+            get() = TNTWars.instance.config
     }
 
     private val summaryMap = HashMap<UserIdentifier, PlayerRoundSummary>()
@@ -60,25 +66,38 @@ class PlayerStatsManager {
     fun sendRoundSummaries() {
         val lineComponent = Textial.msg.format("&7&m        &r &pRound Summary &8&m        &r")
         for ((userIdentifier, summary) in summaryMap) {
-            val component = Component.text()
-                .append(lineComponent).appendNewline()
+            val component = Component.text().append(lineComponent).appendNewline()
 
-            if(config.gameConfig.tournamentMode.enabled) {
+            if (config.gameConfig.tournamentMode.enabled) {
                 val mostValuablePlayers = getMostValuablePlayers(3)
                 for ((index, mvp) in mostValuablePlayers.withIndex()) {
-                    component.append(
-                        Textial.msg.format(" ${getMvpColor(index)}${circledNumberUnicode(index + 1)} &${mvp.team.primaryColor.char}${mvp.bukkitPlayer.name} &7(${summary.kills} kills)")
-                    ).appendNewline()
+                    component
+                            .append(
+                                    Textial.msg.format(
+                                            " ${getMvpColor(index)}${circledNumberUnicode(index + 1)} &${mvp.team.primaryColor.char}${mvp.bukkitPlayer.name} &7(${summary.kills} kills)"
+                                    )
+                            )
+                            .appendNewline()
                 }
             } else {
-                val mostValuablePlayers = getMostValuablePlayer();
+                val mostValuablePlayers = getMostValuablePlayer()
                 component
-                    .append(Textial.msg.format(" &fMatch MVP: &p${mostValuablePlayers?.bukkitPlayer?.name}")).appendNewline()
-                    .append(Textial.msg.format(" ")).appendNewline()
-                    .append(Textial.msg.format(" &fKills: &p${summary.kills}")).appendNewline()
-                    .append(Textial.msg.format(" &fDeaths: &p${summary.deaths}")).appendNewline()
-                    .append(Textial.msg.format(" &fCoins: &p${summary.coins}")).appendNewline()
-                    .append(Textial.msg.format(" &fScore: &p${summary.score}")).appendNewline()
+                        .append(
+                                Textial.msg.format(
+                                        " &fMatch MVP: &p${mostValuablePlayers?.bukkitPlayer?.name}"
+                                )
+                        )
+                        .appendNewline()
+                        .append(Textial.msg.format(" "))
+                        .appendNewline()
+                        .append(Textial.msg.format(" &fKills: &p${summary.kills}"))
+                        .appendNewline()
+                        .append(Textial.msg.format(" &fDeaths: &p${summary.deaths}"))
+                        .appendNewline()
+                        .append(Textial.msg.format(" &fCoins: &p${summary.coins}"))
+                        .appendNewline()
+                        .append(Textial.msg.format(" &fScore: &p${summary.score}"))
+                        .appendNewline()
             }
 
             component.append(lineComponent)
@@ -106,26 +125,34 @@ class PlayerStatsManager {
     private fun getMostValuablePlayers(amount: Int): List<TNTWarsPlayer> {
         val availableMVPs = summaryMap.filter { PlayerManager.instance.get(it.key) != null }
         return availableMVPs
-            .entries
-            .sortedByDescending { it.value.kills }
-            .take(amount)
-            .mapNotNull { (uuid, _) -> PlayerManager.instance.get(uuid) }
+                .entries
+                .sortedByDescending { it.value.kills }
+                .take(amount)
+                .mapNotNull { (uuid, _) -> PlayerManager.instance.get(uuid) }
     }
 
     fun getPlayers(): List<TNTWarsPlayer> {
-        return summaryMap
-            .entries
-            .sortedByDescending { it.value.kills }
-            .toList()
-            .mapNotNull { (uuid, _) -> PlayerManager.instance.get(uuid) }
+        return summaryMap.entries.sortedByDescending { it.value.kills }.toList().mapNotNull {
+                (uuid, _) ->
+            PlayerManager.instance.get(uuid)
+        }
     }
 
     fun saveAllUsers(): Job {
         return launchCoroutine {
-            val users = summaryMap.filter { PlayerManager.instance.get(it.key) != null }.map { val user = PlayerManager.instance.get(it.key)!!; Pair(user, user.stats) }
+            val users =
+                    summaryMap.filter { PlayerManager.instance.get(it.key) != null }.map {
+                        val user = PlayerManager.instance.get(it.key)!!
+                        Pair(user, user.stats)
+                    }
             val saveResult = IPlayerStatsService.current().saveBulk(users)
             if (saveResult.isFailure) {
-                Debug.error(Exception("Bulk save failed! THE ROOM IS ON FIRE", saveResult.exceptionOrNull()))
+                Debug.error(
+                        Exception(
+                                "Bulk save failed! THE ROOM IS ON FIRE",
+                                saveResult.exceptionOrNull()
+                        )
+                )
             }
         }
     }
@@ -134,16 +161,25 @@ class PlayerStatsManager {
         return launchCoroutine {
             val saveResult = IPlayerStatsService.current().save(user, user.stats)
             if (saveResult.isFailure) {
-                Debug.error(Exception("Save failed! THE ROOM IS ON FIRE", saveResult.exceptionOrNull()))
+                Debug.error(
+                        Exception("Save failed! THE ROOM IS ON FIRE", saveResult.exceptionOrNull())
+                )
             }
         }
     }
 
     fun saveRoundSummary(roundData: RoundData): Job {
         return launchCoroutine {
-            val saveResult = IPlayerStatsService.current().saveRoundSummary(roundData, summaryMap.filter { it.value.team.isGameTeam }.toList())
+            val saveResult =
+                    IPlayerStatsService.current()
+                            .saveRoundSummary(
+                                    roundData,
+                                    summaryMap.filter { it.value.team.isGameTeam }.toList()
+                            )
             if (saveResult.isFailure) {
-                Debug.error(Exception("Save failed! THE ROOM IS ON FIRE", saveResult.exceptionOrNull()))
+                Debug.error(
+                        Exception("Save failed! THE ROOM IS ON FIRE", saveResult.exceptionOrNull())
+                )
             }
         }
     }
@@ -163,12 +199,20 @@ class PlayerStatsManager {
     }
 
     fun addDeath(user: TNTWarsPlayer) {
+        if (GameManager.instance.activeGamemode is TestRound) {
+            return
+        }
+
         user.stats.deaths++
         user.stats.killSteak = 0
         summaryMap[user.identifier]!!.deaths++
     }
 
     fun addWin(user: TNTWarsPlayer) {
+        if (GameManager.instance.activeGamemode is TestRound) {
+            return
+        }
+
         user.stats.wins++
         applyRewards(user, winRewards)
     }
@@ -178,6 +222,10 @@ class PlayerStatsManager {
     }
 
     fun removeCoins(user: TNTWarsPlayer, coins: Int) {
+        if (GameManager.instance.activeGamemode is TestRound) {
+            return
+        }
+
         user.stats.coins -= coins
     }
 
@@ -198,12 +246,20 @@ class PlayerStatsManager {
     }
 
     private fun addScore(user: TNTWarsPlayer, score: Int) {
+        if (GameManager.instance.activeGamemode is TestRound) {
+            return
+        }
+
         user.stats.score += score
         summaryMap[user.identifier]!!.score += score
         user.updateRank()
     }
 
     private fun addRoundStats(user: TNTWarsPlayer) {
+        if (GameManager.instance.activeGamemode is TestRound) {
+            return
+        }
+
         if (summaryMap[user.identifier] != null) return
         summaryMap[user.identifier] = PlayerRoundSummary(user.team)
     }
