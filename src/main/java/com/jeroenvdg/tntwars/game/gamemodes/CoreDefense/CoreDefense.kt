@@ -50,7 +50,7 @@ class CoreDefense : DefenseGameMode(), Listener {
                         "                  &6&l✦ CORE DEFENSE OBJECTIVES ✦",
                         "",
                         " &b&l▶ WATER",
-                        " &7- When TNT explodes in water, &c75% &7of the damage is reduced instead of 100%",
+                        " &7- When TNT explodes in water, &c95% &7of the damage is reduced instead of 100%",
                         " &7- If a core is submerged in water it takes &c50% &7less damage.",
                         " &7- This only affects TNT from enemies, your cannons are safe.",
                         "",

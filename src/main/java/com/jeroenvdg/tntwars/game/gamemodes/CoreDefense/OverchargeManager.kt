@@ -131,7 +131,6 @@ class OverchargeManager(val parent: CoreDefense) : Listener {
         val task =
                 object : BukkitRunnable() {
                     override fun run() {
-                        // 3. Self-cancel safety net if the match is no longer running
                         if (!parent.isActive) {
                             cancel()
                             return
@@ -272,7 +271,7 @@ class OverchargeManager(val parent: CoreDefense) : Listener {
 
         Bukkit.broadcast(
                 Textial.info(
-                        "&a&l⚡ AN &e&lOVERCHARGE PLATFORM &a&lHAS SPAWNED! Defenders have 30 seconds to reach it!"
+                        "&a&l⚡ AN &e&lOVERCHARGE PLATFORM &a&lHAS SPAWNED NEAR &9&l${targetPlayer.bukkitPlayer.name}&a&l! Defenders have 30 seconds to reach it!"
                 )
         )
 

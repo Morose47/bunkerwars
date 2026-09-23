@@ -258,6 +258,7 @@ class GameCommand : CommandHandler() {
 
     private fun loadMap(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
+        
         TNTWars.instance.gameManager.loadMap(map)
         sender.sendMessage(data.format("Loaded map &p${map.id}"))
     }

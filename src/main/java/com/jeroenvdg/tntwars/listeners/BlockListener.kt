@@ -240,9 +240,7 @@ class BlockListener : Listener {
 
     @EventHandler
     fun onWaterFreeze(event: BlockFormEvent) {
-        // When weather tries to change a block, check if it's trying to create Ice
         if (event.newState.type == Material.ICE) {
-            // Cancel it so the water remains water
             event.isCancelled = true
         }
     }
