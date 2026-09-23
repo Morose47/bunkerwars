@@ -334,11 +334,20 @@ class MatchState : BaseGameState() {
         if (user.team == Team.Blue) {
             val isFlawless = teamLives[Team.Red] == maxLives
             if (isFlawless) EventBus.onFlawlessMatchEnded.invoke(Team.Red)
-            gameManager.endMatch(MatchEndReason.RedTeamWon)
+
+            if (GameManager.instance.activeGamemode is DefenseGameMode) {
+                gameManager.endMatch(MatchEndReason.AttackersWon)
+            } else {
+                gameManager.endMatch(MatchEndReason.RedTeamWon)
+            }
         } else {
             val isFlawless = teamLives[Team.Blue] == maxLives
             if (isFlawless) EventBus.onFlawlessMatchEnded.invoke(Team.Blue)
-            gameManager.endMatch(MatchEndReason.BlueTeamWon)
+            if (GameManager.instance.activeGamemode is DefenseGameMode) {
+                gameManager.endMatch(MatchEndReason.DefendersWon)
+            } else {
+                gameManager.endMatch(MatchEndReason.BlueTeamWon)
+            }
         }
     }
 

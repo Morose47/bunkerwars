@@ -55,7 +55,7 @@ class Nexus : DefenseGameMode() {
                         "",
                         " &e&l ✍️ BLOCK CHANGES",
                         " &7 - &eSponges &7have double the absorption radius, can unwaterlog blocks, and remove bubble columns",
-                        " &7 - Waterlogged blocks have 90% damage reduction instead of 100%"
+                        " &7 - Waterlogged blocks have 90% damage reduction instead of 100%",
                         "",
                         " &b&l ✍️ ITEM CHANGES",
                         " &7 - &9&lDefenders &7have access to TNT dispensers so they can shoot down incoming flying machines",

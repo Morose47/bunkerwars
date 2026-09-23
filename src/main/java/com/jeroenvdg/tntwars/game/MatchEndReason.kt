@@ -27,11 +27,23 @@ enum class MatchEndReason(val teamThatWon: Team?, val message: Component, val ti
     ),
     RedTeamWon(
         teamThatWon = Team.Red,
+        message = Textial.deserialize("&cRed Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &c&lRed Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&7Better luck next time, blue team")
+    ),
+    BlueTeamWon(
+        teamThatWon = Team.Blue,
+        message = Textial.deserialize("&9Blue Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &9&lBlue Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&7Better luck next time, red team")
+    ),
+    AttackersWon(
+        teamThatWon = Team.Red,
         message = Textial.deserialize("&cThe Attackers &ahave won!"),
         title = deserialize("&6\uD83E\uDDE8 &c&lThe Attackers Won &6\uD83E\uDDE8"),
         subtitle = deserialize("&7Better luck next time, defenders")
     ),
-    BlueTeamWon(
+    DefendersWon(
         teamThatWon = Team.Blue,
         message = Textial.deserialize("&9The Defenders &ahave won!"),
         title = deserialize("&6\uD83E\uDDE8 &9&lThe Defenders Won &6\uD83E\uDDE8"),

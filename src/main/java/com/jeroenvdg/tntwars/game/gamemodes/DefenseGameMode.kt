@@ -417,6 +417,6 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     override fun onTimeOut() {
-        GameManager.instance.endMatch(MatchEndReason.BlueTeamWon)
+        GameManager.instance.endMatch(MatchEndReason.DefendersWon)
     }
 }
