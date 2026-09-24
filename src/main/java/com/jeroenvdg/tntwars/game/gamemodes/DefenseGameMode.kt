@@ -318,19 +318,19 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     @EventHandler
-    private fun onSpongeAbsorb(event: SpongeAbsorbEvent) {
+    fun onSpongeAbsorb(event: SpongeAbsorbEvent) {
         event.isCancelled = true
         executeCustomAbsorb(event.block)
     }
 
     @EventHandler
-    private fun onSpongePlace(event: BlockPlaceEvent) {
+    fun onSpongePlace(event: BlockPlaceEvent) {
         if (event.block.type == Material.SPONGE) {
             executeCustomAbsorb(event.block)
         }
     }
 
-    private fun executeCustomAbsorb(sponge: Block) {
+    fun executeCustomAbsorb(sponge: Block) {
         val maxRadius = 14
         val maxBlocks = 4500
 
