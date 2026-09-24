@@ -22,6 +22,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     val regions = mutableListOf<MapRegion>()
     var itemMaterial = Material.AIR
     var creator = "CubedCraft"
+    var spongeRadius = 14
     var worldName = managedWorld.worldName
 
     // ==========================================
@@ -60,7 +61,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         }
 
         isExperimental = section.getBoolean("isExperimental")
-        gamemodeName = section.getString("gamemodeName", "Classic")!!
+        gamemodeName = section.getString("gamemodeName", "Bunker Wars")!!
         voidHeight = section.getInt("voidHeight", 0)
         tntStrength = section.getDouble("tntStrength", -1.0).toFloat()
         tntCount = section.getInt("tntCount", -1)
@@ -68,6 +69,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         gracePeriodTicks = section.getInt("gracePeriodTicks", -1)
         itemMaterial = Material.getMaterial(section.getString("material", "AIR")!!) ?: Material.AIR
         creator = section.getString("creator", "CubedCraft")!!
+        spongeRadius = section.getInt("spongeRadius", 14)
 
         // 🛡️ Only run Core Defense dynamic calculations if active
         if (isCoreDefense()) {

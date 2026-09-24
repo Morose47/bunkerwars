@@ -331,7 +331,8 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     fun executeCustomAbsorb(sponge: Block) {
-        val maxRadius = 14
+        val maxRadius = activeMap!!.spongeRadius
+
         val maxBlocks = 4500
 
         val queue: Queue<Block> = LinkedList()
