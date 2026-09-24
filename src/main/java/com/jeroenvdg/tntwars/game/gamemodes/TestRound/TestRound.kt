@@ -27,12 +27,10 @@ class TestRound : Gamemode {
     override val id = "Test Round"
     override val displayName = "§a§lTest Round"
     override val isActive: Boolean
-    get() = instance == this
-    
+        get() = instance == this
+
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
-    
-    private var lastPastedTime: Int = -1
 
     private fun broadcastMatchRules() {
         val lines =
@@ -79,33 +77,59 @@ class TestRound : Gamemode {
 
         val timeLeft = GameManager.instance.getTimeLeft()
 
-        if (timeLeft > 0 && timeLeft <= 1200 && timeLeft % 600 == 0 && lastPastedTime != timeLeft) {
-            lastPastedTime = timeLeft
-
+        if (timeLeft > 0 && timeLeft % 600 == 0) {
             Bukkit.broadcast(Textial.info.format("&aTargets are regenerating"))
 
             val schemFile = File(TNTWars.instance.dataFolder, "firing_range_targets.schem")
             if (!schemFile.exists()) {
-                println("Schematic file not found at: ${schemFile.path}")
+                Bukkit.broadcast(
+                        Textial.info.format("&cSchematic file not found at: ${schemFile.path}")
+                )
                 return
             }
 
-            val format = ClipboardFormats.findByFile(schemFile) ?: return
-            val clipboard =
-                    format.getReader(FileInputStream(schemFile)).use { reader -> reader.read() }
+            // 1. Detect format (with explicit error handling instead of silent return)
+            val format = ClipboardFormats.findByFile(schemFile)
+            if (format == null) {
+                Bukkit.broadcast(
+                        Textial.info.format(
+                                "&cFAWE could not detect format for ${schemFile.name}! Check file extension/header."
+                        )
+                )
+                return
+            }
 
-            val weWorld = BukkitAdapter.adapt(matchWorld)
-            val targetVector = BlockVector3.at(0, 121, 0)
+            // 2. Validate matchWorld
+            val currentWorld = matchWorld
+            if (currentWorld == null) {
+                Bukkit.broadcast(
+                        Textial.info.format("&cmatchWorld is null! Cannot paste schematic.")
+                )
+                return
+            }
 
-            WorldEdit.getInstance().newEditSession(weWorld).use { editSession ->
-                val operation =
-                        ClipboardHolder(clipboard)
-                                .createPaste(editSession)
-                                .to(targetVector)
-                                .ignoreAirBlocks(true)
-                                .build()
+            // 3. Wrap FAWE operations in try-catch to log any WorldEdit exceptions
+            try {
+                val clipboard =
+                        format.getReader(FileInputStream(schemFile)).use { reader -> reader.read() }
+                val weWorld = BukkitAdapter.adapt(currentWorld)
+                val targetVector = BlockVector3.at(0, 121, 0)
 
-                Operations.complete(operation)
+                WorldEdit.getInstance().newEditSession(weWorld).use { editSession ->
+                    val operation =
+                            ClipboardHolder(clipboard)
+                                    .createPaste(editSession)
+                                    .to(targetVector)
+                                    .ignoreAirBlocks(true)
+                                    .build()
+
+                    Operations.complete(operation)
+                }
+
+                Bukkit.broadcast(Textial.info.format("&aTargets regenerated"))
+            } catch (e: Exception) {
+                Bukkit.broadcast(Textial.info.format("&cError pasting schematic: ${e.message}"))
+                e.printStackTrace()
             }
         }
     }

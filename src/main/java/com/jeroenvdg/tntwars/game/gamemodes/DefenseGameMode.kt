@@ -128,7 +128,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
 
     override fun onStart(map: TNTWarsMap, world: World) {
         this.activeMap = map
-        this.matchWorld = world60
+        this.matchWorld = world
 
         buildWallCache()
         val pm = Bukkit.getPluginManager()
