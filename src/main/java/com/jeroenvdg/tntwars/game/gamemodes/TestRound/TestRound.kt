@@ -32,6 +32,8 @@ class TestRound : Gamemode {
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
 
+    var isFirstTick = true
+
     private fun broadcastMatchRules() {
         val lines =
                 arrayOf(
@@ -45,7 +47,7 @@ class TestRound : Gamemode {
                         " &7 - Your stats during this round will not be tracked",
                         "",
                         " &e&l ✍️ SHOP CHANGES",
-                        " &7 - All platforms are free",
+                        " &7 - All platforms are free, the prices are the same but you don't lose any coins",
                         "",
                         " &b&l ✍️ MAP CHANGES",
                         " &7 - Every 10 minutes the blue side of the map will regenerate",
@@ -66,6 +68,7 @@ class TestRound : Gamemode {
 
         this.activeMap = map
         this.matchWorld = world
+        this.isFirstTick = true
 
         PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user -> user.team = Team.Red }
 
@@ -74,6 +77,11 @@ class TestRound : Gamemode {
 
     override fun onTick() {
         PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user -> user.team = Team.Red }
+
+        if (isFirstTick) {
+            isFirstTick = false
+            return
+        }
 
         val timeLeft = GameManager.instance.getTimeLeft()
 

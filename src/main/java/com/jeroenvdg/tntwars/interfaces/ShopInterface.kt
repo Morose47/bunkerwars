@@ -16,11 +16,11 @@ import com.jeroenvdg.tntwars.managers.SchematicManager
 import com.jeroenvdg.tntwars.managers.TNTWarsSchematic
 import com.jeroenvdg.tntwars.player.PlayerManager
 import kotlin.math.max
+import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemFlag
-import org.bukkit.Bukkit
 
 class ShopInterface : IPlayerGUI {
     companion object : GUISingleton<ShopInterface>("ShopInterface")
@@ -75,13 +75,6 @@ class ShopInterface : IPlayerGUI {
 
                         for (index in schematicGroup.schematics.indices) {
                             val schematic = schematicGroup.schematics[index]
-                            if (GameManager.instance.activeGamemode is TestRound) {
-                                Bukkit.broadcast(Textial.info.format("This triggered me boy!"))
-                                Bukkit.broadcast(Textial.msg.parse(schematicGroup.name))
-                                if (schematicGroup.name == "Platforms") {
-                                    schematic.price = 0
-                                }
-                            }
                             addButton(row + index + 1) {
                                 playSound = false
                                 displayItem =
@@ -154,6 +147,9 @@ class ShopInterface : IPlayerGUI {
     }
 
     override fun open(player: Player) {
+        if (GameManager.instance.activeGamemode is TestRound) {
+            Bukkit.broadcast(Textial.info.format("This triggered me boy!"))
+        }
         menu.open(player)
         Soundial.play(player, Soundial.UIOpen)
     }
