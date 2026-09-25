@@ -23,7 +23,7 @@ class PlayerGamePlayingState(user: TNTWarsPlayer) : BasePlayerGameState(user) {
 
         damageBehaviour.canTakeDamage = false
         startCoroutine {
-            Scheduler.delay(5*20)
+            Scheduler.delay(10*20)
             damageBehaviour.canTakeDamage = true
         }
 

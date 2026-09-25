@@ -37,6 +37,7 @@ class PlayerGameRespawningState(user: TNTWarsPlayer) : BasePlayerGameState(user)
 
             Audience.audience(player).showTitle(title)
             Scheduler.delay(25)
+            
         }
         gameStateMachine.playerContext.onRespawn()
     }

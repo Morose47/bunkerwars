@@ -18,7 +18,6 @@ import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Block
-import org.bukkit.block.data.type.TNT
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.EntityType.WIND_CHARGE
 import org.bukkit.event.EventHandler
@@ -32,6 +31,10 @@ import org.bukkit.event.entity.EntityExplodeEvent
 import org.bukkit.util.Vector
 
 class BlockListener : Listener {
+
+    // Tracks locations currently in transit during the 4-tick MOVING_PISTON animation
+    private val pendingTransitions = HashMap<Location, Pair<Team?, String?>>()
+
     @EventHandler
     private fun onBlockPlaced(event: BlockPlaceEvent) {
         val user = TNTWars.instance.playerManager.get(event.player) ?: return
@@ -59,6 +62,7 @@ class BlockListener : Listener {
                         Material.STICKY_PISTON,
                         Material.REDSTONE_BLOCK,
                         Material.TNT_MINECART,
+                        Material.SLIME_BLOCK,
                         Material.HONEY_BLOCK,
                         Material.SPONGE,
                         Material.RAIL,
@@ -125,21 +129,32 @@ class BlockListener : Listener {
                     val bTeam = block.getTeam()
                     val bOwner = block.getOwner()
                     if (bTeam == null && bOwner == null) null
-                    else Triple(block.location.clone().add(directionVector), bTeam, bOwner)
+                    else {
+                        val srcLoc = block.location.clone()
+                        val targetLoc = srcLoc.clone().add(directionVector)
+                        Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
+                    }
                 }
 
         if (transitions.isNotEmpty()) {
-            // FIX: Wait 4 ticks so the 'MOVING_PISTON' animation finishes before applying data
+            for (trans in transitions) {
+                pendingTransitions[trans.first] = trans.third
+                pendingTransitions[trans.second] = trans.third
+            }
+
             org.bukkit.Bukkit.getScheduler()
                     .runTaskLater(
                             TNTWars.instance,
                             Runnable {
-                                for (transition in transitions) {
-                                    val nextBlock = transition.first.block
-                                    if (transition.second != null)
-                                            nextBlock.setTeam(transition.second!!)
-                                    if (transition.third != null)
-                                            nextBlock.setOwner(transition.third!!)
+                                for (trans in transitions) {
+                                    val nextBlock = trans.second.block
+                                    if (trans.third.first != null)
+                                            nextBlock.setTeam(trans.third.first!!)
+                                    if (trans.third.second != null)
+                                            nextBlock.setOwner(trans.third.second!!)
+
+                                    pendingTransitions.remove(trans.first)
+                                    pendingTransitions.remove(trans.second)
                                 }
                             },
                             4L
@@ -150,11 +165,9 @@ class BlockListener : Listener {
     @EventHandler
     private fun onBlockPull(event: BlockPistonRetractEvent) {
         val map = TNTWars.instance.gameManager.activeMap
-        // A retracting piston pulls blocks in the opposite direction it's facing
         val pullDirection = event.direction.oppositeFace.direction
 
         for (block in event.blocks) {
-            // FIX: Use 'pullDirection' here instead of the forward 'directionVector'
             if (!isVectorInRegion(block.location.toVector().add(pullDirection), map) &&
                             !isBlockInRegion(block.location, map)
             ) {
@@ -169,21 +182,32 @@ class BlockListener : Listener {
                     val bTeam = block.getTeam()
                     val bOwner = block.getOwner()
                     if (bTeam == null && bOwner == null) null
-                    else Triple(block.location.clone().add(pullDirection), bTeam, bOwner)
+                    else {
+                        val srcLoc = block.location.clone()
+                        val targetLoc = srcLoc.clone().add(pullDirection)
+                        Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
+                    }
                 }
 
         if (transitions.isNotEmpty()) {
-            // FIX: Wait 4 ticks so the 'MOVING_PISTON' animation finishes before applying data
+            for (trans in transitions) {
+                pendingTransitions[trans.first] = trans.third
+                pendingTransitions[trans.second] = trans.third
+            }
+
             org.bukkit.Bukkit.getScheduler()
                     .runTaskLater(
                             TNTWars.instance,
                             Runnable {
-                                for (transition in transitions) {
-                                    val nextBlock = transition.first.block
-                                    if (transition.second != null)
-                                            nextBlock.setTeam(transition.second!!)
-                                    if (transition.third != null)
-                                            nextBlock.setOwner(transition.third!!)
+                                for (trans in transitions) {
+                                    val nextBlock = trans.second.block
+                                    if (trans.third.first != null)
+                                            nextBlock.setTeam(trans.third.first!!)
+                                    if (trans.third.second != null)
+                                            nextBlock.setOwner(trans.third.second!!)
+
+                                    pendingTransitions.remove(trans.first)
+                                    pendingTransitions.remove(trans.second)
                                 }
                             },
                             4L
@@ -249,10 +273,8 @@ class BlockListener : Listener {
     fun onMinecartFriendlyFire(event: EntityDamageByEntityEvent) {
         val victim = event.entity
 
-        // We only care about protecting TNT Minecarts
         if (victim.type != EntityType.TNT_MINECART) return
 
-        // Check if the damage is from an explosion
         if (event.cause != EntityDamageEvent.DamageCause.ENTITY_EXPLOSION &&
                         event.cause != EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
         ) {
@@ -264,19 +286,14 @@ class BlockListener : Listener {
         val victimTeam = victim.getTeam()
         val damagerTeam = damager.getTeam()
 
-        // Are the Minecart and the TNT on the same team?
         if (victimTeam != null && victimTeam == damagerTeam) {
-
-            // Fetch the specific player who placed them
             val victimOwner = victim.getOwner()
             val damagerOwner = damager.getOwner()
 
-            // 🧨 If YOU placed both the TNT and the Minecart, let it blow up!
             if (victimOwner != null && victimOwner == damagerOwner) {
-                return // Do nothing. The vanilla explosion will trigger your minecart.
+                return
             }
 
-            // 🛡️ Otherwise, it's a teammate's TNT. Cancel the damage to protect it!
             event.isCancelled = true
         }
     }
@@ -317,9 +334,7 @@ class BlockListener : Listener {
             }
         }
 
-        // ====================================================================
-        // 🚨 1. GRACE PERIOD & PROTECTED REGIONS (HIGHEST PRIORITY)
-        // ====================================================================
+        // 1. GRACE PERIOD & PROTECTED MAP REGIONS
         val tntBounds = CuboidRegion.fromCenter(BukkitAdapter.adapt(center).toBlockPoint(), 7)
         val mapRegions = GameManager.instance.activeMap.protectedRegions
 
@@ -334,14 +349,10 @@ class BlockListener : Listener {
             }
         }
 
-        // ====================================================================
-        // ⚔️ 2. PER-BLOCK TERRITORY & OWNERSHIP LOGIC
-        // ====================================================================
+        // 2. PER-BLOCK OWNERSHIP & TERRITORY EVALUATION
         if (team != null) {
             if (team.isSpectatorTeam) return true
 
-            // PRE-CALCULATE: Get all team regions and their volumes so we don't do heavy
-            // math 200 times during the block loop. This makes the loop incredibly fast.
             val teamRegionCache =
                     GameManager.instance.activeMap.teamRegions.entries.mapNotNull { entry ->
                         val region = entry.value ?: return@mapNotNull null
@@ -359,37 +370,51 @@ class BlockListener : Listener {
 
                 val vector = BukkitAdapter.adapt(block.location).toBlockPoint()
 
-                // Find exactly which territory THIS SPECIFIC BLOCK is sitting in
                 val territoryTeam =
                         teamRegionCache
                                 .filter { it.second.contains(vector) }
                                 .minByOrNull { it.third }
                                 ?.first
 
-                if (territoryTeam == team) {
-                    // 🛡️ THE BLOCK IS IN YOUR OWN BASE 🛡️
-                    if (owner == null) return@removeIf true
+                // Retrieve block ownership (PDC first, then pending 4-tick transition fallback)
+                val pending = pendingTransitions[block.location]
+                val bTeam = block.getTeam() ?: pending?.first
+                val bOwner = block.getOwner() ?: pending?.second
 
-                    // Allow breaking ONLY your own TNT/Dispensers so cannons can
-                    // function/self-destruct
-                    if (block.getOwner() == owner &&
-                                    (block.type == Material.TNT || block.type == Material.DISPENSER)
-                    ) {
+                // ------------------------------------------------------------------
+                // A. ENEMY BLOCKS (Belonging to a different team than the TNT owner)
+                // ------------------------------------------------------------------
+                if (bTeam != null && bTeam != team) {
+                    return@removeIf false // Destroy enemy blocks everywhere!
+                }
+
+                // ------------------------------------------------------------------
+                // B. FRIENDLY BLOCKS (Belonging to the same team as the TNT owner)
+                // ------------------------------------------------------------------
+                if (bTeam == team) {
+                    // Friendly TNT should always detonate/chain react
+                    if (block.type == Material.TNT) {
                         return@removeIf false
                     }
 
-                    // Protect the map floor and everything else in your base!
+                    // Inside your own base: allow player who placed dispensers to blow them up
+                    if (territoryTeam == team && bOwner == owner && block.type == Material.DISPENSER) {
+                        return@removeIf false
+                    }
+
+                    // Protect all non-TNT friendly blocks everywhere else
                     return@removeIf true
-                } else {
-                    // ⚔️ THE BLOCK IS IN ENEMY OR NEUTRAL TERRITORY ⚔️
-                    if (block.getTeam() != team)
-                            return@removeIf false // Destroy enemy/neutral blocks
-
-                    if (owner != null && block.getOwner() == owner)
-                            return@removeIf false // Destroy my own blocks
-
-                    return@removeIf true // Protect teammate's blocks
                 }
+
+                // ------------------------------------------------------------------
+                // C. UNOWNED / MAP ENVIRONMENT BLOCKS (bTeam == null)
+                // ------------------------------------------------------------------
+                if (territoryTeam == team) {
+                    return@removeIf true // Protect base structure/floor in home base
+                }
+
+                // Unowned blocks in neutral or enemy territory are destructible
+                return@removeIf false
             }
         }
 
