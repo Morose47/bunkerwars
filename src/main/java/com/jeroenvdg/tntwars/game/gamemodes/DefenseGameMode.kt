@@ -5,8 +5,8 @@ import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Gamemode
-import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.MatchEndReason
+import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
@@ -67,7 +67,8 @@ abstract class DefenseGameMode : Gamemode, Listener {
             )
 
     override fun canAccessItem(team: Team?, item: Material): Boolean {
-        if (item == Material.TNT_MINECART || item == Material.RED_CONCRETE || item == Material.TNT) {
+        if (item == Material.TNT_MINECART || item == Material.RED_CONCRETE || item == Material.TNT
+        ) {
             return team != Team.Blue
         }
         return true
@@ -78,52 +79,57 @@ abstract class DefenseGameMode : Gamemode, Listener {
         val walls = map.regions.filter { it.type == RegionType.Wall }
 
         // 1. Core Wall Boxes
-        cachedWallBoxes = walls.mapNotNull { mapRegion ->
-            mapRegion.region?.let { r ->
-                val min = r.minimumPoint
-                val max = r.maximumPoint
-                BoundingBox(
-                        minOf(min.x, max.x).toDouble(),
-                        -64.0,
-                        minOf(min.z, max.z).toDouble(),
-                        maxOf(min.x, max.x).toDouble() + 1.0,
-                        320.0,
-                        maxOf(min.z, max.z).toDouble() + 1.0
-                )
-            }
-        }
+        cachedWallBoxes =
+                walls.mapNotNull { mapRegion ->
+                    mapRegion.region?.let { r ->
+                        val min = r.minimumPoint
+                        val max = r.maximumPoint
+                        BoundingBox(
+                                minOf(min.x, max.x).toDouble(),
+                                -64.0,
+                                minOf(min.z, max.z).toDouble(),
+                                maxOf(min.x, max.x).toDouble() + 1.0,
+                                320.0,
+                                maxOf(min.z, max.z).toDouble() + 1.0
+                        )
+                    }
+                }
 
         // 2. Attacker (Red) Region Boxes
-        attackerBoxes = map.teams[Team.Red]?.teamRegion?.let { r ->
-            val min = r.minimumPoint
-            val max = r.maximumPoint
-            listOf(
-                    BoundingBox(
-                            minOf(min.x, max.x).toDouble(),
-                            -64.0,
-                            minOf(min.z, max.z).toDouble(),
-                            maxOf(min.x, max.x).toDouble() + 1.0,
-                            320.0,
-                            maxOf(min.z, max.z).toDouble() + 1.0
+        attackerBoxes =
+                map.teams[Team.Red]?.teamRegion?.let { r ->
+                    val min = r.minimumPoint
+                    val max = r.maximumPoint
+                    listOf(
+                            BoundingBox(
+                                    minOf(min.x, max.x).toDouble(),
+                                    -64.0,
+                                    minOf(min.z, max.z).toDouble(),
+                                    maxOf(min.x, max.x).toDouble() + 1.0,
+                                    320.0,
+                                    maxOf(min.z, max.z).toDouble() + 1.0
+                            )
                     )
-            )
-        } ?: emptyList()
+                }
+                        ?: emptyList()
 
         // 3. Defender (Blue) Region Boxes
-        defenderBoxes = map.teams[Team.Blue]?.teamRegion?.let { r ->
-            val min = r.minimumPoint
-            val max = r.maximumPoint
-            listOf(
-                    BoundingBox(
-                            minOf(min.x, max.x).toDouble(),
-                            -64.0,
-                            minOf(min.z, max.z).toDouble(),
-                            maxOf(min.x, max.x).toDouble() + 1.0,
-                            320.0,
-                            maxOf(min.z, max.z).toDouble() + 1.0
+        defenderBoxes =
+                map.teams[Team.Blue]?.teamRegion?.let { r ->
+                    val min = r.minimumPoint
+                    val max = r.maximumPoint
+                    listOf(
+                            BoundingBox(
+                                    minOf(min.x, max.x).toDouble(),
+                                    -64.0,
+                                    minOf(min.z, max.z).toDouble(),
+                                    maxOf(min.x, max.x).toDouble() + 1.0,
+                                    320.0,
+                                    maxOf(min.z, max.z).toDouble() + 1.0
+                            )
                     )
-            )
-        } ?: emptyList()
+                }
+                        ?: emptyList()
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
@@ -145,9 +151,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
         return defenderBoxes.any { it.contains(pos) }
     }
 
-    /**
-     * Determines if a location violates Defender TNT restrictions.
-     */
+    /** Determines if a location violates Defender TNT restrictions. */
     private fun isInRestrictedZone(pos: Vector): Boolean {
         // 1. Distance check to all wall regions (8-block buffer on X/Z plane)
         for (wallBox in cachedWallBoxes) {
@@ -161,7 +165,8 @@ abstract class DefenseGameMode : Gamemode, Listener {
         }
 
         // 3. Attacker territory check (Handles nested Boxing Ring map geometry)
-        // A position is in Attacker Territory ONLY if it is inside Red's box AND NOT in Blue's box or Wall
+        // A position is in Attacker Territory ONLY if it is inside Red's box AND NOT in Blue's box
+        // or Wall
         val inRed = attackerBoxes.any { it.contains(pos) }
         val inBlue = defenderBoxes.any { it.contains(pos) }
         val inWall = cachedWallBoxes.any { it.contains(pos) }
@@ -312,7 +317,12 @@ abstract class DefenseGameMode : Gamemode, Listener {
 
         // Failsafe: Remove any wall blocks within 8 blocks of an explosion
         event.blockList().removeIf { block ->
-            val vec = Vector(block.x.toDouble() + 0.5, block.y.toDouble() + 0.5, block.z.toDouble() + 0.5)
+            val vec =
+                    Vector(
+                            block.x.toDouble() + 0.5,
+                            block.y.toDouble() + 0.5,
+                            block.z.toDouble() + 0.5
+                    )
             cachedWallBoxes.any { box -> distanceToBoxXZ(vec, box) <= 8.0 }
         }
     }
@@ -332,7 +342,6 @@ abstract class DefenseGameMode : Gamemode, Listener {
 
     fun executeCustomAbsorb(sponge: Block) {
         val maxRadius = activeMap!!.spongeRadius
-
         val maxBlocks = 4500
 
         val queue: Queue<Block> = LinkedList()
@@ -357,10 +366,14 @@ abstract class DefenseGameMode : Gamemode, Listener {
             val blockData = current.blockData
             val isLiquid = current.type == Material.WATER || current.type == Material.BUBBLE_COLUMN
             val isWaterlogged = blockData is Waterlogged && blockData.isWaterlogged
+            val isSolid = current.type.isSolid
 
+            // 1. Mark liquid or waterlogged blocks for draining
             if (isLiquid || isWaterlogged) {
                 blocksToDrain.add(current)
+            }
 
+            if (!isSolid) {
                 for (face in cartesianFaces) {
                     queue.add(current.getRelative(face))
                 }
