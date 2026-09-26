@@ -147,9 +147,6 @@ class ShopInterface : IPlayerGUI {
     }
 
     override fun open(player: Player) {
-        if (GameManager.instance.activeGamemode is TestRound) {
-            Bukkit.broadcast(Textial.info.format("This triggered me boy!"))
-        }
         menu.open(player)
         Soundial.play(player, Soundial.UIOpen)
     }
