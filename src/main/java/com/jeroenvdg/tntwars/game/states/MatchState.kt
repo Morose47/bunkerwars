@@ -319,7 +319,7 @@ class MatchState : BaseGameState() {
 
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
         val isCoreDefense = GameManager.instance.activeMap.getMapData().isCoreDefense()
-        val isTestRound = GameManager.instance.activeGamemode is TestRound
+        val isTestRound = GameManager.instance.activeMap.getMapData().gamemodeName == "Test Round"
 
         if (isTestRound) {
             return

@@ -15,10 +15,12 @@ import com.sk89q.worldedit.math.BlockVector3
 import com.sk89q.worldedit.regions.CuboidRegion
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Block
 import org.bukkit.entity.EntityType
+import org.bukkit.entity.Player
 import org.bukkit.entity.EntityType.WIND_CHARGE
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -28,14 +30,14 @@ import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityExplodeEvent
-import org.bukkit.entity.Player
 import org.bukkit.util.Vector
 
 class BlockListener : Listener {
 
     private val pendingTransitions = HashMap<Location, Pair<Team?, String?>>()
+    private val movingBlocks = HashMap<Location, Long>()
 
-    private val flyingMachineBlocks = setOf(
+    private val missileBlocks = setOf(
         Material.SLIME_BLOCK,
         Material.HONEY_BLOCK,
         Material.PISTON,
@@ -46,8 +48,11 @@ class BlockListener : Listener {
         Material.POWERED_RAIL,
         Material.ACTIVATOR_RAIL,
         Material.DETECTOR_RAIL,
-        Material.TNT_MINECART
+        Material.TNT,
+        Material.SPONGE
     )
+
+    private val movingTimeout = 500L
 
     @EventHandler
     private fun onBlockPlaced(event: BlockPlaceEvent) {
@@ -98,24 +103,47 @@ class BlockListener : Listener {
     @EventHandler
     private fun onBlockBreak(event: BlockBreakEvent) {
         val map = TNTWars.instance.gameManager.activeMap
+        val block = event.block
 
-        if (!isBlockInRegion(event.block.location, map)) return
+        if (!isBlockInRegion(block.location, map)) return
 
-        val player = event.player
-        val location = event.block.location.clone()
+        val bTeam = block.getTeam()
+        val bOwner = block.getOwner()
+        val player = TNTWars.instance.playerManager.get(event.player)
+
+        if (bTeam != null && bOwner != null && block.type in missileBlocks) {
+            val playerTeam = player?.team
+            val playerName = event.player.name
+            val moving = isMoving(block.location)
+
+            if (playerName == bOwner) {
+                event.isCancelled = false
+                return
+            }
+
+            if (playerTeam != null && playerTeam != bTeam) {
+                event.isCancelled = false
+                return
+            }
+
+            if (playerTeam == bTeam && !moving) {
+                event.isCancelled = false
+                return
+            }
+
+            event.isCancelled = true
+            return
+        }
+
+        val location = block.location.clone()
         location.y += 1
 
         if (
             TNTWars.instance.server.onlinePlayers
-                .filter {
-                    it.name != player.name &&
-                    it in location.getNearbyPlayers(1.0)
-                }
-                .any {
-                    it.location.toBlockLocation() == location.toBlockLocation()
-                }
+                .filter { it.name != event.player.name && it in location.getNearbyPlayers(1.0) }
+                .any { it.location.toBlockLocation() == location.toBlockLocation() }
         ) {
-            player.sendMessage(
+            event.player.sendMessage(
                 Component.text("You cannot break blocks under your teammate")
                     .color(NamedTextColor.RED)
             )
@@ -145,10 +173,7 @@ class BlockListener : Listener {
 
         for (block in event.blocks.plus(event.block)) {
             if (
-                !isVectorInRegion(
-                    block.location.toVector().add(directionVector),
-                    map
-                ) &&
+                !isVectorInRegion(block.location.toVector().add(directionVector), map) &&
                 !isBlockInRegion(block.location, map)
             ) {
                 continue
@@ -168,22 +193,23 @@ class BlockListener : Listener {
                 val srcLoc = block.location.clone()
                 val targetLoc = srcLoc.clone().add(directionVector)
 
-                Triple(
-                    srcLoc,
-                    targetLoc,
-                    Pair(bTeam, bOwner)
-                )
+                Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
+            }
+        }
+
+        for (trans in transitions) {
+            pendingTransitions[trans.first] = trans.third
+            pendingTransitions[trans.second] = trans.third
+
+            if (trans.first.block.type in missileBlocks || trans.second.block.type in missileBlocks) {
+                movingBlocks[trans.first] = System.currentTimeMillis()
+                movingBlocks[trans.second] = System.currentTimeMillis()
             }
         }
 
         if (transitions.isEmpty()) return
 
-        for (trans in transitions) {
-            pendingTransitions[trans.first] = trans.third
-            pendingTransitions[trans.second] = trans.third
-        }
-
-        org.bukkit.Bukkit.getScheduler().runTaskLater(
+        Bukkit.getScheduler().runTaskLater(
             TNTWars.instance,
             Runnable {
                 for (trans in transitions) {
@@ -212,10 +238,7 @@ class BlockListener : Listener {
 
         for (block in event.blocks) {
             if (
-                !isVectorInRegion(
-                    block.location.toVector().add(pullDirection),
-                    map
-                ) &&
+                !isVectorInRegion(block.location.toVector().add(pullDirection), map) &&
                 !isBlockInRegion(block.location, map)
             ) {
                 continue
@@ -235,22 +258,23 @@ class BlockListener : Listener {
                 val srcLoc = block.location.clone()
                 val targetLoc = srcLoc.clone().add(pullDirection)
 
-                Triple(
-                    srcLoc,
-                    targetLoc,
-                    Pair(bTeam, bOwner)
-                )
+                Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
+            }
+        }
+
+        for (trans in transitions) {
+            pendingTransitions[trans.first] = trans.third
+            pendingTransitions[trans.second] = trans.third
+
+            if (trans.first.block.type in missileBlocks || trans.second.block.type in missileBlocks) {
+                movingBlocks[trans.first] = System.currentTimeMillis()
+                movingBlocks[trans.second] = System.currentTimeMillis()
             }
         }
 
         if (transitions.isEmpty()) return
 
-        for (trans in transitions) {
-            pendingTransitions[trans.first] = trans.third
-            pendingTransitions[trans.second] = trans.third
-        }
-
-        org.bukkit.Bukkit.getScheduler().runTaskLater(
+        Bukkit.getScheduler().runTaskLater(
             TNTWars.instance,
             Runnable {
                 for (trans in transitions) {
@@ -301,7 +325,7 @@ class BlockListener : Listener {
 
     @EventHandler(priority = EventPriority.LOW)
     private fun onTNTExploded(event: EntityExplodeEvent) {
-        if (event.entityType == WIND_CHARGE) return
+        if (event.getEntityType() == WIND_CHARGE) return
 
         val entity = event.entity
         val map = GameManager.instance.activeMap
@@ -342,7 +366,6 @@ class BlockListener : Listener {
         }
 
         event.isCancelled = true
-
         event.location.world.createExplosion(
             event.location,
             map.tntStrength
@@ -350,92 +373,99 @@ class BlockListener : Listener {
     }
 
     @EventHandler
-    fun onWaterFreeze(event: BlockFormEvent) {
+    private fun onWaterFreeze(event: BlockFormEvent) {
         if (event.newState.type == Material.ICE) {
             event.isCancelled = true
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    fun onFlyingMachineExplosion(event: EntityExplodeEvent) {
-        val explodingEntity = event.entity
-        val explodingTeam = explodingEntity.getTeam()
-        val explodingOwner = explodingEntity.getOwner()
-
-        if (explodingTeam == null) return
-        if (explodingOwner == null) return
-
-        event.blockList().removeIf { block ->
-            val blockTeam = block.getTeam()
-            val blockOwner = block.getOwner()
-
-            if (blockTeam != explodingTeam) {
-                return@removeIf false
-            }
-
-            if (block.type !in flyingMachineBlocks) {
-                return@removeIf false
-            }
-
-            blockOwner != explodingOwner
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    fun onMinecartFriendlyFire(event: EntityDamageByEntityEvent) {
+    @EventHandler
+    private fun onMinecartFriendlyFire(event: EntityDamageByEntityEvent) {
         val victim = event.entity
 
         if (victim.type != EntityType.TNT_MINECART) return
 
-        val victimTeam = victim.getTeam() ?: return
-        val victimOwner = victim.getOwner() ?: return
-
         val damager = event.damager
-        val damagerTeam = damager.getTeam()
-        val damagerOwner = damager.getOwner()
-
-        if (damagerTeam != victimTeam) return
-
-        if (damagerOwner == victimOwner) return
+        val victimTeam = victim.getTeam()
+        val victimOwner = victim.getOwner()
 
         if (damager is Player) {
-            event.isCancelled = true
+            val playerData = TNTWars.instance.playerManager.get(damager)
+            val damagerTeam = playerData?.team
+
+            if (victimTeam == null || damagerTeam == null) return
+
+            if (victimOwner == damager.name) {
+                event.isCancelled = false
+                return
+            }
+
+            if (victimTeam != damagerTeam) {
+                event.isCancelled = false
+                return
+            }
+
+            if (isMoving(victim.location)) {
+                event.isCancelled = true
+                return
+            }
+
+            event.isCancelled = false
             return
         }
 
         if (
-            event.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION ||
-            event.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
+            event.cause != EntityDamageEvent.DamageCause.ENTITY_EXPLOSION &&
+            event.cause != EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
         ) {
-            event.isCancelled = true
+            return
+        }
+
+        val damagerTeam = damager.getTeam()
+
+        if (victimTeam != null && victimTeam == damagerTeam) {
+            val damagerOwner = damager.getOwner()
+
+            if (victimOwner != null && victimOwner == damagerOwner) {
+                return
+            }
+
+            if (isMoving(victim.location)) {
+                event.isCancelled = true
+                return
+            }
+
+            event.isCancelled = false
         }
     }
 
-    private fun isBlockInRegion(
-        location: Location,
-        map: ActiveMap
-    ): Boolean {
+    private fun isMoving(location: Location): Boolean {
+        val now = System.currentTimeMillis()
+        val lastMovement = movingBlocks[location]
+
+        if (lastMovement == null) {
+            return false
+        }
+
+        if (now - lastMovement <= movingTimeout) {
+            return true
+        }
+
+        movingBlocks.remove(location)
+        return false
+    }
+
+    private fun isBlockInRegion(location: Location, map: ActiveMap): Boolean {
         val point = BukkitAdapter.adapt(location).toBlockPoint()
         return isBlockPointInRegion(point, map)
     }
 
-    private fun isVectorInRegion(
-        vector: Vector,
-        map: ActiveMap
-    ): Boolean {
-        val point = BlockVector3.at(
-            vector.x,
-            vector.y,
-            vector.z
-        )
-
+    private fun isVectorInRegion(vector: Vector, map: ActiveMap): Boolean {
+        val point = BlockVector3.at(vector.x, vector.y, vector.z)
         return isBlockPointInRegion(point, map)
     }
 
-    private fun isBlockPointInRegion(
-        point: BlockVector3,
-        map: ActiveMap
-    ): Boolean {
+    private fun isBlockPointInRegion(point: BlockVector3, map: ActiveMap): Boolean {
         for (mapRegion in map.protectedRegions) {
             val region = mapRegion.region ?: continue
 
@@ -454,7 +484,6 @@ class BlockListener : Listener {
         blocklist: MutableList<Block>
     ): Boolean {
         val mapData = GameManager.instance.activeMap.getMapData()
-
         val wallRegions = mapData.regions.filter {
             it.type == RegionType.Wall
         }
@@ -493,10 +522,8 @@ class BlockListener : Listener {
             if (team.isSpectatorTeam) return true
 
             val teamRegionCache =
-                GameManager.instance.activeMap.teamRegions.entries.mapNotNull {
-                    entry ->
+                GameManager.instance.activeMap.teamRegions.entries.mapNotNull { entry ->
                     val region = entry.value ?: return@mapNotNull null
-
                     val min = region.minimumPoint
                     val max = region.maximumPoint
 
@@ -505,11 +532,7 @@ class BlockListener : Listener {
                         Math.abs(max.y - min.y).toLong() *
                         Math.abs(max.z - min.z).toLong()
 
-                    Triple(
-                        entry.key,
-                        region,
-                        volume
-                    )
+                    Triple(entry.key, region, volume)
                 }
 
             blocklist.removeIf { block ->
@@ -517,10 +540,7 @@ class BlockListener : Listener {
                     return@removeIf false
                 }
 
-                val vector =
-                    BukkitAdapter
-                        .adapt(block.location)
-                        .toBlockPoint()
+                val vector = BukkitAdapter.adapt(block.location).toBlockPoint()
 
                 val territoryTeam =
                     teamRegionCache
@@ -552,6 +572,13 @@ class BlockListener : Listener {
                     }
 
                     if (
+                        bOwner == owner &&
+                        block.type in missileBlocks
+                    ) {
+                        return@removeIf false
+                    }
+
+                    if (
                         territoryTeam == team &&
                         bOwner == owner &&
                         block.type == Material.DISPENSER
@@ -559,11 +586,7 @@ class BlockListener : Listener {
                         return@removeIf false
                     }
 
-                    if (
-                        block.type in flyingMachineBlocks &&
-                        bOwner != null &&
-                        bOwner != owner
-                    ) {
+                    if (isMoving(block.location)) {
                         return@removeIf true
                     }
 
@@ -574,7 +597,7 @@ class BlockListener : Listener {
                     return@removeIf true
                 }
 
-                false
+                return@removeIf false
             }
         }
 

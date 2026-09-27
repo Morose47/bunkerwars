@@ -348,6 +348,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
         val visited = HashSet<Block>()
         val blocksToDrain = ArrayList<Block>()
 
+    
         for (face in cartesianFaces) {
             queue.add(sponge.getRelative(face))
         }
@@ -368,12 +369,15 @@ abstract class DefenseGameMode : Gamemode, Listener {
             val isWaterlogged = blockData is Waterlogged && blockData.isWaterlogged
             val isSolid = current.type.isSolid
 
-            // 1. Mark liquid or waterlogged blocks for draining
+            // 1. Drain pure water, bubble columns, or waterlogged wall blocks on the boundary
             if (isLiquid || isWaterlogged) {
                 blocksToDrain.add(current)
             }
 
-            if (!isSolid) {
+            // 2. STRICT PROPAGATION: Only continue searching through open fluid blocks.
+            // Solid wall blocks (even waterlogged slabs/stairs) block search propagation
+            // completely.
+            if (isLiquid && !isSolid) {
                 for (face in cartesianFaces) {
                     queue.add(current.getRelative(face))
                 }

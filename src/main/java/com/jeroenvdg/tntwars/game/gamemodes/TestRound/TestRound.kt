@@ -142,5 +142,11 @@ class TestRound : Gamemode {
         }
     }
 
-    override fun onEnd() {}
+    override fun onEnd() {
+        matchWorld = null
+        activeMap = null
+        if (instance == this) {
+            instance = null
+        }
+    }
 }

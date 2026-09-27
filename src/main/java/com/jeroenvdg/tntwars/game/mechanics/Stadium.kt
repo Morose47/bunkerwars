@@ -19,8 +19,8 @@ class Stadium: MapMechanic {
     // Normalized bounds based on your coordinates: 72,49,72 to -72,94,72
     private val minX = min(72.0, -72.0)
     private val maxX = max(72.0, -72.0)
-    private val minY = min(49.0, 94.0)
-    private val maxY = max(49.0, 94.0)
+    private val minY = min(-64.0, 320.0)
+    private val maxY = max(-64.0, 320.0)
     private val minZ = min(72.0, -72.0)
     private val maxZ = max(72.0, -72.0)
 

@@ -82,7 +82,7 @@ class SchematicManager(val plugin: JavaPlugin) {
         var finalSpawnPoint = spawnPoint 
 
         // --- EXACT AXIS ROTATION & CENTERING FOR EAST/WEST MAPS ---
-        if (schematic.name.contains("wall", ignoreCase = true)) {
+        if (schematic.name.contains("wall", ignoreCase = true) || schematic.name.contains("sponge", ignoreCase = true)) {
             val facing = player.facing
             
             // 1. Direct alignment mapping matching your East/West team layout
