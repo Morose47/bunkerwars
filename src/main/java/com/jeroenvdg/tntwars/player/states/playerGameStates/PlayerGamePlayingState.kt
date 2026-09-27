@@ -22,9 +22,12 @@ class PlayerGamePlayingState(user: TNTWarsPlayer) : BasePlayerGameState(user) {
         player.gameMode = GameMode.SURVIVAL
 
         damageBehaviour.canTakeDamage = false
-        startCoroutine {
-            Scheduler.delay(10*20)
-            damageBehaviour.canTakeDamage = true
+
+        if (GameManager.instance.activeMap.getMapData().gamemodeName != "Siege") {
+            startCoroutine {
+                Scheduler.delay(10*20)
+                damageBehaviour.canTakeDamage = true
+            }
         }
 
         gameStateMachine.applyArmor()

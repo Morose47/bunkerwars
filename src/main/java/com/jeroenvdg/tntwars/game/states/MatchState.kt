@@ -12,7 +12,7 @@ import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
-import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -44,13 +44,12 @@ class MatchState : BaseGameState() {
     private var bossbar: BossBar? = null
     private var timeLeft = 0
     private var debugTickCounter = 0
-    private var isGlowing = false
-    private val glowingTime = 45
-    private var glowingUntil = 0
 
     override fun onActivate() {
         GameManager.instance.sendQueuedPlayersToTeams()
         PlayerManager.instance.updatePlayerVisibility()
+
+        GameManager.instance.activeGamemode?.onStart(GameManager.instance.activeMap.getMapData(), GameManager.instance.activeWorld!!)
 
         val playerCount = Team.Red.usersInTeam().size + Team.Blue.usersInTeam().size
 
@@ -320,9 +319,14 @@ class MatchState : BaseGameState() {
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
         val isCoreDefense = GameManager.instance.activeMap.getMapData().isCoreDefense()
         val isTestRound = GameManager.instance.activeMap.getMapData().gamemodeName == "Test Round"
+        val isSiege = GameManager.instance.activeMap.getMapData().gamemodeName == "Siege"
 
         if (isTestRound) {
             return
+        }
+
+        if (isSiege) {
+            Siege.instance?.giveWeapons(deathContext.user.bukkitPlayer)
         }
 
         if (isCoreDefense) {
@@ -373,6 +377,7 @@ class MatchState : BaseGameState() {
         bossbar!!.addPlayer(user.bukkitPlayer)
 
         (GameManager.instance.activeGamemode as? DefenseGameMode)?.applyGlow(user)
+        (GameManager.instance.activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
     }
 
     private fun handlePlayerLeft(user: TNTWarsPlayer) {

@@ -1,0 +1,174 @@
+package com.jeroenvdg.tntwars.game.gamemodes.Siege
+
+import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.minigame_utilities.makeItem
+import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.listeners.GenericItemListener
+import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.player.PlayerManager
+import org.bukkit.Bukkit
+import org.bukkit.Material
+import org.bukkit.World
+import org.bukkit.enchantments.Enchantment
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.persistence.PersistentDataType
+import com.jeroenvdg.minigame_utilities.Soundial
+
+class Siege : DefenseGameMode() {
+    companion object {
+        var instance: Siege? = null
+            private set
+    }
+
+    override val id = "Siege"
+    override val displayName = "§c§lSiege"
+
+    override val isActive: Boolean
+        get() = instance == this
+
+
+    override val glowingDuration = 15
+
+    private fun broadcastMatchRules() {
+        val lines =
+                arrayOf(
+                        "&b&m===================================================",
+                        "                  &c&l✦ SIEGE OBJECTIVES ✦",
+                        "",
+                        " &f&l 🏴 TEAM OBJECTIVES",
+                        " &7 - &c&lAttackers &7have to eliminate all the &9&lDefenders &7to win",
+                        " &7 - &9&lDefenders &7have to survive 30 minutes or eliminate the &c&lAttackers to win",
+                        "",
+                        " &b&l MAP CHANGES",
+                        " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up",
+                        "",
+                        " &c&l ⚔️ WEAPONS",
+                        " &7 - Both teams will have access to Iron Swords, &f&lPunch I, Flame I Bow&7, 16 arrows, 16 windcharges and &f&lWindburst III Mace",
+                        " &7 - Enemies don't drop weapons",
+                        "",
+                        " &6&l GLOW PERIODS",
+                        " &7 - Every &e2 minutes&7 everybody glows for 45 seconds, exposing their location through walls across the map",
+                        "",
+                        " &e&l ✍️ BLOCK CHANGES",
+                        " &7 - &eSponges &7have double the absorption radius, can unwaterlog blocks, and remove bubble columns",
+                        "",
+                        " &b&l ✍️ ITEM CHANGES",
+                        " &7 - Spear knockback is capped to &f&lKnockback II",
+                        "&b&m==================================================="
+                )
+
+        for (line in lines) {
+            Bukkit.broadcast(Textial.bc.format(line))
+        }
+    }
+
+    override fun canAccessItem(team: Team?, item: Material): Boolean {
+        if (item == Material.WOODEN_SPEAR) {
+            return false
+        }
+
+        return true
+    }
+
+    fun giveWeapons(player: Player) {
+        val sword =
+                makeItem(Material.IRON_SWORD) {
+                    withPersistentData(
+                            GenericItemListener.droppableKey,
+                            PersistentDataType.BOOLEAN,
+                            false
+                    )
+                    meta.isUnbreakable = true
+                }
+
+        var bow =
+                makeItem(Material.BOW) {
+                    withPersistentData(
+                            GenericItemListener.droppableKey,
+                            PersistentDataType.BOOLEAN,
+                            false
+                    )
+                    enchant(Enchantment.PUNCH, 1)
+                    enchant(Enchantment.FLAME, 1)
+                    meta.isUnbreakable = true
+                }
+        
+        var spear =
+                makeItem(Material.WOODEN_SPEAR) {
+                    withPersistentData(
+                            GenericItemListener.droppableKey,
+                            PersistentDataType.BOOLEAN,
+                            false
+                    )
+                    enchant(Enchantment.KNOCKBACK, 2)
+                    meta.isUnbreakable = true
+                }
+        if (!player.inventory.contains(Material.IRON_SWORD)) player.inventory.addItem(sword)
+        if (!player.inventory.contains(Material.BOW)) player.inventory.addItem(bow)
+        if (!player.inventory.contains(Material.WOODEN_SPEAR)) player.inventory.addItem(spear)
+
+        player.inventory.remove(Material.ARROW)
+        player.inventory.addItem(ItemStack(Material.ARROW, 16))
+    }
+
+    override fun onStart(map: TNTWarsMap, world: World) {
+        println("Siege initiated! on ${map.worldName}")
+        if (instance != null && instance != this) {
+            instance?.onEnd()
+        }
+
+        instance = this
+        super.onStart(map, world)
+
+        broadcastMatchRules()
+
+        PlayerManager.instance.findUsersInTeam(Team.Red).forEach { user ->
+            giveWeapons(user.bukkitPlayer)
+        }
+        PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user ->
+            giveWeapons(user.bukkitPlayer)
+        }
+
+        canGlow = true
+    }
+
+    override fun onTick() {
+        val timeLeft = GameManager.instance.getTimeLeft()
+
+        if ((isFirstTick || (timeLeft >= 0 && timeLeft % glowingInterval == 0)) && canGlow) {
+            isFirstTick = false
+
+            PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user ->
+                applyGlowEffect(user, glowingDuration)
+            }
+
+            PlayerManager.instance.findUsersInTeam(Team.Red).forEach { user ->
+                applyGlowEffect(user, glowingDuration)
+            }
+
+            isGlowing = true
+            glowingUntil = timeLeft - glowingDuration
+
+            Bukkit.broadcast(
+                    Textial.info.format("&bEverbody is glowing for $glowingDuration seconds!")
+            )
+            Soundial.playAll(Soundial.Bit)
+        }
+
+        if (timeLeft <= glowingUntil) {
+            isGlowing = false
+        }
+    }
+
+    override fun onEnd() {
+        super.onEnd()
+
+        // Only clear the global companion pointer if WE are the ones holding it
+        if (instance == this) {
+            instance = null
+        }
+    }
+}

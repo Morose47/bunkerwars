@@ -440,7 +440,7 @@ class CoreManager(val parent: CoreDefense) : Listener {
                 parent.updateAllPlayersVisibility()
                 main.location.block.type = Material.BEDROCK
                 Bukkit.broadcast(Textial.info("&4&lThe Main Core has been completely destroyed!"))
-                GameManager.instance.endMatch(MatchEndReason.RedTeamWon)
+                GameManager.instance.endMatch(MatchEndReason.AttackersWon)
             }
         }
     }

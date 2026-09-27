@@ -70,12 +70,14 @@ class TestRound : Gamemode {
         this.matchWorld = world
         this.isFirstTick = true
 
+        PlayerManager.instance.findUsersInTeam(Team.Queue).forEach { user -> user.team = Team.Red }
         PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user -> user.team = Team.Red }
 
         broadcastMatchRules()
     }
 
     override fun onTick() {
+        PlayerManager.instance.findUsersInTeam(Team.Queue).forEach { user -> user.team = Team.Red }
         PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user -> user.team = Team.Red }
 
         if (isFirstTick) {

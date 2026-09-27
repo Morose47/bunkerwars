@@ -3,6 +3,7 @@ package com.jeroenvdg.tntwars.game
 import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.BunkerWars.BunkerWars
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 
 object GamemodeRegistry {
     private val registry = mutableMapOf<String, () -> Gamemode>()
@@ -12,6 +13,7 @@ object GamemodeRegistry {
         register("Core Defense") { CoreDefense() }
         register("Bunker Wars")  { BunkerWars() }
         register("Test Round") { TestRound() }
+        register("Siege") { Siege() }
     }
 
     fun register(id: String, factory: () -> Gamemode) {

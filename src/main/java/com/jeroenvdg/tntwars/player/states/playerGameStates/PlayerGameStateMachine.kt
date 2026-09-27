@@ -85,7 +85,7 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
         }
 
         playerContext.onActivate()
-        user.resetInventory()
+        // user.resetInventory()
     }
 
     override fun onDeactivate() {
@@ -152,6 +152,6 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
         playerContext.onDeactivate()
         playerContext = provider.getPlayerGameContext(user, this)
         playerContext.onActivate()
-        user.resetInventory()
+        // user.resetInventory()
     }
 }

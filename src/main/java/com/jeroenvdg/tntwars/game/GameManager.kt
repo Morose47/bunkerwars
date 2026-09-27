@@ -25,6 +25,7 @@ import net.kyori.adventure.title.Title
 import net.kyori.adventure.title.Title.Times
 import org.bukkit.Bukkit
 import org.bukkit.plugin.Plugin
+import org.bukkit.World
 
 class GameManager(val mapManager: MapManager, val plugin: Plugin) {
 
@@ -47,6 +48,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         private set
     var activeGamemode: Gamemode? = null
         private set
+    var activeWorld: World? = null
+        private set
 
     private val stateMachine: GameStateMachine = GameStateMachine(this)
 
@@ -58,6 +61,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         }
 
         isActive = true
+        activeWorld = activeMap.managedWorld.world
+
         stateMachine.activate()
     }
 
@@ -72,19 +77,6 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState
         )
                 return false
-
-        // 1. Safely extract and smart-cast the world. If null, abort match start immediately.
-        val world =
-                activeMap.managedWorld.world
-                        ?: run {
-                            Bukkit.getLogger()
-                                    .severe(
-                                            "[TNTWars] Cannot start match! The active map's Bukkit world is null."
-                                    )
-                            return false
-                        }
-
-        activeGamemode?.onStart(activeMap.getMapData(), world)
 
         stateMachine.gotoState(MatchState::class.java)
         return true

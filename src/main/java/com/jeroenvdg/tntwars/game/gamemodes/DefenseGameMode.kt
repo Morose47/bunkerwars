@@ -43,12 +43,12 @@ abstract class DefenseGameMode : Gamemode, Listener {
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
 
-    private var canGlow = false
-    private val glowingInterval = 120
-    private val glowingDuration = 45
-    private var isFirstTick = true
-    private var isGlowing = false
-    private var glowingUntil = 0
+    open var canGlow = false
+    open val glowingInterval = 120
+    open val glowingDuration = 45
+    open var isFirstTick = true
+    open var isGlowing = false
+    open var glowingUntil = 0
 
     private var cachedWallBoxes: List<BoundingBox> = emptyList()
     private var attackerBoxes: List<BoundingBox> = emptyList()
@@ -270,7 +270,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
         user.bukkitPlayer.removePotionEffect(org.bukkit.potion.PotionEffectType.GLOWING)
     }
 
-    private fun applyGlowEffect(user: TNTWarsPlayer, durationSeconds: Int) {
+    fun applyGlowEffect(user: TNTWarsPlayer, durationSeconds: Int) {
         user.bukkitPlayer.addPotionEffect(
                 org.bukkit.potion.PotionEffect(
                         org.bukkit.potion.PotionEffectType.GLOWING,
