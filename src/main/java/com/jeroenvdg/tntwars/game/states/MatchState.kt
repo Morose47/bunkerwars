@@ -13,6 +13,7 @@ import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
+import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -68,6 +69,11 @@ class MatchState : BaseGameState() {
             teamLives[Team.Red] = maxLives * 2
         } else {
             teamLives[Team.Red] = maxLives
+        }
+
+        if (GameManager.instance.activeGamemode is QuadWars) {
+            teamLives[Team.Green] = maxLives
+            teamLives[Team.Yellow] = maxLives
         }
 
         teamLives[Team.Blue] = maxLives
@@ -319,7 +325,8 @@ class MatchState : BaseGameState() {
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
         val isCoreDefense = GameManager.instance.activeMap.getMapData().isCoreDefense()
         val isTestRound = GameManager.instance.activeMap.getMapData().gamemodeName == "Test Round"
-        val isSiege = GameManager.instance.activeMap.getMapData().gamemodeName == "Siege"
+        val isSiege = GameManager.instance.activeGamemode is Siege
+        val isQuadWars = GameManager.instance.activeGamemode is QuadWars
 
         if (isTestRound) {
             return

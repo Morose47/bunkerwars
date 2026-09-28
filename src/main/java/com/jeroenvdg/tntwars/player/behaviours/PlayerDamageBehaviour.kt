@@ -10,6 +10,8 @@ import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import org.bukkit.Bukkit
 import org.bukkit.damage.DamageType
 import org.bukkit.entity.Player
+import org.bukkit.entity.Projectile
+import org.bukkit.entity.TNTPrimed
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 
@@ -65,8 +67,10 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
             return
         }
 
-        if (e is EntityDamageByEntityEvent && e.damager is Player) {
-            if (e.damager.getTeam() == user.team) {
+        // Friendly fire protection across direct hits, projectiles, and TNT/block owners
+        if (e is EntityDamageByEntityEvent) {
+            val attacker = resolveAttacker(e)
+            if (attacker != null && attacker.getTeam() == user.team && attacker != player) {
                 e.isCancelled = true
                 return
             }
@@ -84,19 +88,33 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
     private fun setLastDamagedPlayer(event: EntityDamageEvent) {
         lastDamageIsFall.reset()
         if (event is EntityDamageByEntityEvent) {
-            val owner = event.damager.getOwnerAsPlayer()
-            val team = event.damager.getTeam()
-            if (owner != null) {
-                if (owner == player) {
+            val attacker = resolveAttacker(event)
+            val team = attacker?.getTeam() ?: event.damager.getTeam()
+
+            if (attacker != null) {
+                if (attacker == player) {
                     lastDamagedSelf.set(true)
                 } else if (team != user.team) {
                     lastDamagedPlayerRecent.set(true)
-                    lastDamagedPlayer.set(owner.uniqueId.toString())
+                    lastDamagedPlayer.set(attacker.uniqueId.toString())
                 }
             }
         }
         if (event.damageSource.damageType == DamageType.FALL) {
             lastDamageIsFall.set(true)
+        }
+    }
+
+    /**
+     * Resolves the actual Player responsible for the damage across 
+     * direct melee hits, ranged projectiles, TNT/explosives, and block ownership.
+     */
+    private fun resolveAttacker(event: EntityDamageByEntityEvent): Player? {
+        return when (val damager = event.damager) {
+            is Player -> damager
+            is Projectile -> damager.shooter as? Player
+            is TNTPrimed -> (damager.source as? Player) ?: damager.getOwnerAsPlayer()
+            else -> damager.getOwnerAsPlayer()
         }
     }
 

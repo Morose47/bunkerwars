@@ -21,15 +21,17 @@ class PlayerGamePlayingState(user: TNTWarsPlayer) : BasePlayerGameState(user) {
         player.teleport(GameManager.instance.activeMap.spawns[user.team]!!.random())
         player.gameMode = GameMode.SURVIVAL
 
-        damageBehaviour.canTakeDamage = false
-
+        
         if (GameManager.instance.activeMap.getMapData().gamemodeName != "Siege") {
+            damageBehaviour.canTakeDamage = false
             startCoroutine {
                 Scheduler.delay(10*20)
                 damageBehaviour.canTakeDamage = true
             }
+        } else {
+            damageBehaviour.canTakeDamage = true
         }
-
+        
         gameStateMachine.applyArmor()
         teamBorderBehaviour.activate()
         user.heal()

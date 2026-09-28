@@ -7,6 +7,7 @@ import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
@@ -24,8 +25,8 @@ import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.title.Title
 import net.kyori.adventure.title.Title.Times
 import org.bukkit.Bukkit
-import org.bukkit.plugin.Plugin
 import org.bukkit.World
+import org.bukkit.plugin.Plugin
 
 class GameManager(val mapManager: MapManager, val plugin: Plugin) {
 
@@ -223,105 +224,105 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun sendQueuedPlayersToTeams() {
+        val isQuadWars = GameManager.instance.activeGamemode is QuadWars
+
+        val activeTeams =
+                if (isQuadWars) {
+                    listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                } else {
+                    listOf(Team.Red, Team.Blue)
+                }
+
         val unselectedPlayers = Team.Queue.usersInTeam().toMutableList()
+        val pendingJoins = activeTeams.associateWith { mutableListOf<TNTWarsPlayer>() }
 
-        val usersToJoinRed = ArrayList<TNTWarsPlayer>(unselectedPlayers.size)
-        val usersToJoinBlue = ArrayList<TNTWarsPlayer>(unselectedPlayers.size)
-
-        for ((userIdentifier, teamPreference) in
-                TeamSelector.instance.teamSelectPreferences.toList().shuffled()) {
+        // 1. Process explicit team preferences for active teams
+        val preferences = TeamSelector.instance.teamSelectPreferences.toList().shuffled()
+        for ((userIdentifier, teamPreference) in preferences) {
             val user = PlayerManager.instance.get(userIdentifier) ?: continue
-            unselectedPlayers.remove(user)
-            if (teamPreference == Team.Blue) {
-                usersToJoinBlue.add(user)
-            } else {
-                usersToJoinRed.add(user)
+            if (teamPreference in activeTeams) {
+                unselectedPlayers.remove(user)
+                pendingJoins[teamPreference]?.add(user)
             }
         }
-
         TeamSelector.instance.teamSelectPreferences.clear()
 
+        // 2. Distribute unselected queued players to the team with the lowest projected count
+        unselectedPlayers.shuffle()
         for (unselectedPlayer in unselectedPlayers) {
-            if (Random.nextBoolean()) {
-                usersToJoinRed.add(unselectedPlayer)
-            } else {
-                usersToJoinBlue.add(unselectedPlayer)
+            val targetTeam =
+                    activeTeams.minByOrNull { team ->
+                        team.usersInTeam().size + (pendingJoins[team]?.size ?: 0)
+                    }
+                            ?: activeTeams.random()
+
+            pendingJoins[targetTeam]?.add(unselectedPlayer)
+        }
+
+        // 3. Rebalance teams if preference skews caused an imbalance
+        while (true) {
+            val minTeam =
+                    activeTeams.minByOrNull { team ->
+                        team.usersInTeam().size + (pendingJoins[team]?.size ?: 0)
+                    }!!
+            val maxTeam =
+                    activeTeams.maxByOrNull { team ->
+                        team.usersInTeam().size + (pendingJoins[team]?.size ?: 0)
+                    }!!
+
+            val minCount = minTeam.usersInTeam().size + (pendingJoins[minTeam]?.size ?: 0)
+            val maxCount = maxTeam.usersInTeam().size + (pendingJoins[maxTeam]?.size ?: 0)
+
+            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to
+            // shift
+            if (maxCount - minCount <= 1 || pendingJoins[maxTeam].isNullOrEmpty()) {
+                break
             }
+
+            val movedPlayer = pendingJoins[maxTeam]!!.removeLast()
+            pendingJoins[minTeam]!!.add(movedPlayer)
         }
 
-        usersToJoinRed.shuffle()
-        usersToJoinBlue.shuffle()
-
-        val teamCounts =
-                arrayOf(
-                        Team.Red.usersInTeam().size + usersToJoinRed.size,
-                        Team.Blue.usersInTeam().size + usersToJoinBlue.size,
-                )
-
-        val redPtr = 0
-        val bluePtr = 1
-
-        val smallestList: ArrayList<TNTWarsPlayer>
-        val biggestList: ArrayList<TNTWarsPlayer>
-
-        val smallestCountPtr: Int
-        val biggestCountPtr: Int
-
-        if (teamCounts[redPtr] > teamCounts[bluePtr]) {
-            smallestList = usersToJoinBlue
-            biggestList = usersToJoinRed
-            smallestCountPtr = bluePtr
-            biggestCountPtr = redPtr
-        } else {
-            smallestList = usersToJoinRed
-            biggestList = usersToJoinBlue
-            smallestCountPtr = redPtr
-            biggestCountPtr = bluePtr
-        }
-
-        while (teamCounts[biggestCountPtr] - 1 > teamCounts[smallestCountPtr] &&
-                biggestList.isNotEmpty()) {
-            smallestList.add(biggestList.removeLast())
-            teamCounts[smallestCountPtr] = teamCounts[smallestCountPtr] + 1
-            teamCounts[biggestCountPtr] = teamCounts[biggestCountPtr] - 1
-        }
-
+        // 4. Assign teams and notify players
         val isDefense = activeGamemode is DefenseGameMode
-        var redName = if (isDefense) "Attacking" else "Red"
-        var blueName = if (isDefense) "Defending" else "Blue"
 
-        val joinRedComp = Textial.info("&eYou have joined the &c$redName&e team")
-        val joinBlueComp = Textial.info("&eYou have joined the &9$blueName&e team")
+        for (team in activeTeams) {
+            val teamName =
+                    when {
+                        isDefense && team == Team.Red -> "Attacking"
+                        isDefense && team == Team.Blue -> "Defending"
+                        else -> team.name
+                    }
 
-        for (user in usersToJoinRed) {
-            user.team = Team.Red
-            user.bukkitPlayer.sendMessage(joinRedComp)
-        }
-        for (user in usersToJoinBlue) {
-            user.team = Team.Blue
-            user.bukkitPlayer.sendMessage(joinBlueComp)
+            val joinMsg =
+                    Textial.info("&eYou have joined the &${team.primaryColor.char}$teamName&e team")
+            val playersToJoin = pendingJoins[team] ?: continue
+            playersToJoin.shuffle()
+
+            for (user in playersToJoin) {
+                user.team = team
+                user.bukkitPlayer.sendMessage(joinMsg)
+            }
         }
     }
 
     fun addPlayerToRandomTeam(user: TNTWarsPlayer) {
         user.team = Team.Spectator
 
-        val redCount = Team.Red.usersInTeam().size
-        val blueCount = Team.Blue.usersInTeam().size
+        val isQuadWars = GameManager.instance.activeGamemode is QuadWars
 
-        when {
-            redCount > blueCount -> {
-                user.team = Team.Blue
-            }
-            blueCount > redCount -> {
-                user.team = Team.Red
-            }
-            else ->
-                    if (Random.nextBoolean()) {
-                        user.team = Team.Red
-                    } else {
-                        user.team = Team.Blue
-                    }
-        }
+        val eligibleTeams =
+                if (isQuadWars) {
+                    listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                } else {
+                    listOf(Team.Red, Team.Blue)
+                }
+
+        // Find the minimum player count across the active teams
+        val minPlayerCount = eligibleTeams.minOf { it.usersInTeam().size }
+
+        // Filter to only teams that have the lowest player count and pick one randomly
+        val targetTeams = eligibleTeams.filter { it.usersInTeam().size == minPlayerCount }
+        user.team = targetTeams.random()
     }
 }

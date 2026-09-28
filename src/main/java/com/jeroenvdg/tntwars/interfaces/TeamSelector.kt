@@ -12,6 +12,7 @@ import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
@@ -56,6 +57,9 @@ class TeamSelector : IPlayerGUI {
     private val isDefense: Boolean
         get() = GameManager.instance.activeGamemode is DefenseGameMode
 
+    private val isFourTeams: Boolean
+        get() = GameManager.instance.activeGamemode is QuadWars
+
     private val redName: String
         get() = if (isDefense) "Attacking" else "Red"
 
@@ -71,6 +75,18 @@ class TeamSelector : IPlayerGUI {
     private fun createBlueItem(): ItemStack =
             makeItem(Material.BLUE_BANNER) {
                 named("&9$blueName Team")
+                setLore("Click to select this team")
+            }
+
+    private fun createGreenItem(): ItemStack =
+            makeItem(Material.GREEN_BANNER) {
+                named("&aGreen Team")
+                setLore("Click to select this team")
+            }
+
+    private fun createYellowItem(): ItemStack =
+            makeItem(Material.YELLOW_BANNER) {
+                named("&eYellow Team")
                 setLore("Click to select this team")
             }
 
@@ -105,6 +121,18 @@ class TeamSelector : IPlayerGUI {
                         addButton(0) {
                             displayItem = createBlueItem()
                             onClick { event -> teamButtonClickedHandler(event, Team.Blue) }
+                        }
+                    }
+
+                    if (isFourTeams) {
+                        addButton(1) {
+                            displayItem = createGreenItem()
+                            onClick { event -> teamButtonClickedHandler(event, Team.Green) }
+                        }
+
+                        addButton(3) {
+                            displayItem = createYellowItem()
+                            onClick { event -> teamButtonClickedHandler(event, Team.Yellow) }
                         }
                     }
 

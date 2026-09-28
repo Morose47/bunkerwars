@@ -1,5 +1,6 @@
 package com.jeroenvdg.tntwars.game.gamemodes.Siege
 
+import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.makeItem
 import com.jeroenvdg.tntwars.game.GameManager
@@ -15,7 +16,12 @@ import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
-import com.jeroenvdg.minigame_utilities.Soundial
+import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.entity.EntitySpawnEvent
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+
+
 
 class Siege : DefenseGameMode() {
     companion object {
@@ -28,7 +34,6 @@ class Siege : DefenseGameMode() {
 
     override val isActive: Boolean
         get() = instance == this
-
 
     override val glowingDuration = 15
 
@@ -46,11 +51,11 @@ class Siege : DefenseGameMode() {
                         " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up",
                         "",
                         " &c&l ⚔️ WEAPONS",
-                        " &7 - Both teams will have access to Iron Swords, &f&lPunch I, Flame I Bow&7, 16 arrows, 16 windcharges and &f&lWindburst III Mace",
+                        " &7 - Both teams will have access to Iron Swords, &f&lPunch I, Flame I Bow&7, 16 arrows, 4 golden apples, and &f&lKnockback II Wooden Spears",
                         " &7 - Enemies don't drop weapons",
                         "",
                         " &6&l GLOW PERIODS",
-                        " &7 - Every &e2 minutes&7 everybody glows for 45 seconds, exposing their location through walls across the map",
+                        " &7 - Every &e2 minutes&7 everybody glows for 15 seconds, exposing their location through walls across the map",
                         "",
                         " &e&l ✍️ BLOCK CHANGES",
                         " &7 - &eSponges &7have double the absorption radius, can unwaterlog blocks, and remove bubble columns",
@@ -95,7 +100,7 @@ class Siege : DefenseGameMode() {
                     enchant(Enchantment.FLAME, 1)
                     meta.isUnbreakable = true
                 }
-        
+
         var spear =
                 makeItem(Material.WOODEN_SPEAR) {
                     withPersistentData(
@@ -112,6 +117,9 @@ class Siege : DefenseGameMode() {
 
         player.inventory.remove(Material.ARROW)
         player.inventory.addItem(ItemStack(Material.ARROW, 16))
+
+        player.inventory.remove(Material.GOLDEN_APPLE)
+        player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
@@ -171,4 +179,9 @@ class Siege : DefenseGameMode() {
             instance = null
         }
     }
+
+    @EventHandler(priority = EventPriority.HIGH) override fun onTntSpawn(event: EntitySpawnEvent) {}
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    override fun onEntityExplode(event: EntityExplodeEvent) {}
 }

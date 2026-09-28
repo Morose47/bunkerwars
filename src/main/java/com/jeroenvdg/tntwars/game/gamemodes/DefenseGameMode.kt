@@ -288,7 +288,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH)
-    fun onTntSpawn(event: EntitySpawnEvent) {
+    open fun onTntSpawn(event: EntitySpawnEvent) {
         val tnt = event.entity as? TNTPrimed ?: return
         if (isDefenderTNT(tnt)) {
             val loc = event.location.clone()
@@ -303,7 +303,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    fun onEntityExplode(event: EntityExplodeEvent) {
+    open fun onEntityExplode(event: EntityExplodeEvent) {
         val tnt = event.entity as? TNTPrimed ?: return
         if (!isDefenderTNT(tnt)) return
 

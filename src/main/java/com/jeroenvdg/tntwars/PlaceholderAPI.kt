@@ -29,6 +29,8 @@ class PlaceholderAPI(val plugin: Plugin) : PlaceholderExpansion() {
         placeholders["map"] = { gameManager.activeMap.name }
         placeholders["lives_red"] = { gameManager.getTeamLives(Team.Red).toString() }
         placeholders["lives_blue"] = { gameManager.getTeamLives(Team.Blue).toString() }
+        placeholders["lives_green"] = { gameManager.getTeamLives(Team.Green).toString() }
+        placeholders["lives_yellow"] = { gameManager.getTeamLives(Team.Yellow).toString() }
         placeholders["time"] = { formatTime(gameManager.getTimeLeft()) }
         placeholders["is_tournament"] = { config.gameConfig.tournamentMode.enabled.toString() }
 
