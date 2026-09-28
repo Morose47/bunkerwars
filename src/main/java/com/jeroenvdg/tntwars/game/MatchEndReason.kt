@@ -37,6 +37,18 @@ enum class MatchEndReason(val teamThatWon: Team?, val message: Component, val ti
         title = deserialize("&6\uD83E\uDDE8 &9&lBlue Team Won &6\uD83E\uDDE8"),
         subtitle = deserialize("&7Better luck next time, red team")
     ),
+    GreenTeamWon(
+        teamThatWon = Team.Green,
+        message = Textial.deserialize("&aGreen Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &a&lGreen Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&7Better luck next time, blue, red, and yellow team")
+    ),
+    YellowTeamWon(
+        teamThatWon = Team.Yellow,
+        message = Textial.deserialize("&eYellow Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &e&lYellow Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&7Better luck next time, red, blue, and green team")
+    ),
     AttackersWon(
         teamThatWon = Team.Red,
         message = Textial.deserialize("&cThe Attackers &ahave won!"),
@@ -48,5 +60,17 @@ enum class MatchEndReason(val teamThatWon: Team?, val message: Component, val ti
         message = Textial.deserialize("&9The Defenders &ahave won!"),
         title = deserialize("&6\uD83E\uDDE8 &9&lThe Defenders Won &6\uD83E\uDDE8"),
         subtitle = deserialize("&7Better luck next time, attackers")
+    ),
+    QuadRedTeamWon(
+        teamThatWon = Team.Red,
+        message = Textial.deserialize("&cRed Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &c&lRed Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&7Better luck next time, blue, green, and yellow team")
+    ),
+    QuadBlueTeamWon(
+        teamThatWon = Team.Blue,
+        message = Textial.deserialize("&9Blue Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &9&lBlue Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&7Better luck next time, red, green, and yellow team")
     ),
 }

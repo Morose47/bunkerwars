@@ -16,7 +16,6 @@ import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
-import kotlin.math.abs
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.InventoryClickEvent
@@ -142,10 +141,21 @@ class TeamSelector : IPlayerGUI {
                             val player = event.player
                             val user = TNTWars.instance.playerManager.get(player) ?: return@onClick
 
-                            var role = user.team.name
+                            val isQuadWars = GameManager.instance.activeGamemode is QuadWars
 
-                            if (isDefense) {
-                                role = if (user.team == Team.Blue) "Defending" else "Attacking"
+                            val activeTeams =
+                                    if (isQuadWars) {
+                                        listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                                    } else {
+                                        listOf(Team.Red, Team.Blue)
+                                    }
+
+                            fun getRole(team: Team): String {
+                                return if (isDefense && (team == Team.Red || team == Team.Blue)) {
+                                    if (team == Team.Blue) "Defending" else "Attacking"
+                                } else {
+                                    team.name
+                                }
                             }
 
                             when (GameManager.instance.teamSelectMode) {
@@ -157,6 +167,7 @@ class TeamSelector : IPlayerGUI {
                                 TeamSelectMode.Join -> {
                                     if (user.team.isSpectatorTeam) {
                                         GameManager.instance.addPlayerToRandomTeam(user)
+                                        val role = getRole(user.team)
                                         player.sendMessage(
                                                 Textial.info(
                                                         "&eYou have joined the &${user.team.primaryColor.char}${role}&e team"
@@ -164,9 +175,19 @@ class TeamSelector : IPlayerGUI {
                                         )
                                         Soundial.play(player, Soundial.Success)
                                     } else {
-                                        val usersInRed = Team.Red.usersInTeam().size
-                                        val usersInBlue = Team.Blue.usersInTeam().size
-                                        if (abs(usersInRed - usersInBlue) <= 1) {
+                                        // Find the active team with the lowest player count
+                                        val otherTeams = activeTeams.filter { it != user.team }
+                                        val targetTeam =
+                                                otherTeams.minByOrNull { it.usersInTeam().size }
+
+                                        val currentTeamCount = user.team.usersInTeam().size
+                                        val targetTeamCount = targetTeam?.usersInTeam()?.size ?: 0
+
+                                        // Only allow swapping if the current team has at least 2
+                                        // more players than the target team
+                                        if (targetTeam == null ||
+                                                        currentTeamCount - targetTeamCount < 2
+                                        ) {
                                             player.sendMessage(
                                                     Textial.info.parse(
                                                             "&cYou cannot switch to this team right now"
@@ -176,14 +197,14 @@ class TeamSelector : IPlayerGUI {
                                             return@onClick
                                         }
 
-                                        val otherTeam =
-                                                if (user.team == Team.Blue) Team.Red else Team.Blue
-                                        user.team = otherTeam
+                                        user.team = targetTeam
+                                        val role = getRole(user.team)
                                         player.sendMessage(
                                                 Textial.info.parse(
                                                         "&eYou have swapped to the &${user.team.primaryColor.char}${role}&e team"
                                                 )
                                         )
+                                        Soundial.play(player, Soundial.Success)
                                     }
                                 }
                                 TeamSelectMode.None, TeamSelectMode.TempDisable -> {

@@ -13,6 +13,8 @@ class TeamParameter(name: String, required: Boolean, private val includeSpectato
     init {
         teamsMap["red"] = Team.Red
         teamsMap["blue"] = Team.Blue
+        teamsMap["green"] = Team.Green
+        teamsMap["yellow"] = Team.Yellow
         teamsMap["spectator"] = Team.Spectator
     }
 

@@ -38,6 +38,8 @@ class PlaceholderAPI(val plugin: Plugin) : PlaceholderExpansion() {
             when (playerManager.get(it)?.team) {
                 Team.Blue -> "&9"
                 Team.Red -> "&c"
+                Team.Green -> "&a"
+                Team.Yellow -> "&e"
                 Team.Spectator -> "&7"
                 Team.Queue -> "&f"
                 else -> "&e"

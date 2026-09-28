@@ -44,8 +44,17 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         teams.clear()
         regions.clear()
         val section = managedWorld.getConfigSection("map")
+        gamemodeName = section.getString("gamemodeName", "Bunker Wars")!!
+        
+        val validTeams = if (gamemodeName.equals("Quad Wars")) {
+            arrayOf(Team.Spectator, Team.Red, Team.Blue, Team.Green, Team.Yellow)
+        } else {
+            arrayOf(Team.Spectator, Team.Red, Team.Blue)
+        }
 
-        for (team in arrayOf(Team.Spectator, Team.Red, Team.Blue)) {
+        println(validTeams)
+
+        for (team in validTeams) {
             val teamSection = section.getConfigurationSection(team.name) ?: section.createSection(team.name)
 
             teams[team] = MapTeamData()
@@ -61,7 +70,6 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         }
 
         isExperimental = section.getBoolean("isExperimental")
-        gamemodeName = section.getString("gamemodeName", "Bunker Wars")!!
         voidHeight = section.getInt("voidHeight", 0)
         tntStrength = section.getDouble("tntStrength", -1.0).toFloat()
         tntCount = section.getInt("tntCount", -1)
