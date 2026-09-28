@@ -403,7 +403,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     @EventHandler
-    fun onInventoryClick(event: InventoryClickEvent) {
+    open fun onInventoryClick(event: InventoryClickEvent) {
         val view = event.view
         if (view.topInventory.type == InventoryType.DISPENSER) {
             val isDispenserSlot = event.rawSlot < view.topInventory.size

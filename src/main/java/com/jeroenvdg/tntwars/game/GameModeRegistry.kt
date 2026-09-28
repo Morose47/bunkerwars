@@ -4,7 +4,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.BunkerWars.BunkerWars
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
-import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
+import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 
 
 object GamemodeRegistry {
@@ -16,7 +16,7 @@ object GamemodeRegistry {
         register("Bunker Wars")  { BunkerWars() }
         register("Test Round") { TestRound() }
         register("Siege") { Siege() }
-        register("Quad Wars") { QuadWars() }
+        register("Quad Chaos") { QuadChaos() }
     }
 
     fun register(id: String, factory: () -> Gamemode) {

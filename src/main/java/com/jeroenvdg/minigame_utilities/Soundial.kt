@@ -24,12 +24,14 @@ enum class Soundial {
     DragonGrowl("entity.ender_dragon.growl"),
     Horn1("item.goat_horn.sound.1"),
     VillagerNo("entity.villager.no"),
+    WitherDeath("entity.wither.death"),
 
     Success(Pling),
     Fail(VillagerNo),
     Countdown(Hat),
     MatchStarted(Horn1),
     MatchEnded(DragonGrowl),
+    TeamEliminated(WitherDeath),
     UIOpen(Harp),
     UIClick(Hat),
     UIFail(VillagerNo);

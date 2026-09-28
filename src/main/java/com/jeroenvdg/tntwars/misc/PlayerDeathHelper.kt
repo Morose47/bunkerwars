@@ -100,7 +100,7 @@ class PlayerDeathHelper {
                         Component.text()
                                 .append(myName)
                                 .append(
-                                        Component.text(" was pushed off a high place by ")
+                                        Component.text(" hit the ground hard thanks to ")
                                                 .color(Textial.Gray.color)
                                 )
                                 .append(enemyName)
@@ -151,7 +151,7 @@ class PlayerDeathHelper {
                 val msg =
                         Component.text()
                                 .append(myName)
-                                .append(Component.text(" was slain by ").color(Textial.Gray.color))
+                                .append(Component.text(" was killed by ").color(Textial.Gray.color))
                                 .append(enemyName)
                                 .build()
                 return PlayerDeathContext(DeathReason.Melee, user, msg, lastDamagedUser)

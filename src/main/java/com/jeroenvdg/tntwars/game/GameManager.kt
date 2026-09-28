@@ -7,7 +7,7 @@ import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
-import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
+import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
@@ -224,10 +224,10 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun sendQueuedPlayersToTeams() {
-        val isQuadWars = GameManager.instance.activeGamemode is QuadWars
+        val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
 
         val activeTeams =
-                if (isQuadWars) {
+                if (isQuadChaos) {
                     listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                 } else {
                     listOf(Team.Red, Team.Blue)
@@ -309,10 +309,10 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     fun addPlayerToRandomTeam(user: TNTWarsPlayer) {
         user.team = Team.Spectator
 
-        val isQuadWars = GameManager.instance.activeGamemode is QuadWars
+        val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
 
         val eligibleTeams =
-                if (isQuadWars) {
+                if (isQuadChaos) {
                     listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                 } else {
                     listOf(Team.Red, Team.Blue)

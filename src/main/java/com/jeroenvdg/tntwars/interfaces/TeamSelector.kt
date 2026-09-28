@@ -12,7 +12,7 @@ import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
-import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
+import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
@@ -57,7 +57,15 @@ class TeamSelector : IPlayerGUI {
         get() = GameManager.instance.activeGamemode is DefenseGameMode
 
     private val isFourTeams: Boolean
-        get() = GameManager.instance.activeGamemode is QuadWars
+        get() = GameManager.instance.activeGamemode is QuadChaos
+
+    private val activeTeams: List<Team>
+        get() =
+                if (isFourTeams) {
+                    listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                } else {
+                    listOf(Team.Red, Team.Blue)
+                }
 
     private val redName: String
         get() = if (isDefense) "Attacking" else "Red"
@@ -102,8 +110,16 @@ class TeamSelector : IPlayerGUI {
         }
     }
 
+    private fun getRoleName(team: Team): String {
+        return if (isDefense && (team == Team.Red || team == Team.Blue)) {
+            if (team == Team.Blue) "Defending" else "Attacking"
+        } else {
+            team.name
+        }
+    }
+
     override fun open(player: Player) {
-        // Rebuild menu dynamically to evaluate current gamemode state
+
         create()
         menu.open(player)
         Soundial.play(player, Soundial.UIOpen)
@@ -141,23 +157,6 @@ class TeamSelector : IPlayerGUI {
                             val player = event.player
                             val user = TNTWars.instance.playerManager.get(player) ?: return@onClick
 
-                            val isQuadWars = GameManager.instance.activeGamemode is QuadWars
-
-                            val activeTeams =
-                                    if (isQuadWars) {
-                                        listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
-                                    } else {
-                                        listOf(Team.Red, Team.Blue)
-                                    }
-
-                            fun getRole(team: Team): String {
-                                return if (isDefense && (team == Team.Red || team == Team.Blue)) {
-                                    if (team == Team.Blue) "Defending" else "Attacking"
-                                } else {
-                                    team.name
-                                }
-                            }
-
                             when (GameManager.instance.teamSelectMode) {
                                 TeamSelectMode.Queue -> {
                                     user.team = Team.Queue
@@ -167,7 +166,7 @@ class TeamSelector : IPlayerGUI {
                                 TeamSelectMode.Join -> {
                                     if (user.team.isSpectatorTeam) {
                                         GameManager.instance.addPlayerToRandomTeam(user)
-                                        val role = getRole(user.team)
+                                        val role = getRoleName(user.team)
                                         player.sendMessage(
                                                 Textial.info(
                                                         "&eYou have joined the &${user.team.primaryColor.char}${role}&e team"
@@ -175,19 +174,14 @@ class TeamSelector : IPlayerGUI {
                                         )
                                         Soundial.play(player, Soundial.Success)
                                     } else {
-                                        // Find the active team with the lowest player count
                                         val otherTeams = activeTeams.filter { it != user.team }
                                         val targetTeam =
                                                 otherTeams.minByOrNull { it.usersInTeam().size }
 
-                                        val currentTeamCount = user.team.usersInTeam().size
-                                        val targetTeamCount = targetTeam?.usersInTeam()?.size ?: 0
+                                        val currentCount = user.team.usersInTeam().size
+                                        val targetCount = targetTeam?.usersInTeam()?.size ?: 0
 
-                                        // Only allow swapping if the current team has at least 2
-                                        // more players than the target team
-                                        if (targetTeam == null ||
-                                                        currentTeamCount - targetTeamCount < 2
-                                        ) {
+                                        if (targetTeam == null || currentCount - targetCount < 2) {
                                             player.sendMessage(
                                                     Textial.info.parse(
                                                             "&cYou cannot switch to this team right now"
@@ -198,7 +192,7 @@ class TeamSelector : IPlayerGUI {
                                         }
 
                                         user.team = targetTeam
-                                        val role = getRole(user.team)
+                                        val role = getRoleName(user.team)
                                         player.sendMessage(
                                                 Textial.info.parse(
                                                         "&eYou have swapped to the &${user.team.primaryColor.char}${role}&e team"
@@ -232,66 +226,56 @@ class TeamSelector : IPlayerGUI {
                 }
     }
 
-    private fun teamButtonClickedHandler(event: InventoryClickEvent, team: Team) {
+    private fun teamButtonClickedHandler(event: InventoryClickEvent, targetTeam: Team) {
         val player = event.player
         val user = PlayerManager.instance.get(player) ?: return
-
-        var role = team.name
-
-        if (isDefense) {
-            role = if (team == Team.Blue) "Defending" else "Attacking"
-        }
+        val role = getRoleName(targetTeam)
 
         when (GameManager.instance.teamSelectMode) {
             TeamSelectMode.Queue -> {
                 user.team = Team.Queue
-                teamSelectPreferences[user.identifier] = team
+                teamSelectPreferences[user.identifier] = targetTeam
                 player.sendMessage(
                         Textial.info(
-                                "&eYou have joined the queue with preference for the &${team.primaryColor.char}${role} &r&eteam"
+                                "&eYou have joined the queue with preference for the &${targetTeam.primaryColor.char}${role} &r&eteam"
                         )
                 )
                 Soundial.play(player, Soundial.Success)
             }
             TeamSelectMode.Join -> {
-                if (user.team == team) {
+                if (user.team == targetTeam) {
                     player.sendMessage(Textial.msg.parse("&cYou are already in this team"))
-                } else if (user.team.isGameTeam) {
-                    val usersInTeam = user.team.usersInTeam()
-                    val usersInTargetTeam = team.usersInTeam()
-                    if (usersInTeam.size - 1 <= usersInTargetTeam.size) {
-                        player.sendMessage(
-                                Textial.msg.parse("&cYou cannot switch to this team right now")
-                        )
-                        Soundial.play(player, Soundial.UIFail)
-                        return
-                    }
-                    user.team = team
-                    player.sendMessage(
-                            Textial.info(
-                                    "&eYou have switched to the &${team.primaryColor.char}${role}&e team"
-                            )
-                    )
-                    Soundial.play(player, Soundial.Success)
-                } else {
-                    val usersInTargetTeam = team.usersInTeam()
-                    val usersInOtherTeam =
-                            (if (team == Team.Blue) Team.Red else Team.Blue).usersInTeam()
-                    if (usersInTargetTeam.size > usersInOtherTeam.size) {
-                        player.sendMessage(
-                                Textial.msg.parse("&cYou cannot switch to this team right now")
-                        )
-                        Soundial.play(player, Soundial.UIFail)
-                        return
-                    }
-                    user.team = team
-                    player.sendMessage(
-                            Textial.info(
-                                    "&eYou have joined the &${team.primaryColor.char}${role}&e team"
-                            )
-                    )
-                    Soundial.play(player, Soundial.Success)
+                    return
                 }
+
+                val isCurrentlyPlaying = user.team in activeTeams
+                val currentCounts =
+                        activeTeams.associateWith { it.usersInTeam().size }.toMutableMap()
+
+                if (isCurrentlyPlaying) {
+                    currentCounts[user.team] = (currentCounts[user.team] ?: 1) - 1
+                }
+                currentCounts[targetTeam] = (currentCounts[targetTeam] ?: 0) + 1
+
+                val maxCount = currentCounts.values.maxOrNull() ?: 0
+                val minCount = currentCounts.values.minOrNull() ?: 0
+
+                if (maxCount - minCount > 1) {
+                    player.sendMessage(
+                            Textial.msg.parse("&cYou cannot switch to this team right now")
+                    )
+                    Soundial.play(player, Soundial.UIFail)
+                    return
+                }
+
+                val actionWord = if (isCurrentlyPlaying) "switched" else "joined"
+                user.team = targetTeam
+                player.sendMessage(
+                        Textial.info(
+                                "&eYou have $actionWord to the &${targetTeam.primaryColor.char}${role}&e team"
+                        )
+                )
+                Soundial.play(player, Soundial.Success)
             }
             TeamSelectMode.None, TeamSelectMode.TempDisable -> {
                 player.sendMessage(

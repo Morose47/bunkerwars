@@ -14,14 +14,14 @@ import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Player
-import org.bukkit.inventory.ItemStack
-import org.bukkit.persistence.PersistentDataType
-import org.bukkit.event.entity.EntityExplodeEvent
-import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
-
-
+import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.entity.EntitySpawnEvent
+import org.bukkit.inventory.ItemStack
+import org.bukkit.persistence.PersistentDataType
+import org.bukkit.scoreboard.Team as BukkitTeam
+import org.bukkit.event.inventory.InventoryClickEvent
 
 class Siege : DefenseGameMode() {
     companion object {
@@ -89,7 +89,7 @@ class Siege : DefenseGameMode() {
                     meta.isUnbreakable = true
                 }
 
-        var bow =
+        val bow =
                 makeItem(Material.BOW) {
                     withPersistentData(
                             GenericItemListener.droppableKey,
@@ -101,7 +101,7 @@ class Siege : DefenseGameMode() {
                     meta.isUnbreakable = true
                 }
 
-        var spear =
+        val spear =
                 makeItem(Material.WOODEN_SPEAR) {
                     withPersistentData(
                             GenericItemListener.droppableKey,
@@ -115,11 +115,51 @@ class Siege : DefenseGameMode() {
         if (!player.inventory.contains(Material.BOW)) player.inventory.addItem(bow)
         if (!player.inventory.contains(Material.WOODEN_SPEAR)) player.inventory.addItem(spear)
 
-        player.inventory.remove(Material.ARROW)
-        player.inventory.addItem(ItemStack(Material.ARROW, 16))
+        if (player.inventory.itemInOffHand.type == Material.GOLDEN_APPLE) {
+            player.inventory.setItemInOffHand(ItemStack(Material.GOLDEN_APPLE, 4))
+        } else {
+            player.inventory.remove(Material.GOLDEN_APPLE)
+            player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
+        }
 
-        player.inventory.remove(Material.GOLDEN_APPLE)
-        player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
+        if (player.inventory.itemInOffHand.type == Material.ARROW) {
+            player.inventory.setItemInOffHand(ItemStack(Material.ARROW, 16))
+        } else {
+            player.inventory.remove(Material.ARROW)
+            player.inventory.addItem(ItemStack(Material.ARROW, 16))
+        }
+    }
+
+    private fun setupScoreboardTeams() {
+        val scoreboard = Bukkit.getScoreboardManager()?.mainScoreboard ?: return
+
+        val gameTeams = listOf(Team.Red, Team.Blue)
+        for (team in gameTeams) {
+            val teamName = "Siege_${team.name}"
+            val sbTeam = scoreboard.getTeam(teamName) ?: scoreboard.registerNewTeam(teamName)
+
+            sbTeam.setAllowFriendlyFire(false)
+            sbTeam.setOption(BukkitTeam.Option.COLLISION_RULE, BukkitTeam.OptionStatus.FOR_OWN_TEAM)
+
+            PlayerManager.instance.findUsersInTeam(team).forEach { user ->
+                sbTeam.addEntry(user.bukkitPlayer.name)
+            }
+        }
+    }
+
+    private fun cleanupScoreboardTeams() {
+        val scoreboard = Bukkit.getScoreboardManager()?.mainScoreboard ?: return
+        val gameTeams = listOf(Team.Red, Team.Blue)
+        for (team in gameTeams) {
+            val teamName = "Siege_${team.name}"
+            scoreboard.getTeam(teamName)?.unregister()
+        }
+    }
+
+    fun addPlayerToScoreboardTeam(player: Player, team: Team) {
+        val scoreboard = Bukkit.getScoreboardManager()?.mainScoreboard ?: return
+        val sbTeam = scoreboard.getTeam("Siege_${team.name}") ?: return
+        sbTeam.addEntry(player.name)
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
@@ -131,6 +171,7 @@ class Siege : DefenseGameMode() {
         instance = this
         super.onStart(map, world)
 
+        setupScoreboardTeams()
         broadcastMatchRules()
 
         PlayerManager.instance.findUsersInTeam(Team.Red).forEach { user ->
@@ -172,6 +213,7 @@ class Siege : DefenseGameMode() {
     }
 
     override fun onEnd() {
+        cleanupScoreboardTeams()
         super.onEnd()
 
         // Only clear the global companion pointer if WE are the ones holding it
@@ -184,4 +226,7 @@ class Siege : DefenseGameMode() {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     override fun onEntityExplode(event: EntityExplodeEvent) {}
+
+    @EventHandler
+    override fun onInventoryClick(event: InventoryClickEvent) {}
 }

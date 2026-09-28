@@ -12,8 +12,8 @@ import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
-import com.jeroenvdg.tntwars.game.gamemodes.QuadWars.QuadWars
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -50,7 +50,10 @@ class MatchState : BaseGameState() {
         GameManager.instance.sendQueuedPlayersToTeams()
         PlayerManager.instance.updatePlayerVisibility()
 
-        GameManager.instance.activeGamemode?.onStart(GameManager.instance.activeMap.getMapData(), GameManager.instance.activeWorld!!)
+        GameManager.instance.activeGamemode?.onStart(
+                GameManager.instance.activeMap.getMapData(),
+                GameManager.instance.activeWorld!!
+        )
 
         val playerCount = Team.Red.usersInTeam().size + Team.Blue.usersInTeam().size
 
@@ -71,12 +74,19 @@ class MatchState : BaseGameState() {
             teamLives[Team.Red] = maxLives
         }
 
-        if (GameManager.instance.activeGamemode is QuadWars) {
-            teamLives[Team.Green] = maxLives
-            teamLives[Team.Yellow] = maxLives
+        teamLives[Team.Blue] = maxLives
+
+        if (GameManager.instance.activeGamemode is Siege) {
+            teamLives[Team.Red] = (maxLives * 1.5).toInt()
+            teamLives[Team.Blue] = (maxLives * 1.5).toInt()
         }
 
-        teamLives[Team.Blue] = maxLives
+        if (GameManager.instance.activeGamemode is QuadChaos) {
+            teamLives[Team.Red] = maxLives / 2
+            teamLives[Team.Blue] = maxLives / 2
+            teamLives[Team.Green] = maxLives / 2
+            teamLives[Team.Yellow] = maxLives / 2
+        }
 
         EventBus.onPlayerDeath += ::handlePlayerDeath
         EventBus.onPlayerTeamChanged += ::handleTeamChanged
@@ -323,10 +333,11 @@ class MatchState : BaseGameState() {
     }
 
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
-        val isCoreDefense = GameManager.instance.activeMap.getMapData().isCoreDefense()
-        val isTestRound = GameManager.instance.activeMap.getMapData().gamemodeName == "Test Round"
+        val activeMapData = GameManager.instance.activeMap.getMapData()
+        val isCoreDefense = activeMapData.isCoreDefense()
+        val isTestRound = activeMapData.gamemodeName == "Test Round"
         val isSiege = GameManager.instance.activeGamemode is Siege
-        val isQuadWars = GameManager.instance.activeGamemode is QuadWars
+        val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
 
         if (isTestRound) {
             return
@@ -345,27 +356,58 @@ class MatchState : BaseGameState() {
         }
 
         val user = deathContext.user
-        teamLives[user.team] = teamLives[user.team]!! - 1
-        if (teamLives[user.team]!! > 0) return
+        val team = user.team
+        if (!team.isGameTeam) return
 
-        if (user.team == Team.Blue) {
-            val isFlawless = teamLives[Team.Red] == maxLives
-            if (isFlawless) EventBus.onFlawlessMatchEnded.invoke(Team.Red)
+        // Safe decrement (clamp to 0 so lives don't drop negative)
+        val remainingLives = ((teamLives[team] ?: 0) - 1).coerceAtLeast(0)
+        teamLives[team] = remainingLives
 
-            if (GameManager.instance.activeGamemode is DefenseGameMode) {
-                gameManager.endMatch(MatchEndReason.AttackersWon)
-            } else {
-                gameManager.endMatch(MatchEndReason.RedTeamWon)
-            }
-        } else {
-            val isFlawless = teamLives[Team.Blue] == maxLives
-            if (isFlawless) EventBus.onFlawlessMatchEnded.invoke(Team.Blue)
-            if (GameManager.instance.activeGamemode is DefenseGameMode) {
-                gameManager.endMatch(MatchEndReason.DefendersWon)
-            } else {
-                gameManager.endMatch(MatchEndReason.BlueTeamWon)
-            }
+        // If team still has lives remaining, keep playing normally
+        if (remainingLives > 0) return
+
+        // Reassign eliminated team in Quad Chaos when lives reach 0
+        if (isQuadChaos && remainingLives == 0) {
+            QuadChaos.instance?.eliminateAndReassignTeam(team, teamLives)
         }
+
+        // Determine active game teams
+        val activeTeams =
+                if (isQuadChaos) {
+                    listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                } else {
+                    listOf(Team.Red, Team.Blue)
+                }
+
+        // Filter teams with remaining lives
+        val aliveTeams = activeTeams.filter { (teamLives[it] ?: 0) > 0 }
+
+        // Match continues if more than 1 team is still standing
+        if (aliveTeams.size > 1) return
+
+        val winningTeam = aliveTeams.firstOrNull() ?: return
+
+        val isFlawless = teamLives[winningTeam] == maxLives
+        if (isFlawless) {
+            EventBus.onFlawlessMatchEnded.invoke(winningTeam)
+        }
+
+        // ✅ FIXED: Red = Attackers, Blue = Defenders
+        val endReason =
+                if (GameManager.instance.activeGamemode is DefenseGameMode) {
+                    if (winningTeam == Team.Red) MatchEndReason.AttackersWon
+                    else MatchEndReason.DefendersWon
+                } else {
+                    when (winningTeam) {
+                        Team.Red -> MatchEndReason.RedTeamWon
+                        Team.Blue -> MatchEndReason.BlueTeamWon
+                        Team.Green -> MatchEndReason.GreenTeamWon
+                        Team.Yellow -> MatchEndReason.YellowTeamWon
+                        else -> MatchEndReason.RedTeamWon
+                    }
+                }
+
+        gameManager.endMatch(endReason)
     }
 
     private fun handleTeamChanged(user: TNTWarsPlayer, oldTeam: Team) {
@@ -380,8 +422,9 @@ class MatchState : BaseGameState() {
     }
 
     private fun handlePlayerJoined(user: TNTWarsPlayer) {
-        if (bossbar == null) return
-        bossbar!!.addPlayer(user.bukkitPlayer)
+        if (bossbar != null) {
+            bossbar!!.addPlayer(user.bukkitPlayer)
+        }
 
         (GameManager.instance.activeGamemode as? DefenseGameMode)?.applyGlow(user)
         (GameManager.instance.activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
@@ -409,5 +452,9 @@ class MatchState : BaseGameState() {
             }
             else -> {}
         }
+    }
+
+    fun setTeamLives(team: Team, lives: Int) {
+        teamLives[team] = lives
     }
 }

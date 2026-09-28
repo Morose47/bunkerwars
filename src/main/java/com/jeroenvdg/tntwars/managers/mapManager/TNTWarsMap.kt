@@ -46,7 +46,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         val section = managedWorld.getConfigSection("map")
         gamemodeName = section.getString("gamemodeName", "Bunker Wars")!!
         
-        val validTeams = if (gamemodeName.equals("Quad Wars")) {
+        val validTeams = if (gamemodeName.equals("Quad Chaos")) {
             arrayOf(Team.Spectator, Team.Red, Team.Blue, Team.Green, Team.Yellow)
         } else {
             arrayOf(Team.Spectator, Team.Red, Team.Blue)

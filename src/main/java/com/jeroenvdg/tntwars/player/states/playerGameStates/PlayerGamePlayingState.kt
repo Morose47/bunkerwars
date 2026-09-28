@@ -1,6 +1,7 @@
 package com.jeroenvdg.tntwars.player.states.playerGameStates
 
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.behaviours.PlayerDamageBehaviour
@@ -16,6 +17,11 @@ class PlayerGamePlayingState(user: TNTWarsPlayer) : BasePlayerGameState(user) {
 
     override fun onActivate() {
         super.onActivate()
+        
+        if (GameManager.instance.activeGamemode is QuadChaos) {
+            QuadChaos.instance?.applyPendingReassignment(player)
+        }
+
         player.velocity = Vector(0,0,0)
         player.fallDistance = 0f
         player.teleport(GameManager.instance.activeMap.spawns[user.team]!!.random())
