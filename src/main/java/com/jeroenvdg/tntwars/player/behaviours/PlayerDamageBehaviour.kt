@@ -2,16 +2,19 @@ package com.jeroenvdg.tntwars.player.behaviours
 
 import com.jeroenvdg.minigame_utilities.Scheduler
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.misc.PlayerDeathHelper
 import com.jeroenvdg.tntwars.player.PlayerBehaviour
+import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import org.bukkit.Bukkit
 import org.bukkit.damage.DamageType
 import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
 import org.bukkit.entity.TNTPrimed
+import org.bukkit.entity.minecart.ExplosiveMinecart
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 
@@ -70,9 +73,12 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         // Friendly fire protection across direct hits, projectiles, and TNT/block owners
         if (e is EntityDamageByEntityEvent) {
             val attacker = resolveAttacker(e)
-            if (attacker != null && attacker.getTeam() == user.team && attacker != player) {
-                e.isCancelled = true
-                return
+            if (attacker != null && attacker != player) {
+                val attackerTeam = resolvePlayerTeam(attacker)
+                if (attackerTeam != null && attackerTeam == user.team) {
+                    e.isCancelled = true
+                    return
+                }
             }
         }
 
@@ -89,7 +95,7 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         lastDamageIsFall.reset()
         if (event is EntityDamageByEntityEvent) {
             val attacker = resolveAttacker(event)
-            val team = attacker?.getTeam() ?: event.damager.getTeam()
+            val team = attacker?.let { resolvePlayerTeam(it) } ?: event.damager.getTeam()
 
             if (attacker != null) {
                 if (attacker == player) {
@@ -114,8 +120,16 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
             is Player -> damager
             is Projectile -> damager.shooter as? Player
             is TNTPrimed -> (damager.source as? Player) ?: damager.getOwnerAsPlayer()
+            is ExplosiveMinecart -> damager.getOwnerAsPlayer()
             else -> damager.getOwnerAsPlayer()
         }
+    }
+
+    /**
+     * Helper to resolve a Player's custom Team enum from PlayerManager or block/entity metadata.
+     */
+    private fun resolvePlayerTeam(p: Player): Team? {
+        return PlayerManager.instance.get(p)?.team ?: p.getTeam()
     }
 
     private fun killPlayer() {

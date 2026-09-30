@@ -24,8 +24,6 @@ class SkipCommand : CommandHandler() {
                 CommandBuilder("skip") {
                     helpCommand()
                     subCommand("gracePeriod") { execute(::skipGracePeriodVote) }
-
-                    subCommand("map") { execute(::skipMapVote) }
                 }
         )
     }

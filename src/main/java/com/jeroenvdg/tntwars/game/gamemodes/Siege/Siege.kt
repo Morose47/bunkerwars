@@ -18,10 +18,11 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.entity.EntityExplodeEvent
 import org.bukkit.event.entity.EntitySpawnEvent
+import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
+import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BukkitTeam
-import org.bukkit.event.inventory.InventoryClickEvent
 
 class Siege : DefenseGameMode() {
     companion object {
@@ -39,7 +40,7 @@ class Siege : DefenseGameMode() {
 
     private fun broadcastMatchRules() {
         val lines =
-                arrayOf(
+                listOf(
                         "&b&m===================================================",
                         "                  &c&l✦ SIEGE OBJECTIVES ✦",
                         "",
@@ -65,18 +66,10 @@ class Siege : DefenseGameMode() {
                         "&b&m==================================================="
                 )
 
-        for (line in lines) {
-            Bukkit.broadcast(Textial.bc.format(line))
-        }
+        lines.forEach { Bukkit.broadcast(Textial.bc.format(it)) }
     }
 
-    override fun canAccessItem(team: Team?, item: Material): Boolean {
-        if (item == Material.WOODEN_SPEAR) {
-            return false
-        }
-
-        return true
-    }
+    override fun canAccessItem(team: Team?, item: Material): Boolean = item != Material.WOODEN_SPEAR
 
     fun giveWeapons(player: Player) {
         val sword =
@@ -86,6 +79,7 @@ class Siege : DefenseGameMode() {
                             PersistentDataType.BOOLEAN,
                             false
                     )
+
                     meta.isUnbreakable = true
                 }
 
@@ -96,8 +90,11 @@ class Siege : DefenseGameMode() {
                             PersistentDataType.BOOLEAN,
                             false
                     )
+
                     enchant(Enchantment.PUNCH, 1)
+
                     enchant(Enchantment.FLAME, 1)
+
                     meta.isUnbreakable = true
                 }
 
@@ -108,11 +105,16 @@ class Siege : DefenseGameMode() {
                             PersistentDataType.BOOLEAN,
                             false
                     )
+
                     enchant(Enchantment.KNOCKBACK, 2)
+
                     meta.isUnbreakable = true
                 }
+
         if (!player.inventory.contains(Material.IRON_SWORD)) player.inventory.addItem(sword)
+
         if (!player.inventory.contains(Material.BOW)) player.inventory.addItem(bow)
+
         if (!player.inventory.contains(Material.WOODEN_SPEAR)) player.inventory.addItem(spear)
 
         if (player.inventory.itemInOffHand.type == Material.GOLDEN_APPLE) {
@@ -130,36 +132,60 @@ class Siege : DefenseGameMode() {
         }
     }
 
+    private fun getOrCreateScoreboardTeam(sb: Scoreboard, team: Team): BukkitTeam {
+        val teamName = "Siege_${team.name}"
+        return sb.getTeam(teamName)
+                ?: sb.registerNewTeam(teamName).apply {
+                    setAllowFriendlyFire(true)
+                    setOption(
+                            BukkitTeam.Option.COLLISION_RULE,
+                            BukkitTeam.OptionStatus.FOR_OWN_TEAM
+                    )
+                    color(team.primaryColor.namedColor)
+                }
+    }
+
     private fun setupScoreboardTeams() {
-        val scoreboard = Bukkit.getScoreboardManager()?.mainScoreboard ?: return
-
         val gameTeams = listOf(Team.Red, Team.Blue)
-        for (team in gameTeams) {
-            val teamName = "Siege_${team.name}"
-            val sbTeam = scoreboard.getTeam(teamName) ?: scoreboard.registerNewTeam(teamName)
 
-            sbTeam.setAllowFriendlyFire(false)
-            sbTeam.setOption(BukkitTeam.Option.COLLISION_RULE, BukkitTeam.OptionStatus.FOR_OWN_TEAM)
-
-            PlayerManager.instance.findUsersInTeam(team).forEach { user ->
-                sbTeam.addEntry(user.bukkitPlayer.name)
+        for (onlinePlayer in Bukkit.getOnlinePlayers()) {
+            val sb = onlinePlayer.scoreboard
+            for (team in gameTeams) {
+                val sbTeam = getOrCreateScoreboardTeam(sb, team)
+                PlayerManager.instance.findUsersInTeam(team).forEach { user ->
+                    val entry = user.bukkitPlayer.name
+                    if (!sbTeam.hasEntry(entry)) sbTeam.addEntry(entry)
+                }
             }
         }
     }
 
     private fun cleanupScoreboardTeams() {
-        val scoreboard = Bukkit.getScoreboardManager()?.mainScoreboard ?: return
         val gameTeams = listOf(Team.Red, Team.Blue)
-        for (team in gameTeams) {
-            val teamName = "Siege_${team.name}"
-            scoreboard.getTeam(teamName)?.unregister()
+        for (onlinePlayer in Bukkit.getOnlinePlayers()) {
+            val sb = onlinePlayer.scoreboard
+            for (team in gameTeams) {
+                sb.getTeam("Siege_${team.name}")?.unregister()
+            }
         }
     }
 
     fun addPlayerToScoreboardTeam(player: Player, team: Team) {
-        val scoreboard = Bukkit.getScoreboardManager()?.mainScoreboard ?: return
-        val sbTeam = scoreboard.getTeam("Siege_${team.name}") ?: return
-        sbTeam.addEntry(player.name)
+        val targetTeamName = "Siege_${team.name}"
+
+        for (onlinePlayer in Bukkit.getOnlinePlayers()) {
+            val sb = onlinePlayer.scoreboard
+            val targetTeam = getOrCreateScoreboardTeam(sb, team)
+
+            val currentTeam = sb.getEntryTeam(player.name)
+            if (currentTeam != null && currentTeam.name != targetTeamName) {
+                currentTeam.removeEntry(player.name)
+            }
+
+            if (!targetTeam.hasEntry(player.name)) {
+                targetTeam.addEntry(player.name)
+            }
+        }
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
@@ -174,35 +200,27 @@ class Siege : DefenseGameMode() {
         setupScoreboardTeams()
         broadcastMatchRules()
 
-        PlayerManager.instance.findUsersInTeam(Team.Red).forEach { user ->
-            giveWeapons(user.bukkitPlayer)
-        }
-        PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user ->
-            giveWeapons(user.bukkitPlayer)
-        }
-
         canGlow = true
     }
 
     override fun onTick() {
         val timeLeft = GameManager.instance.getTimeLeft()
+        val activePlayers =
+                PlayerManager.instance.findUsersInTeam(Team.Blue) +
+                        PlayerManager.instance.findUsersInTeam(Team.Red)
+
+        activePlayers.forEach { user -> addPlayerToScoreboardTeam(user.bukkitPlayer, user.team) }
 
         if ((isFirstTick || (timeLeft >= 0 && timeLeft % glowingInterval == 0)) && canGlow) {
             isFirstTick = false
 
-            PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user ->
-                applyGlowEffect(user, glowingDuration)
-            }
-
-            PlayerManager.instance.findUsersInTeam(Team.Red).forEach { user ->
-                applyGlowEffect(user, glowingDuration)
-            }
+            activePlayers.forEach { user -> applyGlowEffect(user, glowingDuration) }
 
             isGlowing = true
             glowingUntil = timeLeft - glowingDuration
 
             Bukkit.broadcast(
-                    Textial.info.format("&bEverbody is glowing for $glowingDuration seconds!")
+                    Textial.info.format("&bEverybody is glowing for $glowingDuration seconds!")
             )
             Soundial.playAll(Soundial.Bit)
         }
@@ -216,7 +234,6 @@ class Siege : DefenseGameMode() {
         cleanupScoreboardTeams()
         super.onEnd()
 
-        // Only clear the global companion pointer if WE are the ones holding it
         if (instance == this) {
             instance = null
         }
@@ -227,6 +244,5 @@ class Siege : DefenseGameMode() {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     override fun onEntityExplode(event: EntityExplodeEvent) {}
 
-    @EventHandler
-    override fun onInventoryClick(event: InventoryClickEvent) {}
+    @EventHandler override fun onInventoryClick(event: InventoryClickEvent) {}
 }

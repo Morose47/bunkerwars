@@ -408,6 +408,20 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
             if (map.gracePeriodTicks > -1) {
                 add(" &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes")
             }
+
+            if (!map.antiGrief) {
+                add(" &fAnti-Grief: &cOff")
+            }
+
+            if (map.fuseTicks > -1) {
+                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
+            }
+
+            if (map.enabled) {
+                add(" &fEnabled: &aTrue")
+            } else {
+                add(" &fEnabled: &cFalse")
+            }
     
             add("&7&m                       &r")
         })
@@ -429,6 +443,20 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                 add(" &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes")
             }
     
+            if (!map.antiGrief) {
+                add(" &fAnti-Grief: &cOff")
+            }
+
+            if (map.fuseTicks > -1) {
+                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
+            }
+
+            if (map.enabled) {
+                add(" &fEnabled: &aTrue")
+            } else {
+                add(" &fEnabled: &cFalse")
+            }
+            
             add("&7&m                       &r")
         })
 
@@ -581,6 +609,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         world.setGameRule(GameRules.KEEP_INVENTORY, true)
         world.setGameRule(GameRules.SHOW_DEATH_MESSAGES, false)
         world.setGameRule(GameRules.SPECTATORS_GENERATE_CHUNKS, false)
+        world.setGameRule(GameRules.PVP, false)
         world.setDifficulty(Difficulty.NORMAL)
         world.worldBorder.size = 500.0
 

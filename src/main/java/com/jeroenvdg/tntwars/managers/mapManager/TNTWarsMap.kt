@@ -24,6 +24,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     var creator = "CubedCraft"
     var spongeRadius = 14
     var worldName = managedWorld.worldName
+    var antiGrief = true
 
     // ==========================================
     // 🛡️ CORE DEFENSE GAMEMODE FIELDS
@@ -78,6 +79,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         itemMaterial = Material.getMaterial(section.getString("material", "AIR")!!) ?: Material.AIR
         creator = section.getString("creator", "CubedCraft")!!
         spongeRadius = section.getInt("spongeRadius", 14)
+        antiGrief = section.getBoolean("antiGrief", true)
 
         // 🛡️ Only run Core Defense dynamic calculations if active
         if (isCoreDefense()) {

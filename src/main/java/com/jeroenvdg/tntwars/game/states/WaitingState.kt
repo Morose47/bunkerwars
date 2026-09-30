@@ -6,6 +6,7 @@ import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.gameContexts.SpectatorPlayerContext
@@ -26,9 +27,14 @@ class WaitingState : BaseGameState() {
     }
 
     private fun handlePlayerTeamChanged(user: TNTWarsPlayer, team: Team) {
-        val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
-        val minPlayers = if (isQuadChaos) 3 else 1
-        if (Team.Queue.usersInTeam().size <= minPlayers) return
+        val activeGamemode = GameManager.instance.activeGamemode
+        val requiredPlayers = when (activeGamemode) {
+            is TestRound -> 1
+            is QuadChaos -> 4
+            else -> 2
+        }
+
+        if (Team.Queue.usersInTeam().size < requiredPlayers) return
         stateMachine.gotoState(CountdownState::class.java)
     }
 }

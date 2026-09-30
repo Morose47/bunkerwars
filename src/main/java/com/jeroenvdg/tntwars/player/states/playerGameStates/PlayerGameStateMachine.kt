@@ -23,6 +23,7 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.persistence.PersistentDataType
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 
 class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
 
@@ -85,7 +86,7 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
         }
 
         playerContext.onActivate()
-        // user.resetInventory()
+        user.resetInventory()
     }
 
     override fun onDeactivate() {
@@ -152,6 +153,7 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
         playerContext.onDeactivate()
         playerContext = provider.getPlayerGameContext(user, this)
         playerContext.onActivate()
-        // user.resetInventory()
+        
+        if (GameManager.instance.activeGamemode !is Siege) user.resetInventory()
     }
 }

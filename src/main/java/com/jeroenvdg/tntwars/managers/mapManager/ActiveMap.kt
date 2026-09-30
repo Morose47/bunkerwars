@@ -21,6 +21,7 @@ class ActiveMap(private val mapData: TNTWarsMap, val managedWorld: ManagedWorld)
     var gracePeriodTicks = mapData.gracePeriodTicks
     val voidHeight = mapData.voidHeight
     var startedTime: Long = 0
+    var antiGrief = mapData.antiGrief
 
     val mapMessage: TextComponent
 
@@ -41,7 +42,15 @@ class ActiveMap(private val mapData: TNTWarsMap, val managedWorld: ManagedWorld)
             add(" &fGamemode: &p${mapData.gamemodeName}")
     
             if (gracePeriodTicks > -1) {
-                add(" &fGrace Period: &p${gracePeriodTicks / (20 * 60)} minutes")
+                add(" &fGrace Period: &p${(gracePeriodTicks / (20 * 60)).toDouble()} minutes")
+            }
+
+            if (!antiGrief) {
+                add(" &fAnti-Grief: &cOff")
+            }
+
+            if (fuseTicks > -1) {
+                add(" &fFuse Time: &p${fuseTicks / 20}s")
             }
     
             add("&7&m                       &r")

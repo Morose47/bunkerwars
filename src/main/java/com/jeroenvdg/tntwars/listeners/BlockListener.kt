@@ -49,7 +49,8 @@ class BlockListener : Listener {
         Material.ACTIVATOR_RAIL,
         Material.DETECTOR_RAIL,
         Material.TNT,
-        Material.SPONGE
+        Material.SPONGE,
+        Material.FURNACE_MINECART
     )
 
     private val movingTimeout = 500L
@@ -76,23 +77,7 @@ class BlockListener : Listener {
 
         val material = block.type
 
-        val specialBlocks = setOf(
-            Material.TNT,
-            Material.DISPENSER,
-            Material.PISTON,
-            Material.STICKY_PISTON,
-            Material.REDSTONE_BLOCK,
-            Material.TNT_MINECART,
-            Material.SLIME_BLOCK,
-            Material.HONEY_BLOCK,
-            Material.SPONGE,
-            Material.RAIL,
-            Material.POWERED_RAIL,
-            Material.ACTIVATOR_RAIL,
-            Material.DETECTOR_RAIL,
-            Material.FURNACE_MINECART,
-            Material.OBSERVER
-        )
+        val specialBlocks = setOf(Material.DISPENSER) + missileBlocks
 
         if (material !in specialBlocks) return
 
@@ -107,46 +92,55 @@ class BlockListener : Listener {
 
         if (!isBlockInRegion(block.location, map)) return
 
-        val bTeam = block.getTeam()
-        val bOwner = block.getOwner()
-        val player = TNTWars.instance.playerManager.get(event.player)
+        if (map.antiGrief) {
+            val bTeam = block.getTeam()
+            val bOwner = block.getOwner()
+            val player = TNTWars.instance.playerManager.get(event.player)
 
-        if (bTeam != null && bOwner != null && block.type in missileBlocks) {
-            val playerTeam = player?.team
-            val playerName = event.player.name
-            val moving = isMoving(block.location)
+            if (bTeam != null && bOwner != null && block.type in missileBlocks) {
+                val playerTeam = player?.team
+                val playerName = event.player.name
+                val moving = isMoving(block.location)
 
-            if (playerName == bOwner) {
-                event.isCancelled = false
+                if (playerName == bOwner) {
+                    event.isCancelled = false
+                    return
+                }
+
+                if (playerTeam != null && playerTeam != bTeam) {
+                    event.isCancelled = false
+                    return
+                }
+
+                if (playerTeam == bTeam && !moving) {
+                    event.isCancelled = false
+                    return
+                }
+
+                event.isCancelled = true
                 return
             }
 
-            if (playerTeam != null && playerTeam != bTeam) {
+            val location = block.location.clone()
+            location.y += 1
+
+            if (
+                TNTWars.instance.server.onlinePlayers
+                    .filter { it.name != event.player.name && it in location.getNearbyPlayers(1.0) }
+                    .any { it.location.toBlockLocation() == location.toBlockLocation() }
+            ) {
+                event.player.sendMessage(
+                    Component.text("You cannot break blocks under your teammate")
+                        .color(NamedTextColor.RED)
+                )
+                event.isCancelled = true
+                return
+            }
+        } else {
+            if (block.type in missileBlocks) {
                 event.isCancelled = false
                 return
             }
-
-            if (playerTeam == bTeam && !moving) {
-                event.isCancelled = false
-                return
-            }
-
-            event.isCancelled = true
-            return
-        }
-
-        val location = block.location.clone()
-        location.y += 1
-
-        if (
-            TNTWars.instance.server.onlinePlayers
-                .filter { it.name != event.player.name && it in location.getNearbyPlayers(1.0) }
-                .any { it.location.toBlockLocation() == location.toBlockLocation() }
-        ) {
-            event.player.sendMessage(
-                Component.text("You cannot break blocks under your teammate")
-                    .color(NamedTextColor.RED)
-            )
         }
 
         event.isCancelled = true
@@ -381,6 +375,9 @@ class BlockListener : Listener {
 
     @EventHandler
     private fun onMinecartFriendlyFire(event: EntityDamageByEntityEvent) {
+        val map = TNTWars.instance.gameManager.activeMap
+        if (!map.antiGrief) return
+
         val victim = event.entity
 
         if (victim.type != EntityType.TNT_MINECART) return
@@ -483,7 +480,8 @@ class BlockListener : Listener {
         center: Location,
         blocklist: MutableList<Block>
     ): Boolean {
-        val mapData = GameManager.instance.activeMap.getMapData()
+        val map = GameManager.instance.activeMap
+        val mapData = map.getMapData()
         val wallRegions = mapData.regions.filter {
             it.type == RegionType.Wall
         }
@@ -502,7 +500,7 @@ class BlockListener : Listener {
             7
         )
 
-        val mapRegions = GameManager.instance.activeMap.protectedRegions
+        val mapRegions = map.protectedRegions
 
         for (mapRegion in mapRegions) {
             val region = mapRegion.region ?: continue
@@ -518,11 +516,11 @@ class BlockListener : Listener {
             }
         }
 
-        if (team != null) {
+        if (map.antiGrief && team != null) {
             if (team.isSpectatorTeam) return true
 
             val teamRegionCache =
-                GameManager.instance.activeMap.teamRegions.entries.mapNotNull { entry ->
+                map.teamRegions.entries.mapNotNull { entry ->
                     val region = entry.value ?: return@mapNotNull null
                     val min = region.minimumPoint
                     val max = region.maximumPoint

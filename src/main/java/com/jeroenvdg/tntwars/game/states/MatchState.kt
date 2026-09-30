@@ -13,6 +13,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -335,9 +336,8 @@ class MatchState : BaseGameState() {
     }
 
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
-        val activeMapData = gameManager.activeMap.getMapData()
-        val isCoreDefense = activeMapData.isCoreDefense()
-        val isTestRound = activeMapData.gamemodeName == "Test Round"
+        val isCoreDefense = gameManager.activeGamemode is CoreDefense
+        val isTestRound = gameManager.activeGamemode is TestRound
         val isSiege = gameManager.activeGamemode is Siege
         val isQuadChaos = gameManager.activeGamemode is QuadChaos
 
@@ -396,16 +396,24 @@ class MatchState : BaseGameState() {
 
         // ✅ FIXED: Red = Attackers, Blue = Defenders
         val endReason =
-                if (gameManager.activeGamemode is DefenseGameMode) {
-                    if (winningTeam == Team.Red) MatchEndReason.AttackersWon
-                    else MatchEndReason.DefendersWon
-                } else {
-                    when (winningTeam) {
-                        Team.Red -> MatchEndReason.RedTeamWon
-                        Team.Blue -> MatchEndReason.BlueTeamWon
-                        Team.Green -> MatchEndReason.GreenTeamWon
-                        Team.Yellow -> MatchEndReason.YellowTeamWon
-                        else -> MatchEndReason.RedTeamWon
+                when (gameManager.activeGamemode) {
+                    is DefenseGameMode -> {
+                        if (winningTeam == Team.Red) MatchEndReason.AttackersWon
+                        else MatchEndReason.DefendersWon
+                    }
+                    is QuadChaos -> {
+                        when (winningTeam) {
+                            Team.Blue -> MatchEndReason.QuadBlueTeamWon
+                            Team.Green -> MatchEndReason.GreenTeamWon
+                            Team.Yellow -> MatchEndReason.YellowTeamWon
+                            else -> MatchEndReason.QuadRedTeamWon
+                        }
+                    }
+                    else -> {
+                        when (winningTeam) {
+                            Team.Blue -> MatchEndReason.BlueTeamWon
+                            else -> MatchEndReason.RedTeamWon
+                        }
                     }
                 }
 
@@ -421,6 +429,7 @@ class MatchState : BaseGameState() {
         }
 
         (gameManager.activeGamemode as? DefenseGameMode)?.applyGlow(user)
+        (gameManager.activeGamemode as? Siege)?.addPlayerToScoreboardTeam(user.bukkitPlayer, user.team)
     }
 
     private fun handlePlayerJoined(user: TNTWarsPlayer) {
@@ -429,7 +438,9 @@ class MatchState : BaseGameState() {
         }
 
         (gameManager.activeGamemode as? DefenseGameMode)?.applyGlow(user)
-        (gameManager.activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
+        
+        // (gameManager.activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
+        (gameManager.activeGamemode as? Siege)?.addPlayerToScoreboardTeam(user.bukkitPlayer, user.team)
     }
 
     private fun handlePlayerLeft(user: TNTWarsPlayer) {
@@ -444,7 +455,7 @@ class MatchState : BaseGameState() {
                 Team.values().count { team -> team.isGameTeam && team.usersInTeam().isNotEmpty() }
 
         // Match only ends if fewer than 2 teams remain
-        if (remainingTeamsCount < 2) {
+        if (remainingTeamsCount < 2 && gameManager.activeGamemode !is TestRound) {
             gameManager.endMatch(MatchEndReason.NotEnoughPlayers)
         }
     }
