@@ -91,6 +91,10 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                 execute(::tpMap)
             }
 
+            subCommand("randomTp") {
+                execute(::randomTp)
+            }
+
             subCommand("setTeamRegion") {
                 hasMapValidator()
                 teamParam("Team", true, includeSpectatorTeam = true)
@@ -395,6 +399,40 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val map = data.getParam<TNTWarsMap>("Map")
         map.managedWorld.load()
         sender.teleport(map.managedWorld.world!!.spawnLocation)
+        var mapMessage = Textial.summary.parse(buildList {
+            add("&7&m                       &r")
+            add(" &fMap: &p${map.name}")
+            add(" &fMade By: &p${map.creator}")
+            add(" &fGamemode: &p${map.gamemodeName}")
+    
+            if (map.gracePeriodTicks > -1) {
+                add(" &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes")
+            }
+    
+            add("&7&m                       &r")
+        })
+
+        sender.sendMessage(mapMessage)
+    }
+
+    private fun randomTp(data: CommandData, sender: Player) {
+        val map = mapManager.random()
+        map.managedWorld.load()
+        sender.teleport(map.managedWorld.world!!.spawnLocation)
+        var mapMessage = Textial.summary.parse(buildList {
+            add("&7&m                       &r")
+            add(" &fMap: &p${map.name}")
+            add(" &fMade By: &p${map.creator}")
+            add(" &fGamemode: &p${map.gamemodeName}")
+    
+            if (map.gracePeriodTicks > -1) {
+                add(" &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes")
+            }
+    
+            add("&7&m                       &r")
+        })
+
+        sender.sendMessage(mapMessage)
     }
 
     private fun listSpawns(data: CommandData, sender: Player) {

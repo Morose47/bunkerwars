@@ -57,6 +57,11 @@ class GameCommand : CommandHandler() {
                         execute(::setUserTeam)
                     }
 
+                    subCommand("skipGracePeriod") {
+                        permissions("tntwras.game.admin")
+                        execute(::skipGracePeriod)
+                    }
+
                     subCommand("loadMap") {
                         permissions("tntwars.game.admin")
                         mapParam("Map", false, mustBeEnabled = true)
@@ -295,5 +300,10 @@ class GameCommand : CommandHandler() {
             sender.sendMessage(data.format("Error refreshing guis, check console"))
             Debug.error(e)
         }
+    }
+
+    private fun skipGracePeriod(data: CommandData, sender: Player) {
+        TNTWars.instance.gameManager.activeMap.gracePeriodTicks = -1
+        sender.sendMessage(data.format("Skipped grace period"))
     }
 }

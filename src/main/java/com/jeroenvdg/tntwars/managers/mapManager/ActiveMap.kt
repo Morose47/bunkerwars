@@ -34,13 +34,18 @@ class ActiveMap(private val mapData: TNTWarsMap, val managedWorld: ManagedWorld)
             teamRegions[team.key] = team.value.teamRegion ?: continue
         }
 
-        var mapMessage = Textial.summary.parse(listOf(
-            "&7&m                       &r",
-            " &fMap: &p${mapData.name}",
-            " &fMade By: &p${mapData.creator}",
-            " &fGamemode: &p${mapData.gamemodeName}",
-            "&7&m                       &r",
-        ))
+        var mapMessage = Textial.summary.parse(buildList {
+            add("&7&m                       &r")
+            add(" &fMap: &p${mapData.name}")
+            add(" &fMade By: &p${mapData.creator}")
+            add(" &fGamemode: &p${mapData.gamemodeName}")
+    
+            if (gracePeriodTicks > -1) {
+                add(" &fGrace Period: &p${gracePeriodTicks / (20 * 60)} minutes")
+            }
+    
+            add("&7&m                       &r")
+        })
 
         if (mapData.isExperimental) {
             mapMessage = mapMessage.append(Component.text()

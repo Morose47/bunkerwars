@@ -8,6 +8,7 @@ import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.ProfileInterface
 import com.jeroenvdg.tntwars.interfaces.SettingsInterface
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
+import com.jeroenvdg.tntwars.interfaces.SkipMap
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.minigame_utilities.Scheduler
@@ -60,6 +61,10 @@ class PlayerSpectatorState(tntWarsPlayer: TNTWarsPlayer) : BasePlayerState(tntWa
         }
 
         if(!config.gameConfig.tournamentMode.enabled) {
+            if (SkipMap.instance.isVisible) {
+                player.inventory.setItem(1, SkipMap.mapSkipItem)
+            }
+            
             player.inventory.setItem(4, ProfileInterface.makeProfileItem(player))
             player.inventory.setItem(8, MapSelector.mapSelectorItem)
         }

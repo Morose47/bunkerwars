@@ -17,7 +17,8 @@ import org.bukkit.event.Cancellable
 
 enum class InfluenceType(val params: Collection<CommandParameter>) {
     setLives(listOf(TeamParameter("team", true, includeSpectatorTeam = false), IntCommandParameter("lives", true, min = 1))),
-    setTimer(listOf(IntCommandParameter("minutes", true, min = 1)))
+    setTimer(listOf(IntCommandParameter("minutes", true, min = 1))),
+    setGracePeriod(listOf(IntCommandParameter("minutes", true, min = 1))),
 }
 
 class EventBus {

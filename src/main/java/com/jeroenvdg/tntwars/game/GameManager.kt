@@ -11,6 +11,8 @@ import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
+import com.jeroenvdg.tntwars.interfaces.SkipMap
+import com.jeroenvdg.tntwars.interfaces.SkipGracePeriod
 import com.jeroenvdg.tntwars.managers.PlayerStatsManager
 import com.jeroenvdg.tntwars.managers.mapManager.ActiveMap
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
@@ -64,6 +66,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         isActive = true
         activeWorld = activeMap.managedWorld.world
 
+        SkipMap.instance.create()
+
         stateMachine.activate()
     }
 
@@ -78,6 +82,11 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState
         )
                 return false
+
+        SkipMap.instance.reset()
+        if (activeMap.gracePeriodTicks > -1) {
+            SkipGracePeriod.instance.create()
+        }
 
         stateMachine.gotoState(MatchState::class.java)
         return true

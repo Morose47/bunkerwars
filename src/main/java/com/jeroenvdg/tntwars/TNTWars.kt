@@ -138,6 +138,7 @@ class TNTWars : JavaPlugin() {
         addCommand(ProfileCommand())
         addCommand(TeamCommand())
         addCommand(BoosterCommand())
+        addCommand(SkipCommand())
 
         Debug.log("Creating GUIs")
         recreateGuis()
@@ -196,6 +197,8 @@ class TNTWars : JavaPlugin() {
         guiManager.add(ItemSelector())
         guiManager.add(ExperimentalItemSelector())
         guiManager.add(MapSelector())
+        guiManager.add(SkipGracePeriod())
+        guiManager.add(SkipMap())
         guiManager.add(SettingsInterface())
         guiManager.add(ShopInterface())
         guiManager.add(ProfileInterface())

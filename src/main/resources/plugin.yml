@@ -11,6 +11,9 @@ commands:
     description: Admin commands
     usage: Type /game
     permission: tntwars.game
+  skip:
+    description: Vote to skip parts of the game
+    usage: Type /skip
   mapmanager:
     description: Edit maps
     usage: Type /mm
