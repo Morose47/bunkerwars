@@ -72,6 +72,7 @@ class PlayerSpectatorState(tntWarsPlayer: TNTWarsPlayer) : BasePlayerState(tntWa
         player.inventory.setItem(7, SettingsInterface.settingsItem)
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private fun handleTeamChanged(old: Team, new: Team) {
         user.resetInventory()
     }

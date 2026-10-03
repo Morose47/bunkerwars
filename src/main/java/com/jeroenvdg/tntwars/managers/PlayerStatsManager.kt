@@ -9,6 +9,7 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
@@ -230,10 +231,12 @@ class PlayerStatsManager {
     }
 
     fun applyRewards(user: TNTWarsPlayer, reward: RewardConfig, refreshScoreboard: Boolean = true) {
-        if (user.team == Team.Blue) {
-            addScore(user, reward.score * BoosterManager.instance.multiplier * 2)
-            addCoins(user, reward.coins * BoosterManager.instance.multiplier * 2)
-            return
+        if (GameManager.instance.activeGamemode is DefenseGameMode) {
+            if (user.team == Team.Blue) {
+                addScore(user, reward.score * BoosterManager.instance.multiplier * 2)
+                addCoins(user, reward.coins * BoosterManager.instance.multiplier * 2)
+                return
+            }
         }
 
         addScore(user, reward.score * BoosterManager.instance.multiplier)

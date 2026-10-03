@@ -64,7 +64,7 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
 
         val globalTitle =
                 Title.title(config.message.matchStartTitle, config.message.matchStartSubtitle)
-        val roleTitles = config.message?.getRoleTitle(gameModeKey, isRed)
+        val roleTitles = config.message.getRoleTitle(gameModeKey, isRed)
         val hasRoleTitle = roleTitles != null
 
         if (hasRoleTitle) {
@@ -144,6 +144,7 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private fun handleTeamChanged(old: Team, new: Team) {
         if (new.isSpectatorTeam) return
         gotoState(PlayerGamePlayingState::class.java)

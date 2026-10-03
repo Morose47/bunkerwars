@@ -63,6 +63,7 @@ class Siege : DefenseGameMode() {
                         "",
                         " &b&l ✍️ ITEM CHANGES",
                         " &7 - Spear knockback is capped to &f&lKnockback II",
+                        " &7 - You regenerate golden apples and arrows when you respawn",
                         "&b&m==================================================="
                 )
 
