@@ -80,20 +80,22 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun startMatch(): Boolean {
-        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState
-        )
-                return false
+        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState) {
+            return false
+        }
 
-        SkipMap.instance.reset()
+        SkipMap.instance.hide()
+
         if (activeMap.gracePeriodTicks > -1) {
             SkipGracePeriod.instance.create()
         }
-
+        
         stateMachine.gotoState(MatchState::class.java)
         return true
     }
-
+    
     fun endMatch(matchEndReason: MatchEndReason): Boolean {
+        SkipMap.instance.reset()
         if (stateMachine.activeState !is MatchState) {
             return false
         }
@@ -115,7 +117,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         Soundial.playAll(Soundial.MatchEnded, 1f)
 
         if (activeGamemode is TestRound) {
-            return false
+            stateMachine.gotoState(MatchEndedState::class.java)
+            return true
         }
 
         val playerStatsManager = PlayerStatsManager.instance
@@ -185,6 +188,9 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun loadMap(map: TNTWarsMap) {
+        activeGamemode?.onEnd()
+        activeGamemode = null
+
         val previousMap = currentMap
         currentMap = mapManager.activateMap(map)
 
@@ -312,7 +318,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             for (user in playersToJoin) {
                 user.team = team
                 user.bukkitPlayer.sendMessage(joinMsg)
-                (activeGamemode as Siege).giveWeapons(user.bukkitPlayer)
+                (activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
             }
         }
     }

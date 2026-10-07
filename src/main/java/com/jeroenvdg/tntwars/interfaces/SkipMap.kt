@@ -274,6 +274,10 @@ class SkipMap : IPlayerGUI {
         Debug.log("${player.name} has $value votes")
         return value
     }
+
+    fun hide() {
+        isVisible = false
+    }
 }
 
 enum class MapSkipOption {

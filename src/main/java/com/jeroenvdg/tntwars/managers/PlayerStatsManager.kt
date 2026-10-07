@@ -219,6 +219,10 @@ class PlayerStatsManager {
     }
 
     fun addTeamBalance(user: TNTWarsPlayer) {
+        if (GameManager.instance.activeGamemode is TestRound) {
+            return
+        }
+        
         user.stats.teamBalances++
     }
 

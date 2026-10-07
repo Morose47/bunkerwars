@@ -90,7 +90,7 @@ class QuadChaos : Gamemode {
             )
         )
 
-        if (survivingTeams.size > 1) Soundial.playAll(Soundial.TeamEliminated)
+        if (survivingTeams.size > 1) Soundial.playAll(Soundial.TeamEliminated, 1f)
 
         for (user in eliminatedPlayers) {
             // Factor in pending reassignments so team counts stay balanced
