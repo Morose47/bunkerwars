@@ -92,55 +92,51 @@ class BlockListener : Listener {
 
         if (!isBlockInRegion(block.location, map)) return
 
-        if (map.antiGrief) {
-            val bTeam = block.getTeam()
-            val bOwner = block.getOwner()
-            val player = TNTWars.instance.playerManager.get(event.player)
+        val bTeam = block.getTeam()
+        val bOwner = block.getOwner()
+        val player = TNTWars.instance.playerManager.get(event.player)
 
-            if (bTeam != null && bOwner != null && block.type in missileBlocks) {
-                val playerTeam = player?.team
-                val playerName = event.player.name
-                val moving = isMoving(block.location)
+        if (bTeam != null && bOwner != null && block.type in missileBlocks) {
+            val playerTeam = player?.team
+            val playerName = event.player.name
+            val moving = isMoving(block.location)
 
-                if (playerName == bOwner) {
-                    event.isCancelled = false
-                    return
-                }
-
-                if (playerTeam != null && playerTeam != bTeam) {
-                    event.isCancelled = false
-                    return
-                }
-
-                if (playerTeam == bTeam && !moving) {
-                    event.isCancelled = false
-                    return
-                }
-
-                event.isCancelled = true
-                return
-            }
-
-            val location = block.location.clone()
-            location.y += 1
-
-            if (
-                TNTWars.instance.server.onlinePlayers
-                    .filter { it.name != event.player.name && it in location.getNearbyPlayers(1.0) }
-                    .any { it.location.toBlockLocation() == location.toBlockLocation() }
-            ) {
-                event.player.sendMessage(
-                    Component.text("You cannot break blocks under your teammate")
-                        .color(NamedTextColor.RED)
-                )
-                event.isCancelled = true
-                return
-            }
-        } else {
-            if (block.type in missileBlocks) {
+            if (playerName == bOwner) {
                 event.isCancelled = false
                 return
             }
+
+            if (playerTeam != null && playerTeam != bTeam) {
+                event.isCancelled = false
+                return
+            }
+
+            if (!map.antiGrief) {
+                event.isCancelled = false
+                return
+            }
+
+            if (playerTeam == bTeam && !moving) {
+                event.isCancelled = false
+                return
+            }
+
+            event.isCancelled = true
+            return
+        }
+
+        val location = block.location.clone()
+        location.y += 1
+
+        if (
+            TNTWars.instance.server.onlinePlayers
+                .filter { it.name != event.player.name && it in location.getNearbyPlayers(1.0) }
+                .any { it.location.toBlockLocation() == location.toBlockLocation() }
+        ) {
+            event.player.sendMessage(
+                Component.text("You cannot break blocks under your teammate")
+                    .color(NamedTextColor.RED)
+            )
         }
 
         event.isCancelled = true
@@ -375,9 +371,6 @@ class BlockListener : Listener {
 
     @EventHandler
     private fun onMinecartFriendlyFire(event: EntityDamageByEntityEvent) {
-        val map = TNTWars.instance.gameManager.activeMap
-        if (!map.antiGrief) return
-
         val victim = event.entity
 
         if (victim.type != EntityType.TNT_MINECART) return
@@ -482,6 +475,8 @@ class BlockListener : Listener {
     ): Boolean {
         val map = GameManager.instance.activeMap
         val mapData = map.getMapData()
+        val antiGrief = map.antiGrief
+
         val wallRegions = mapData.regions.filter {
             it.type == RegionType.Wall
         }
@@ -516,8 +511,13 @@ class BlockListener : Listener {
             }
         }
 
-        if (map.antiGrief && team != null) {
+        if (team != null) {
             if (team.isSpectatorTeam) return true
+
+            // When anti-grief is OFF, bypass island and teammate protections
+            if (!antiGrief) {
+                return false
+            }
 
             val teamRegionCache =
                 map.teamRegions.entries.mapNotNull { entry ->
@@ -534,6 +534,7 @@ class BlockListener : Listener {
                 }
 
             blocklist.removeIf { block ->
+                // Wall is always destructible
                 if (isWall(block.location)) {
                     return@removeIf false
                 }
@@ -560,27 +561,15 @@ class BlockListener : Listener {
                     block.getOwner()
                         ?: pending?.second
 
+                // Enemy team block -> destructible
                 if (bTeam != null && bTeam != team) {
                     return@removeIf false
                 }
 
+                // Friendly blocks (same team)
                 if (bTeam == team) {
-                    if (block.type == Material.TNT) {
-                        return@removeIf false
-                    }
-
-                    if (
-                        bOwner == owner &&
-                        block.type in missileBlocks
-                    ) {
-                        return@removeIf false
-                    }
-
-                    if (
-                        territoryTeam == team &&
-                        bOwner == owner &&
-                        block.type == Material.DISPENSER
-                    ) {
+                    // Only allow destruction if the explosion owner is the block owner AND it's a TNT, dispenser, or missile block
+                    if (bOwner == owner && (block.type == Material.TNT || block.type == Material.DISPENSER || block.type in missileBlocks)) {
                         return@removeIf false
                     }
 
@@ -588,9 +577,11 @@ class BlockListener : Listener {
                         return@removeIf true
                     }
 
+                    // Teammate blocks and non-volatile own blocks are protected
                     return@removeIf true
                 }
 
+                // Territory protection for team islands
                 if (territoryTeam == team) {
                     return@removeIf true
                 }

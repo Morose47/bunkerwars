@@ -98,7 +98,7 @@ class TestRound : Gamemode {
                 return
             }
 
-            // 1. Detect format (with explicit error handling instead of silent return)
+            // 1. Detect format
             val format = ClipboardFormats.findByFile(schemFile)
             if (format == null) {
                 Bukkit.broadcast(
@@ -118,23 +118,29 @@ class TestRound : Gamemode {
                 return
             }
 
-            // 3. Wrap FAWE operations in try-catch to log any WorldEdit exceptions
+            // 3. Load clipboard & paste with Fast Mode (bypasses NullRelighter)
             try {
                 val clipboard =
                         format.getReader(FileInputStream(schemFile)).use { reader -> reader.read() }
                 val weWorld = BukkitAdapter.adapt(currentWorld)
                 val targetVector = BlockVector3.at(0, 121, 0)
 
-                WorldEdit.getInstance().newEditSession(weWorld).use { editSession ->
-                    val operation =
-                            ClipboardHolder(clipboard)
-                                    .createPaste(editSession)
-                                    .to(targetVector)
-                                    .ignoreAirBlocks(true)
-                                    .build()
+                // Build EditSession with fastMode(true) to disable relight processor errors
+                WorldEdit.getInstance()
+                        .newEditSessionBuilder()
+                        .world(weWorld)
+                        .fastMode(true)
+                        .build()
+                        .use { editSession ->
+                            val operation =
+                                    ClipboardHolder(clipboard)
+                                            .createPaste(editSession)
+                                            .to(targetVector)
+                                            .ignoreAirBlocks(true)
+                                            .build()
 
-                    Operations.complete(operation)
-                }
+                            Operations.complete(operation)
+                        }
 
                 Bukkit.broadcast(Textial.info.format("&aTargets regenerated"))
             } catch (e: Exception) {

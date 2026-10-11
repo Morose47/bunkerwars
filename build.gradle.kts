@@ -100,8 +100,8 @@ tasks.processResources {
 val testServerPluginsDir = file("/home/morose/Desktop/TNT Wars/plugins")
 
 tasks.register<Copy>("deploy") {
-    dependsOn(tasks.named("jar"))
-    from(tasks.named("jar"))
+    dependsOn(tasks.named("shadowJar"))
+    from(tasks.named("shadowJar"))
     into(testServerPluginsDir)
 
     doLast {

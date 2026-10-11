@@ -8,8 +8,8 @@ import com.jeroenvdg.tntwars.RewardConfig
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
@@ -222,7 +222,7 @@ class PlayerStatsManager {
         if (GameManager.instance.activeGamemode is TestRound) {
             return
         }
-        
+
         user.stats.teamBalances++
     }
 
@@ -286,7 +286,11 @@ class PlayerStatsManager {
 
     private fun handlePlayerTeamChanged(user: TNTWarsPlayer, oldTeam: Team) {
         if (!user.team.isGameTeam || !oldTeam.isGameTeam) return
-        summaryMap[user.identifier]!!.team = user.team
+
+        // Safely retrieve the user's summary entry. If null, exit safely.
+        val summary = summaryMap[user.identifier] ?: return
+        summary.team = user.team
+
         addTeamBalance(user)
     }
 }
