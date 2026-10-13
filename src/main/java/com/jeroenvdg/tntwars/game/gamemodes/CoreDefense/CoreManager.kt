@@ -86,17 +86,7 @@ class CoreManager(val parent: CoreDefense) : Listener {
                         ?: throw IllegalArgumentException(
                                 "Main Core location is missing from map config!"
                         )
-        val s1Loc =
-                map.shieldCore1Location?.toLocation(world)
-                        ?: throw IllegalArgumentException(
-                                "Shield Core 1 location is missing from map config!"
-                        )
-        val s2Loc =
-                map.shieldCore2Location?.toLocation(world)
-                        ?: throw IllegalArgumentException(
-                                "Shield Core 2 location is missing from map config!"
-                        )
-
+        
         // 🎯 FIX: Force core locations to align to block boundaries so there is no decimal drift
         val main = Core(CoreType.MAIN, mainLoc.toBlockLocation())
         val s1 = Core(CoreType.SHIELD, s1Loc.toBlockLocation())
@@ -121,41 +111,18 @@ class CoreManager(val parent: CoreDefense) : Listener {
 
     fun cleanup() {
         mainBar?.removeAll()
-        shield1Bar?.removeAll()
-        shield2Bar?.removeAll()
-
+       
         mainBar = null
-        shield1Bar = null
-        shield2Bar = null
-
+    
         trackingTask?.cancel()
         trackingTask = null
 
         mainCore?.glowEntity?.remove()
-        shieldCore1?.glowEntity?.remove()
-        shieldCore2?.glowEntity?.remove()
     }
 
     fun updatePlayerVisibility(player: Player) {
         mainBar?.removePlayer(player)
-        shield1Bar?.removePlayer(player)
-        shield2Bar?.removePlayer(player)
-
-        if (!parent.showBossBars) return
-
-        val s1Destroyed = shieldCore1?.isDestroyed ?: true
-        val s2Destroyed = shieldCore2?.isDestroyed ?: true
-        val mainDestroyed = mainCore?.isDestroyed ?: true
-
-        if ((s1Destroyed || s2Destroyed) && !mainDestroyed) {
-            mainBar?.addPlayer(player)
-        }
-        if (!s1Destroyed) {
-            shield1Bar?.addPlayer(player)
-        }
-        if (!s2Destroyed) {
-            shield2Bar?.addPlayer(player)
-        }
+        mainBar?.addPlayer(player)
     }
 
     private fun calculateExplosionDamage(distance: Double): Int {
@@ -190,13 +157,6 @@ class CoreManager(val parent: CoreDefense) : Listener {
         return "&b&lNO SHIELDS"
     }
 
-    fun getShield1Status(): String {
-        return if (shieldCore1?.isDestroyed == false) "&b&lACTIVE" else "&c&lDESTROYED"
-    }
-
-    fun getShield2Status(): String {
-        return if (shieldCore2?.isDestroyed == false) "&b&lACTIVE" else "&c&lDESTROYED"
-    }
 
     fun updateBossBarValues() {
         mainCore?.let {
@@ -205,24 +165,6 @@ class CoreManager(val parent: CoreDefense) : Listener {
                     org.bukkit.ChatColor.translateAlternateColorCodes(
                             '&',
                             "&c&lMain Core &r&7» &e${it.health}/100 HP"
-                    )
-            )
-        }
-        shieldCore1?.let {
-            shield1Bar?.setProgress((it.health / 100.0).coerceIn(0.0, 1.0))
-            shield1Bar?.setTitle(
-                    org.bukkit.ChatColor.translateAlternateColorCodes(
-                            '&',
-                            "&b&lShield Generator #1 &r&7» &e${it.health}/100 HP"
-                    )
-            )
-        }
-        shieldCore2?.let {
-            shield2Bar?.setProgress((it.health / 100.0).coerceIn(0.0, 1.0))
-            shield2Bar?.setTitle(
-                    org.bukkit.ChatColor.translateAlternateColorCodes(
-                            '&',
-                            "&b&lShield Generator #2 &r&7» &e${it.health}/100 HP"
                     )
             )
         }
@@ -391,24 +333,6 @@ class CoreManager(val parent: CoreDefense) : Listener {
         val main = mainCore ?: return
         if (main.isDestroyed) return
 
-        if (shieldCore1?.isDestroyed == false && shieldCore2?.isDestroyed == false) {
-            val now = System.currentTimeMillis()
-            if (now - lastShieldNotificationTime >= NOTIFICATION_COOLDOWN_MS) {
-                lastShieldNotificationTime = now
-                val fullyShieldedMsg =
-                        Textial.info(
-                                "&c&lThe Main Core is fully shielded! Both Shield Generators are still intact!"
-                        )
-                if (player != null) {
-                    player.sendMessage(fullyShieldedMsg)
-                    Soundial.play(player, Soundial.Fail)
-                } else {
-                    Bukkit.broadcast(fullyShieldedMsg)
-                    Soundial.playAll(Soundial.Fail)
-                }
-            }
-            return
-        }
 
         val now = System.currentTimeMillis()
         if (isDirectHit) {
@@ -417,14 +341,8 @@ class CoreManager(val parent: CoreDefense) : Listener {
             if (!bypassCooldown && (now - main.lastDamageTime < DAMAGE_COOLDOWN_MS)) return
             main.lastDamageTime = now
         }
-
-        var damage = rawDamage
-        if (!isDirectHit && (shieldCore1?.isDestroyed == false || shieldCore2?.isDestroyed == false)
-        ) {
-            damage = ceil(damage * 0.5).toInt()
-        }
-
-        if (main.takeDamage(damage)) {
+    
+        if (main.takeDamage(rawDamage)) {
             updateBossBarValues()
 
             if (!isDirectHit) {
@@ -441,65 +359,6 @@ class CoreManager(val parent: CoreDefense) : Listener {
                 main.location.block.type = Material.BEDROCK
                 Bukkit.broadcast(Textial.info("&4&lThe Main Core has been completely destroyed!"))
                 GameManager.instance.endMatch(MatchEndReason.AttackersWon)
-            }
-        }
-    }
-
-    fun damageShieldCore(
-            core: Core,
-            rawDamage: Int,
-            bypassCooldown: Boolean = false,
-            isDirectHit: Boolean = false
-    ) {
-        if (core.isDestroyed) return
-
-        val now = System.currentTimeMillis()
-        if (isDirectHit) {
-            core.lastDirectHitTime = now
-        } else {
-            if (!bypassCooldown && (now - core.lastDamageTime < DAMAGE_COOLDOWN_MS)) return
-            core.lastDamageTime = now
-        }
-
-        if (core.takeDamage(rawDamage)) {
-            updateBossBarValues()
-            val coreNum = if (core == shieldCore1) 1 else 2
-
-            if (!isDirectHit) {
-                Bukkit.broadcast(
-                        Textial.info("&bShield Generator #$coreNum took &c$rawDamage &bdamage!")
-                )
-            }
-
-            Bukkit.getOnlinePlayers().forEach {
-                it.playSound(it.location, Sound.BLOCK_ANVIL_LAND, 0.6f, 1.2f)
-            }
-
-            if (core.isDestroyed) {
-                parent.updateAllPlayersVisibility()
-                core.location.block.type = Material.BLACK_CONCRETE
-
-                val bothShieldsGone =
-                        shieldCore1?.isDestroyed == true && shieldCore2?.isDestroyed == true
-                if (bothShieldsGone) {
-                    parent.revealBossBars()
-                }
-
-                val remainingCoreNum = if (core == shieldCore1) 2 else 1
-                val activeShieldsLeft =
-                        if (bothShieldsGone) "&4&lThe Main Core is now completely vulnerable!"
-                        else
-                                "&c&lThe Main Core is &e&lhalf-shielded. &b&lShield Generator #$remainingCoreNum remains!"
-
-                Bukkit.broadcast(
-                        Textial.info(
-                                "&b&lShield Generator #$coreNum has been destroyed! $activeShieldsLeft"
-                        )
-                )
-
-                Bukkit.getOnlinePlayers().forEach {
-                    it.playSound(it.location, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.8f, 0.8f)
-                }
             }
         }
     }
@@ -528,7 +387,6 @@ class CoreManager(val parent: CoreDefense) : Listener {
 
                     when (targetCore.type) {
                         CoreType.MAIN -> damageMainCore(rawDamage, player, false)
-                        CoreType.SHIELD -> damageShieldCore(targetCore, rawDamage, false)
                     }
                 }
             }
@@ -565,22 +423,12 @@ class CoreManager(val parent: CoreDefense) : Listener {
         val blueCoreTeam =
                 scoreboard.getTeam("core_blue")
                         ?: scoreboard.registerNewTeam("core_blue").apply {
-                            color(NamedTextColor.AQUA)
+                            color(NamedTextColor.BLUE)
                         }
 
         mainCore?.glowEntity?.let { display ->
             val entry = display.uniqueId.toString()
             if (!redCoreTeam.hasEntry(entry)) redCoreTeam.addEntry(entry)
-        }
-
-        shieldCore1?.glowEntity?.let { display ->
-            val entry = display.uniqueId.toString()
-            if (!blueCoreTeam.hasEntry(entry)) blueCoreTeam.addEntry(entry)
-        }
-
-        shieldCore2?.glowEntity?.let { display ->
-            val entry = display.uniqueId.toString()
-            if (!blueCoreTeam.hasEntry(entry)) blueCoreTeam.addEntry(entry)
         }
     }
 
