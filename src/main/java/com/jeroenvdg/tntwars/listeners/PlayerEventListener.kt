@@ -7,6 +7,7 @@ import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.Textial.Companion.deserialize
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.setOwner
@@ -204,7 +205,7 @@ class PlayerEventListener : Listener {
             return false
         }
 
-        if (entityTeam != null && user.team == entityTeam) {
+        if (entityTeam != null && user.team == entityTeam && GameManager.instance.activeMap.antiGrief) {
             event.isCancelled = true
             //println("${damager.type} friendly-fire protected for ${user.bukkitPlayer.name}!")
             return true

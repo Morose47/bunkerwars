@@ -24,6 +24,8 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import kotlin.math.ceil
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.gamemodes.Attrition.Attrition
+import com.jeroenvdg.tntwars.game.Team
 
 @Suppress("UnstableApiUsage")
 class ItemSelector : IPlayerGUI {
@@ -54,6 +56,13 @@ class ItemSelector : IPlayerGUI {
         
         val player_team = PlayerManager.instance.get(player)
         val gameMode = GameManager.instance.activeGamemode
+
+        if (gameMode is Attrition) {
+            if (!Attrition.instance!!.canBuild) {
+                if (player_team?.team == Team.Blue) return
+            }
+        }
+
         val items = config.items.filter { return@filter gameMode?.canAccessItem(player_team?.team, it) ?: true }
         
         val menu = ChestMenu("Item Selector", rows + 1) {

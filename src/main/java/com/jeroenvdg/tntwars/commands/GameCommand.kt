@@ -217,7 +217,7 @@ class GameCommand : CommandHandler() {
         fun processTeamChange(user: TNTWarsPlayer) {
             if (user.team == team) return
 
-            if (user.team == Team.Red && (gameModeKey == "Bunker Wars" || gameModeKey == "Core Defense")) {
+            if (user.team == Team.Red && gameModeKey == "Bunker Wars") {
                 user.bukkitPlayer.inventory.remove(Material.RED_CONCRETE)
                 user.bukkitPlayer.inventory.remove(Material.TNT)
                 user.bukkitPlayer.inventory.remove(Material.TNT_MINECART)

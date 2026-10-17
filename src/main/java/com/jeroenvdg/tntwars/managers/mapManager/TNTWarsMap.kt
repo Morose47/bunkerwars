@@ -29,13 +29,14 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     // ==========================================
     // 🛡️ CORE DEFENSE GAMEMODE FIELDS
     // ==========================================
-    var mainCoreLocation: LocationLike? = null
-    var shieldCore1Location: LocationLike? = null
-    var shieldCore2Location: LocationLike? = null
+    var redCoreLocation: LocationLike? = null
+    var blueCoreLocation: LocationLike? = null
     
     // Default fallbacks in case no spawns are found
     var platformMinY = 45
     var platformMaxY = 87
+
+    var siegeCoreLocation: LocationLike? = null
 
     init {
         loadFromConfig()
@@ -98,7 +99,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             if (spawnYs.isNotEmpty()) {
                 val lowestSpawnY = spawnYs.minOrNull() ?: 45
                 platformMinY = lowestSpawnY
-                platformMaxY = lowestSpawnY + 42 // Standard 42-block gameplay height gap
+                platformMaxY = lowestSpawnY + 42
             } else {
                 platformMinY = 45
                 platformMaxY = 87
@@ -106,13 +107,20 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
 
             // 3. Parse core coordinates if they exist
             if (coreSection != null) {
-                mainCoreLocation = coreSection.getLocationLike("mainCore")
-                shieldCore1Location = coreSection.getLocationLike("shieldCore1")
-                shieldCore2Location = coreSection.getLocationLike("shieldCore2")
+                blueCoreLocation = coreSection.getLocationLike("blueCore")
+                redCoreLocation = coreSection.getLocationLike("redCore")
                 
                 // Allow manual overrides in the YAML config to win over the auto-calculated spawn values
                 platformMinY = coreSection.getInt("platformMinY", platformMinY)
                 platformMaxY = coreSection.getInt("platformMaxY", platformMaxY)
+            }
+        }
+
+        if (isSiege()) {
+            val siegeSection = section.getConfigurationSection("siege")
+            
+            if (siegeSection != null) {
+                siegeCoreLocation = siegeSection.getLocationLike("siegeCore")
             }
         }
 
@@ -146,17 +154,25 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
 
         // 🛡️ Handle Core Defense saving safely
         if (isCoreDefense()) {
-            if (mainCoreLocation != null || shieldCore1Location != null || shieldCore2Location != null) {
+            if (blueCoreLocation != null || redCoreLocation != null) {
                 val coreSection = section.getConfigurationSection("coreDefense") ?: section.createSection("coreDefense")
-                coreSection.setLocationLike("mainCore", mainCoreLocation)
-                coreSection.setLocationLike("shieldCore1", shieldCore1Location)
-                coreSection.setLocationLike("shieldCore2", shieldCore2Location)
+                coreSection.setLocationLike("blueCore", blueCoreLocation)
+                coreSection.setLocationLike("redCore", redCoreLocation)
                 coreSection.set("platformMinY", platformMinY)
                 coreSection.set("platformMaxY", platformMaxY)
             }
         } else {
             // Clean up core keys if we switch this map's gamemode back to Classic
             section.set("coreDefense", null)
+        }
+
+        if (isSiege()) {
+            if (siegeCoreLocation != null) {
+                val siegeSection = section.getConfigurationSection("siege") ?: section.createSection("siege")
+                siegeSection.setLocationLike("siegeCore", siegeCoreLocation)
+            }
+        } else {
+            section.set("siege", null)
         }
 
         if (managedWorld.world != null && (teams[Team.Spectator]?.spawnLikeList?.size ?: 0) > 0) {
@@ -179,7 +195,13 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
 
         // 🛡️ Core Defense validation
         if (isCoreDefense()) {
-            if (mainCoreLocation == null || shieldCore1Location == null || shieldCore2Location == null) {
+            if (blueCoreLocation == null || redCoreLocation == null) {
+                return false
+            }
+        }
+
+        if (isSiege()) {
+            if (siegeCoreLocation == null) {
                 return false
             }
         }
@@ -189,6 +211,10 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
 
     fun isCoreDefense(): Boolean {
         return gamemodeName.equals("Core Defense", ignoreCase = true)
+    }
+
+    fun isSiege(): Boolean {
+        return gamemodeName.equals("Siege", ignoreCase = true)
     }
 }
 

@@ -9,7 +9,6 @@ import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.setOwner
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.setTeam
 import com.jeroenvdg.tntwars.managers.mapManager.ActiveMap
-import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import com.sk89q.worldedit.math.BlockVector3
 import com.sk89q.worldedit.regions.CuboidRegion
@@ -20,8 +19,8 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Block
 import org.bukkit.entity.EntityType
-import org.bukkit.entity.Player
 import org.bukkit.entity.EntityType.WIND_CHARGE
+import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -30,6 +29,7 @@ import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.util.Vector
 
 class BlockListener : Listener {
@@ -37,21 +37,22 @@ class BlockListener : Listener {
     private val pendingTransitions = HashMap<Location, Pair<Team?, String?>>()
     private val movingBlocks = HashMap<Location, Long>()
 
-    private val missileBlocks = setOf(
-        Material.SLIME_BLOCK,
-        Material.HONEY_BLOCK,
-        Material.PISTON,
-        Material.STICKY_PISTON,
-        Material.OBSERVER,
-        Material.REDSTONE_BLOCK,
-        Material.RAIL,
-        Material.POWERED_RAIL,
-        Material.ACTIVATOR_RAIL,
-        Material.DETECTOR_RAIL,
-        Material.TNT,
-        Material.SPONGE,
-        Material.FURNACE_MINECART
-    )
+    private val missileBlocks =
+            setOf(
+                    Material.SLIME_BLOCK,
+                    Material.HONEY_BLOCK,
+                    Material.PISTON,
+                    Material.STICKY_PISTON,
+                    Material.OBSERVER,
+                    Material.REDSTONE_BLOCK,
+                    Material.RAIL,
+                    Material.POWERED_RAIL,
+                    Material.ACTIVATOR_RAIL,
+                    Material.DETECTOR_RAIL,
+                    Material.TNT,
+                    Material.SPONGE,
+                    Material.FURNACE_MINECART
+            )
 
     private val movingTimeout = 500L
 
@@ -92,6 +93,21 @@ class BlockListener : Listener {
 
         if (!isBlockInRegion(block.location, map)) return
 
+        // If block is currently inside protectedRegions (e.g. walls during grace period), block
+        // breaking
+        val vector = BukkitAdapter.adapt(block.location).toBlockPoint()
+        val isProtected =
+                map.protectedRegions.any { mapRegion -> mapRegion.region?.contains(vector) == true }
+
+        if (isProtected) {
+            event.isCancelled = true
+            event.player.sendMessage(
+                    Component.text("You cannot break this block during the grace period!")
+                            .color(NamedTextColor.RED)
+            )
+            return
+        }
+
         val bTeam = block.getTeam()
         val bOwner = block.getOwner()
         val player = TNTWars.instance.playerManager.get(event.player)
@@ -128,14 +144,15 @@ class BlockListener : Listener {
         val location = block.location.clone()
         location.y += 1
 
-        if (
-            TNTWars.instance.server.onlinePlayers
-                .filter { it.name != event.player.name && it in location.getNearbyPlayers(1.0) }
-                .any { it.location.toBlockLocation() == location.toBlockLocation() }
+        if (TNTWars.instance.server.onlinePlayers
+                        .filter {
+                            it.name != event.player.name && it in location.getNearbyPlayers(1.0)
+                        }
+                        .any { it.location.toBlockLocation() == location.toBlockLocation() }
         ) {
             event.player.sendMessage(
-                Component.text("You cannot break blocks under your teammate")
-                    .color(NamedTextColor.RED)
+                    Component.text("You cannot break blocks under your teammate")
+                            .color(NamedTextColor.RED)
             )
         }
 
@@ -162,9 +179,8 @@ class BlockListener : Listener {
         val directionVector = event.direction.direction
 
         for (block in event.blocks.plus(event.block)) {
-            if (
-                !isVectorInRegion(block.location.toVector().add(directionVector), map) &&
-                !isBlockInRegion(block.location, map)
+            if (!isVectorInRegion(block.location.toVector().add(directionVector), map) &&
+                            !isBlockInRegion(block.location, map)
             ) {
                 continue
             }
@@ -173,25 +189,27 @@ class BlockListener : Listener {
             return
         }
 
-        val transitions = event.blocks.mapNotNull { block ->
-            val bTeam = block.getTeam()
-            val bOwner = block.getOwner()
+        val transitions =
+                event.blocks.mapNotNull { block ->
+                    val bTeam = block.getTeam()
+                    val bOwner = block.getOwner()
 
-            if (bTeam == null && bOwner == null) {
-                null
-            } else {
-                val srcLoc = block.location.clone()
-                val targetLoc = srcLoc.clone().add(directionVector)
+                    if (bTeam == null && bOwner == null) {
+                        null
+                    } else {
+                        val srcLoc = block.location.clone()
+                        val targetLoc = srcLoc.clone().add(directionVector)
 
-                Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
-            }
-        }
+                        Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
+                    }
+                }
 
         for (trans in transitions) {
             pendingTransitions[trans.first] = trans.third
             pendingTransitions[trans.second] = trans.third
 
-            if (trans.first.block.type in missileBlocks || trans.second.block.type in missileBlocks) {
+            if (trans.first.block.type in missileBlocks || trans.second.block.type in missileBlocks
+            ) {
                 movingBlocks[trans.first] = System.currentTimeMillis()
                 movingBlocks[trans.second] = System.currentTimeMillis()
             }
@@ -199,26 +217,27 @@ class BlockListener : Listener {
 
         if (transitions.isEmpty()) return
 
-        Bukkit.getScheduler().runTaskLater(
-            TNTWars.instance,
-            Runnable {
-                for (trans in transitions) {
-                    val nextBlock = trans.second.block
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        TNTWars.instance,
+                        Runnable {
+                            for (trans in transitions) {
+                                val nextBlock = trans.second.block
 
-                    if (trans.third.first != null) {
-                        nextBlock.setTeam(trans.third.first!!)
-                    }
+                                if (trans.third.first != null) {
+                                    nextBlock.setTeam(trans.third.first!!)
+                                }
 
-                    if (trans.third.second != null) {
-                        nextBlock.setOwner(trans.third.second!!)
-                    }
+                                if (trans.third.second != null) {
+                                    nextBlock.setOwner(trans.third.second!!)
+                                }
 
-                    pendingTransitions.remove(trans.first)
-                    pendingTransitions.remove(trans.second)
-                }
-            },
-            4L
-        )
+                                pendingTransitions.remove(trans.first)
+                                pendingTransitions.remove(trans.second)
+                            }
+                        },
+                        4L
+                )
     }
 
     @EventHandler
@@ -227,9 +246,8 @@ class BlockListener : Listener {
         val pullDirection = event.direction.oppositeFace.direction
 
         for (block in event.blocks) {
-            if (
-                !isVectorInRegion(block.location.toVector().add(pullDirection), map) &&
-                !isBlockInRegion(block.location, map)
+            if (!isVectorInRegion(block.location.toVector().add(pullDirection), map) &&
+                            !isBlockInRegion(block.location, map)
             ) {
                 continue
             }
@@ -238,25 +256,27 @@ class BlockListener : Listener {
             return
         }
 
-        val transitions = event.blocks.mapNotNull { block ->
-            val bTeam = block.getTeam()
-            val bOwner = block.getOwner()
+        val transitions =
+                event.blocks.mapNotNull { block ->
+                    val bTeam = block.getTeam()
+                    val bOwner = block.getOwner()
 
-            if (bTeam == null && bOwner == null) {
-                null
-            } else {
-                val srcLoc = block.location.clone()
-                val targetLoc = srcLoc.clone().add(pullDirection)
+                    if (bTeam == null && bOwner == null) {
+                        null
+                    } else {
+                        val srcLoc = block.location.clone()
+                        val targetLoc = srcLoc.clone().add(pullDirection)
 
-                Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
-            }
-        }
+                        Triple(srcLoc, targetLoc, Pair(bTeam, bOwner))
+                    }
+                }
 
         for (trans in transitions) {
             pendingTransitions[trans.first] = trans.third
             pendingTransitions[trans.second] = trans.third
 
-            if (trans.first.block.type in missileBlocks || trans.second.block.type in missileBlocks) {
+            if (trans.first.block.type in missileBlocks || trans.second.block.type in missileBlocks
+            ) {
                 movingBlocks[trans.first] = System.currentTimeMillis()
                 movingBlocks[trans.second] = System.currentTimeMillis()
             }
@@ -264,26 +284,27 @@ class BlockListener : Listener {
 
         if (transitions.isEmpty()) return
 
-        Bukkit.getScheduler().runTaskLater(
-            TNTWars.instance,
-            Runnable {
-                for (trans in transitions) {
-                    val nextBlock = trans.second.block
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        TNTWars.instance,
+                        Runnable {
+                            for (trans in transitions) {
+                                val nextBlock = trans.second.block
 
-                    if (trans.third.first != null) {
-                        nextBlock.setTeam(trans.third.first!!)
-                    }
+                                if (trans.third.first != null) {
+                                    nextBlock.setTeam(trans.third.first!!)
+                                }
 
-                    if (trans.third.second != null) {
-                        nextBlock.setOwner(trans.third.second!!)
-                    }
+                                if (trans.third.second != null) {
+                                    nextBlock.setOwner(trans.third.second!!)
+                                }
 
-                    pendingTransitions.remove(trans.first)
-                    pendingTransitions.remove(trans.second)
-                }
-            },
-            4L
-        )
+                                pendingTransitions.remove(trans.first)
+                                pendingTransitions.remove(trans.second)
+                            }
+                        },
+                        4L
+                )
     }
 
     @EventHandler
@@ -301,14 +322,7 @@ class BlockListener : Listener {
 
         val block = event.block
 
-        if (
-            handleExplosion(
-                block.getTeam(),
-                block.getOwner(),
-                block.location,
-                event.blockList()
-            )
-        ) {
+        if (handleExplosion(block.getTeam(), block.getOwner(), block.location, event.blockList())) {
             event.isCancelled = true
         }
     }
@@ -322,23 +336,12 @@ class BlockListener : Listener {
         val team = entity.getTeam()
         val owner = entity.getOwner()
 
-        if (
-            map.tntStrength < 0 ||
-            (
-                team != null &&
-                map.teamRegions[team]?.intersects(entity.location) == true
-            )
+        if (map.tntStrength < 0 ||
+                        (team != null && map.teamRegions[team]?.intersects(entity.location) == true)
         ) {
             event.yield = 0f
 
-            if (
-                handleExplosion(
-                    team,
-                    owner,
-                    entity.location,
-                    event.blockList()
-                )
-            ) {
+            if (handleExplosion(team, owner, entity.location, event.blockList())) {
                 event.isCancelled = true
             }
 
@@ -356,16 +359,38 @@ class BlockListener : Listener {
         }
 
         event.isCancelled = true
-        event.location.world.createExplosion(
-            event.location,
-            map.tntStrength
-        )
+        event.location.world.createExplosion(event.location, map.tntStrength)
     }
 
     @EventHandler
     private fun onWaterFreeze(event: BlockFormEvent) {
         if (event.newState.type == Material.ICE) {
             event.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    fun onInteractTNT(event: PlayerInteractEvent) {
+        if (event.action != Action.RIGHT_CLICK_BLOCK) return
+
+        val block = event.clickedBlock ?: return
+        if (block.type != Material.TNT) return
+
+        val player = event.player
+        val item = event.item
+        if (item == null || item.type != Material.FLINT_AND_STEEL) return
+
+        val map = GameManager.instance.activeMap
+        val vector = BukkitAdapter.adapt(block.location).toBlockPoint()
+
+        val isProtected =
+                map.protectedRegions.any { mapRegion -> mapRegion.region?.contains(vector) == true }
+
+        if (isProtected) {
+            event.isCancelled = true
+            player.sendMessage(
+                    Component.text("You cannot ignite TNT during grace period!").color(NamedTextColor.RED)
+            )
         }
     }
 
@@ -404,9 +429,8 @@ class BlockListener : Listener {
             return
         }
 
-        if (
-            event.cause != EntityDamageEvent.DamageCause.ENTITY_EXPLOSION &&
-            event.cause != EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
+        if (event.cause != EntityDamageEvent.DamageCause.ENTITY_EXPLOSION &&
+                        event.cause != EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
         ) {
             return
         }
@@ -468,42 +492,27 @@ class BlockListener : Listener {
     }
 
     private fun handleExplosion(
-        team: Team?,
-        owner: String?,
-        center: Location,
-        blocklist: MutableList<Block>
+            team: Team?,
+            owner: String?,
+            center: Location,
+            blocklist: MutableList<Block>
     ): Boolean {
         val map = GameManager.instance.activeMap
-        val mapData = map.getMapData()
         val antiGrief = map.antiGrief
 
-        val wallRegions = mapData.regions.filter {
-            it.type == RegionType.Wall
-        }
-
-        fun isWall(loc: Location): Boolean {
-            val vector = BukkitAdapter.adapt(loc).toBlockPoint()
-
-            return wallRegions.any { mapRegion ->
-                val region = mapRegion.region ?: return@any false
-                region.contains(vector)
-            }
-        }
-
-        val tntBounds = CuboidRegion.fromCenter(
-            BukkitAdapter.adapt(center).toBlockPoint(),
-            7
-        )
-
+        val tntBounds = CuboidRegion.fromCenter(BukkitAdapter.adapt(center).toBlockPoint(), 7)
         val mapRegions = map.protectedRegions
 
+        // Automatically protects anything currently in protectedRegions (walls during grace period,
+        // etc.)
         for (mapRegion in mapRegions) {
             val region = mapRegion.region ?: continue
 
             if (!region.intersects(tntBounds)) continue
 
-            blocklist.removeIf {
-                region.intersects(it.location)
+            blocklist.removeIf { block ->
+                val point = BukkitAdapter.adapt(block.location).toBlockPoint()
+                region.contains(point)
             }
 
             if (blocklist.isEmpty()) {
@@ -514,62 +523,49 @@ class BlockListener : Listener {
         if (team != null) {
             if (team.isSpectatorTeam) return true
 
-            // When anti-grief is OFF, bypass island and teammate protections
             if (!antiGrief) {
                 return false
             }
 
             val teamRegionCache =
-                map.teamRegions.entries.mapNotNull { entry ->
-                    val region = entry.value ?: return@mapNotNull null
-                    val min = region.minimumPoint
-                    val max = region.maximumPoint
+                    map.teamRegions.entries.mapNotNull { entry ->
+                        val region = entry.value ?: return@mapNotNull null
+                        val min = region.minimumPoint
+                        val max = region.maximumPoint
 
-                    val volume =
-                        Math.abs(max.x - min.x).toLong() *
-                        Math.abs(max.y - min.y).toLong() *
-                        Math.abs(max.z - min.z).toLong()
+                        val volume =
+                                Math.abs(max.x - min.x).toLong() *
+                                        Math.abs(max.y - min.y).toLong() *
+                                        Math.abs(max.z - min.z).toLong()
 
-                    Triple(entry.key, region, volume)
-                }
+                        Triple(entry.key, region, volume)
+                    }
 
             blocklist.removeIf { block ->
-                // Wall is always destructible
-                if (isWall(block.location)) {
-                    return@removeIf false
-                }
-
                 val vector = BukkitAdapter.adapt(block.location).toBlockPoint()
 
                 val territoryTeam =
-                    teamRegionCache
-                        .filter {
-                            it.second.contains(vector)
-                        }
-                        .minByOrNull {
-                            it.third
-                        }
-                        ?.first
+                        teamRegionCache
+                                .filter { it.second.contains(vector) }
+                                .minByOrNull { it.third }
+                                ?.first
 
                 val pending = pendingTransitions[block.location]
 
-                val bTeam =
-                    block.getTeam()
-                        ?: pending?.first
+                val bTeam = block.getTeam() ?: pending?.first
 
-                val bOwner =
-                    block.getOwner()
-                        ?: pending?.second
+                val bOwner = block.getOwner() ?: pending?.second
 
-                // Enemy team block -> destructible
                 if (bTeam != null && bTeam != team) {
                     return@removeIf false
                 }
 
-                // Friendly blocks (same team)
                 if (bTeam == team) {
-                    // Only allow destruction if the explosion owner is the block owner AND it's a TNT, dispenser, or missile block
-                    if (bOwner == owner && (block.type == Material.TNT || block.type == Material.DISPENSER || block.type in missileBlocks)) {
+                    if (bOwner == owner &&
+                                    (block.type == Material.TNT ||
+                                            block.type == Material.DISPENSER ||
+                                            block.type in missileBlocks)
+                    ) {
                         return@removeIf false
                     }
 
@@ -577,11 +573,9 @@ class BlockListener : Listener {
                         return@removeIf true
                     }
 
-                    // Teammate blocks and non-volatile own blocks are protected
                     return@removeIf true
                 }
 
-                // Territory protection for team islands
                 if (territoryTeam == team) {
                     return@removeIf true
                 }

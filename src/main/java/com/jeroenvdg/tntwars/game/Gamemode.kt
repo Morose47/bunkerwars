@@ -20,5 +20,10 @@ interface Gamemode : Listener {
     fun onTimeOut() {
         GameManager.instance.endMatch(MatchEndReason.TimeLimitReached)
     }
-    fun onEnd()
+
+    fun getMatchTime(): Int {
+        return 1800
+    }
+    
+    fun onEnd() 
 }

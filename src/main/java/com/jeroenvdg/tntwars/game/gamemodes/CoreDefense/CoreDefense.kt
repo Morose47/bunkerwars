@@ -2,14 +2,10 @@ package com.jeroenvdg.tntwars.game.gamemodes.CoreDefense
 
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
-import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Gamemode
-import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
-import com.jeroenvdg.tntwars.player.PlayerManager
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -26,7 +22,7 @@ import org.bukkit.event.entity.EntityExplodeEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.util.Vector
 
-class CoreDefense : DefenseGameMode(), Listener {
+class CoreDefense : Gamemode, Listener {
     companion object {
         var instance: CoreDefense? = null
             private set
@@ -37,6 +33,9 @@ class CoreDefense : DefenseGameMode(), Listener {
 
     override val isActive: Boolean
         get() = instance == this
+
+    var activeMap: TNTWarsMap? = null
+    var matchWorld: World? = null
 
     val coreManager = CoreManager(this)
     val overchargeManager = OverchargeManager(this)
@@ -55,20 +54,17 @@ class CoreDefense : DefenseGameMode(), Listener {
                         " &7- This only affects TNT from enemies, your cannons are safe.",
                         "",
                         " &6&l■ THE CORE",
-                        " &7- The ultimate defense target located at the center of the base.",
-                        " &7- Destroying the enemy's &cCore &7wins the match for your team",
+                        " &7- The ultimate defense target located at the center of each team's base.",
+                        " &7- Destroying the enemy team's &cCore &7wins the match!",
                         "",
                         " &c&l⚔ DIRECT STRIKES",
-                        " &7- Hitting the core directly with a &cpayload &7deals a massive &c&l40 HP critical strike&7!",
+                        " &7- Hitting a core directly with a &cpayload &7deals a massive &c&l40 HP critical strike&7!",
                         " &7- The surrounding water will get evaporated!",
                         "",
                         " &a&l⚡ OVERCHARGE PLATFORMS",
-                        " &7- After every glow period, a fragile energy platform spawns within 20-40 blocks of a random player.",
-                        " &7- It avoids any water or structures, making it a high risk high reward target",
-                        " &7- If TNT touches or explodes near it, the platform instantly shatters.",
-                        " &7- If a &9Defender &7stands on it within &e30 seconds&7, they get an overcharge star!",
-                        " &7- Incoming TNT within 5 blocks of the defender gets zapped but drains energy.",
-                        " &7- Bringing that star back to any active core within &e30 seconds &7restores health!",
+                        " &7- Every 2 minutes, a fragile energy platform spawns in both team bases.",
+                        " &7- If a player stands on their team's platform within &e30 seconds&7, they get an overcharge star!",
+                        " &7- Bringing that star back to the team core within &e30 seconds &7restores health!",
                         "&b&m==================================================="
                 )
 
@@ -83,10 +79,10 @@ class CoreDefense : DefenseGameMode(), Listener {
         }
 
         instance = this
-        super.onStart(map, world)
+        this.activeMap = map
+        this.matchWorld = world
         this.showBossBars = false
 
-        // Managers are already generated safely, run their data mapping assignments
         this.coreManager.setup(map, world)
         this.overchargeManager.setup(map)
         this.coreManager.updateBossBarValues()
@@ -102,8 +98,6 @@ class CoreDefense : DefenseGameMode(), Listener {
     override fun onTick() {
         if (!isActive || instance != this || matchWorld == null) return
 
-        super.onTick()
-
         for (player in Bukkit.getOnlinePlayers()) {
             this.coreManager.applyGlowTeamsToScoreboard(player.scoreboard)
             this.overchargeManager.applyGlowTeamsToScoreboard(player.scoreboard)
@@ -112,7 +106,6 @@ class CoreDefense : DefenseGameMode(), Listener {
 
     override fun onGracePeriodEnd() {
         if (!isActive) return
-        super.onGracePeriodEnd()
 
         this.revealBossBars()
         this.overchargeManager.startPlatformLoop()
@@ -125,10 +118,10 @@ class CoreDefense : DefenseGameMode(), Listener {
         HandlerList.unregisterAll(coreManager)
         HandlerList.unregisterAll(overchargeManager)
         HandlerList.unregisterAll(this)
-        
-        super.onEnd()
-        
-        // Only clear the global companion pointer if WE are the ones holding it
+
+        matchWorld = null
+        activeMap = null
+
         if (instance == this) {
             instance = null
         }
@@ -163,8 +156,7 @@ class CoreDefense : DefenseGameMode(), Listener {
         if (!isActive || instance != this) return
 
         val blockVector = Vector(event.block.x, event.block.y, event.block.z)
-        if (this.coreManager.hitCore(blockVector) || this.overchargeManager.hitPlatform(blockVector)
-        ) {
+        if (this.coreManager.hitCore(blockVector) || this.overchargeManager.hitPlatform(blockVector)) {
             event.isCancelled = true
         }
     }
@@ -172,25 +164,18 @@ class CoreDefense : DefenseGameMode(), Listener {
     @EventHandler
     fun onPlayerPunchCore(event: BlockDamageEvent) {
         if (!isActive || instance != this || matchWorld == null || event.block.world != matchWorld)
-                return
+            return
 
         val blockVector = Vector(event.block.x, event.block.y, event.block.z)
-        if (this.coreManager.hitCore(blockVector) || this.overchargeManager.hitPlatform(blockVector)
-        ) {
+        if (this.coreManager.hitCore(blockVector) || this.overchargeManager.hitPlatform(blockVector)) {
             event.isCancelled = true
         }
     }
 
     fun isTeamIsland(loc: Location, team: Team?): Boolean {
         if (matchWorld == null || loc.world != matchWorld) return true
-        // 1. Safely retrieve the region
         val region = activeMap?.teams?.get(team)?.teamRegion ?: return false
-
-        // 2. Convert Location to the Vector type the region expects
-        // .toBlockPoint() or .toVector() is usually the standard conversion
         val vector = BukkitAdapter.adapt(loc).toBlockPoint()
-
-        // 3. Perform the check
         return region.contains(vector)
     }
 
@@ -201,9 +186,8 @@ class CoreDefense : DefenseGameMode(), Listener {
 
         if (event.blockList().isEmpty()) {
             val center = event.location
-            val radius = 4 // Adjust to your desired explosion size
+            val radius = 4
 
-            // Populate the list with nearby blocks
             for (x in -radius..radius) {
                 for (y in -radius..radius) {
                     for (z in -radius..radius) {
@@ -233,8 +217,6 @@ class CoreDefense : DefenseGameMode(), Listener {
                     block.type == Material.END_STONE_BRICKS -> random.nextDouble() > 0.02
                     resistance == 6.0f -> random.nextDouble() > 0.05
                     resistance >= 3.0f -> random.nextDouble() > 0.10
-
-                    // Anything tougher than resistance 6 is fully protected from a 25% blast
                     resistance > 6.0f -> true
                     else -> random.nextDouble() > 0.20
                 }
@@ -242,7 +224,6 @@ class CoreDefense : DefenseGameMode(), Listener {
         }
     }
 
-    // Check with a larger radius to actually find the wall
     private fun isExplosionDampened(loc: Location, radius: Int, playerTeam: Team?): Boolean {
         if (isTeamIsland(loc, playerTeam)) return false
 
@@ -251,7 +232,6 @@ class CoreDefense : DefenseGameMode(), Listener {
                 for (z in -radius..radius) {
                     val block = loc.clone().add(x.toDouble(), y.toDouble(), z.toDouble()).block
 
-                    // Check for Water or Waterlogged
                     val isWater =
                             block.type == Material.WATER ||
                                     (block.blockData as? org.bukkit.block.data.Waterlogged)
@@ -270,11 +250,5 @@ class CoreDefense : DefenseGameMode(), Listener {
             }
         }
         return false
-    }
-
-    fun isDefender(player: Player?): Boolean {
-        if (player == null) return false
-        val tntPlayer = PlayerManager.instance.get(player)
-        return tntPlayer?.team == Team.Blue
     }
 }

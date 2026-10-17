@@ -4,6 +4,7 @@ import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.player.PlayerManager
 import me.clip.placeholderapi.expansion.PlaceholderExpansion
 import org.bukkit.entity.Player
@@ -65,9 +66,9 @@ class PlaceholderAPI(val plugin: Plugin) : PlaceholderExpansion() {
         }
 
         placeholders["gamemode"] = { gameManager.activeMap.getMapData().gamemodeName }
-        placeholders["main_core_hp"] = { CoreDefense.instance?.coreManager?.getMainCoreStatus() ?: "&c&lDESTROYED" }
-        placeholders["shield1_core_hp"] = { CoreDefense.instance?.coreManager?.getShield1Status() ?: "&c&lDESTROYED" }
-        placeholders["shield2_core_hp"] = { CoreDefense.instance?.coreManager?.getShield2Status() ?: "&c&lDESTROYED" }
+        placeholders["blue_core_status"] = { CoreDefense.instance?.coreManager?.blueCore?.getStatus() ?: "&4&lDESTROYED" }
+        placeholders["red_core_status"] = { CoreDefense.instance?.coreManager?.redCore?.getStatus() ?: "&4&lDESTROYED" }
+        placeholders["siege_core_status"] = { Siege.instance?.blueCore?.getStatus() ?: "&4&lDESTROYED"}
     }
 
     private fun formatTime(seconds: Int): String {

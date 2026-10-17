@@ -25,6 +25,7 @@ enum class Soundial {
     Horn1("item.goat_horn.sound.1"),
     VillagerNo("entity.villager.no"),
     WitherDeath("entity.wither.death"),
+    CoreBreak("block.anvil.land"),
 
     Success(Pling),
     Fail(VillagerNo),

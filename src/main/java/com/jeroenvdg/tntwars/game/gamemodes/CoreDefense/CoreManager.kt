@@ -1,14 +1,13 @@
 package com.jeroenvdg.tntwars.game.gamemodes.CoreDefense
 
 import com.jeroenvdg.minigame_utilities.Textial
-import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
+import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
-import kotlin.math.ceil
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.FluidCollisionMode
@@ -33,11 +32,11 @@ import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.util.Vector
 
 enum class CoreType(val material: Material, val displayName: String) {
-    MAIN(Material.DIAMOND_BLOCK, "&6&lMain Core"),
-    SHIELD(Material.GOLD_BLOCK, "&e&lShield Generator")
+    RED_CORE(Material.RED_STAINED_GLASS, "&c&lRed Core"),
+    BLUE_CORE(Material.BLUE_STAINED_GLASS, "&9&lBlue Core")
 }
 
-class Core(val type: CoreType, val location: Location) {
+class Core(val type: CoreType, val team: Team, val location: Location) {
     var health: Int = 100
         private set
 
@@ -58,6 +57,16 @@ class Core(val type: CoreType, val location: Location) {
         return true
     }
 
+    fun getStatus(): String {
+        return when {
+            isDestroyed -> "&4&lDESTROYED"
+            health < 40 -> "&c&lCRITICAL"
+            health < 75 -> "&e&lDAMAGED"
+            health < 100 -> "&2&lSECURE"
+            else -> "&a&lINTACT"
+        }
+    }
+
     fun heal(amount: Int) {
         if (isDestroyed) return
         health = (health + amount).coerceAtMost(100)
@@ -65,64 +74,64 @@ class Core(val type: CoreType, val location: Location) {
 }
 
 class CoreManager(val parent: CoreDefense) : Listener {
-    var mainCore: Core? = null
-    var shieldCore1: Core? = null
-    var shieldCore2: Core? = null
-    private var mainBar: BossBar? = null
-    private var shield1Bar: BossBar? = null
-    private var shield2Bar: BossBar? = null
+    var redCore: Core? = null
+    var blueCore: Core? = null
+
+    private var redBar: BossBar? = null
+    private var blueBar: BossBar? = null
 
     val corePositions = HashMap<Vector, Core>()
     private val DAMAGE_COOLDOWN_MS = 5000L
-    private var lastShieldNotificationTime = 0L
-    private val NOTIFICATION_COOLDOWN_MS = 5000L
-
     private val DIRECT_HIT_COOLDOWN_MS = 1000L
     private var trackingTask: BukkitTask? = null
 
     fun setup(map: TNTWarsMap, world: World) {
-        val mainLoc =
-                map.mainCoreLocation?.toLocation(world)
-                        ?: throw IllegalArgumentException(
-                                "Main Core location is missing from map config!"
-                        )
+        val redLoc = map.redCoreLocation?.toLocation(world)
+            ?: throw IllegalArgumentException("Red Core location is missing from map config!")
+        val blueLoc = map.blueCoreLocation?.toLocation(world)
+            ?: throw IllegalArgumentException("Blue Core location is missing from map config!")
         
-        // 🎯 FIX: Force core locations to align to block boundaries so there is no decimal drift
-        val main = Core(CoreType.MAIN, mainLoc.toBlockLocation())
-        val s1 = Core(CoreType.SHIELD, s1Loc.toBlockLocation())
-        val s2 = Core(CoreType.SHIELD, s2Loc.toBlockLocation())
+        // Force core locations to align to block boundaries so there is no decimal drift
+        val red = Core(CoreType.RED_CORE, Team.Red, redLoc.toBlockLocation())
+        val blue = Core(CoreType.BLUE_CORE, Team.Blue, blueLoc.toBlockLocation())
 
-        this.mainCore = main
-        this.shieldCore1 = s1
-        this.shieldCore2 = s2
+        this.redCore = red
+        this.blueCore = blue
 
-        corePositions[Vector(main.location.blockX, main.location.blockY, main.location.blockZ)] =
-                main
-        corePositions[Vector(s1.location.blockX, s1.location.blockY, s1.location.blockZ)] = s1
-        corePositions[Vector(s2.location.blockX, s2.location.blockY, s2.location.blockZ)] = s2
+        corePositions.clear()
+        corePositions[Vector(red.location.blockX, red.location.blockY, red.location.blockZ)] = red
+        corePositions[Vector(blue.location.blockX, blue.location.blockY, blue.location.blockZ)] = blue
 
-        mainBar = Bukkit.createBossBar("", BarColor.RED, BarStyle.SOLID)
-        shield1Bar = Bukkit.createBossBar("", BarColor.BLUE, BarStyle.SOLID)
-        shield2Bar = Bukkit.createBossBar("", BarColor.BLUE, BarStyle.SOLID)
+        redBar = Bukkit.createBossBar("", BarColor.RED, BarStyle.SOLID)
+        blueBar = Bukkit.createBossBar("", BarColor.BLUE, BarStyle.SOLID)
 
+        updateBossBarValues()
         setupCoreGlowOutlines(world)
         startDirectImpactTracker(world)
     }
 
     fun cleanup() {
-        mainBar?.removeAll()
-       
-        mainBar = null
-    
+        redBar?.removeAll()
+        blueBar?.removeAll()
+
+        redBar = null
+        blueBar = null
+
         trackingTask?.cancel()
         trackingTask = null
 
-        mainCore?.glowEntity?.remove()
+        redCore?.glowEntity?.remove()
+        blueCore?.glowEntity?.remove()
     }
 
     fun updatePlayerVisibility(player: Player) {
-        mainBar?.removePlayer(player)
-        mainBar?.addPlayer(player)
+        redBar?.removePlayer(player)
+        blueBar?.removePlayer(player)
+
+        if (!parent.showBossBars) return
+
+        if (redCore?.isDestroyed == false) redBar?.addPlayer(player)
+        if (blueCore?.isDestroyed == false) blueBar?.addPlayer(player)
     }
 
     private fun calculateExplosionDamage(distance: Double): Int {
@@ -136,229 +145,191 @@ class CoreManager(val parent: CoreDefense) : Listener {
 
     private fun isCoreWaterProtected(coreLocation: Location): Boolean {
         val block = coreLocation.block
-        val adjacentFaces =
-                arrayOf(
-                        org.bukkit.block.BlockFace.UP,
-                        org.bukkit.block.BlockFace.NORTH,
-                        org.bukkit.block.BlockFace.SOUTH,
-                        org.bukkit.block.BlockFace.EAST,
-                        org.bukkit.block.BlockFace.WEST
-                )
+        val adjacentFaces = arrayOf(
+            org.bukkit.block.BlockFace.UP,
+            org.bukkit.block.BlockFace.NORTH,
+            org.bukkit.block.BlockFace.SOUTH,
+            org.bukkit.block.BlockFace.EAST,
+            org.bukkit.block.BlockFace.WEST
+        )
         return adjacentFaces.any { block.getRelative(it).type == Material.WATER }
     }
 
-    fun getMainCoreStatus(): String {
-        if (shieldCore1?.isDestroyed == false && shieldCore2?.isDestroyed == false) {
-            return "&c&lFULLY SHIELDED"
-        }
-        if (shieldCore1?.isDestroyed == false || shieldCore2?.isDestroyed == false) {
-            return "&e&lHALF-SHIELDED"
-        }
-        return "&b&lNO SHIELDS"
-    }
-
-
     fun updateBossBarValues() {
-        mainCore?.let {
-            mainBar?.setProgress((it.health / 100.0).coerceIn(0.0, 1.0))
-            mainBar?.setTitle(
-                    org.bukkit.ChatColor.translateAlternateColorCodes(
-                            '&',
-                            "&c&lMain Core &r&7» &e${it.health}/100 HP"
-                    )
+        redCore?.let {
+            redBar?.setProgress((it.health / 100.0).coerceIn(0.0, 1.0))
+            redBar?.setTitle(
+                org.bukkit.ChatColor.translateAlternateColorCodes(
+                    '&',
+                    "&c&lRed Core &r&7» &e${it.health}/100 HP"
+                )
+            )
+        }
+        blueCore?.let {
+            blueBar?.setProgress((it.health / 100.0).coerceIn(0.0, 1.0))
+            blueBar?.setTitle(
+                org.bukkit.ChatColor.translateAlternateColorCodes(
+                    '&',
+                    "&9&lBlue Core &r&7» &e${it.health}/100 HP"
+                )
             )
         }
     }
 
     private fun startDirectImpactTracker(matchWorld: World) {
-        trackingTask =
-                Bukkit.getScheduler()
-                        .runTaskTimer(
-                                TNTWars.instance,
-                                Runnable {
-                                    val world = matchWorld ?: return@Runnable
+        trackingTask = Bukkit.getScheduler().runTaskTimer(
+            TNTWars.instance,
+            Runnable {
+                val world = matchWorld ?: return@Runnable
 
-                                    for (tnt in world.getEntitiesByClass(TNTPrimed::class.java)) {
-                                        val velocity = tnt.velocity
-                                        val speed = velocity.length()
+                for (tnt in world.getEntitiesByClass(TNTPrimed::class.java)) {
+                    val velocity = tnt.velocity
+                    val speed = velocity.length()
 
-                                        if (speed < 0.1) continue
+                    if (speed < 0.1) continue
 
-                                        val start = tnt.location
-                                        val direction = velocity.clone().normalize()
+                    val start = tnt.location
+                    val direction = velocity.clone().normalize()
 
-                                        val result =
-                                                world.rayTraceBlocks(
-                                                        start,
-                                                        direction,
-                                                        speed,
-                                                        FluidCollisionMode.NEVER,
-                                                        true
-                                                )
+                    val result = world.rayTraceBlocks(
+                        start,
+                        direction,
+                        speed,
+                        FluidCollisionMode.NEVER,
+                        true
+                    )
 
-                                        if (result != null && result.hitBlock != null) {
-                                            val block = result.hitBlock!!
-                                            val blockVector = Vector(block.x, block.y, block.z)
-                                            val targetCore = corePositions[blockVector]
+                    if (result != null && result.hitBlock != null) {
+                        val block = result.hitBlock!!
+                        val blockVector = Vector(block.x, block.y, block.z)
+                        val targetCore = corePositions[blockVector]
 
-                                            if (targetCore != null && !targetCore.isDestroyed) {
-                                                val player: Player? = tnt.getOwnerAsPlayer()
+                        if (targetCore != null && !targetCore.isDestroyed) {
+                            val player: Player? = tnt.getOwnerAsPlayer()
+                            val tntTeam: Team? = tnt.getTeam()
 
-                                                if (parent.isDefender(player)) {
-                                                    tnt.remove()
-                                                    continue
-                                                }
+                            if (tntTeam == targetCore.team) {
+                                tnt.remove()
+                                continue
+                            }
 
-                                                var directHitDamage = 40
-                                                if (targetCore.type == CoreType.MAIN) {
-                                                    val shield1Active =
-                                                            shieldCore1?.isDestroyed == false
-                                                    val shield2Active =
-                                                            shieldCore2?.isDestroyed == false
+                            val directHitDamage = 40
+                            val now = System.currentTimeMillis()
 
-                                                    if (shield1Active && shield2Active) {
-                                                        continue
-                                                    } else if (shield1Active || shield2Active) {
-                                                        directHitDamage = 20
-                                                    }
-                                                }
+                            if (now - targetCore.lastDirectHitTime < DIRECT_HIT_COOLDOWN_MS) {
+                                tnt.remove()
+                                continue
+                            }
 
-                                                val now = System.currentTimeMillis()
-                                                if (now - targetCore.lastDirectHitTime <
-                                                                DIRECT_HIT_COOLDOWN_MS
-                                                ) {
-                                                    tnt.remove()
-                                                    continue
-                                                }
+                            val hitLoc = result.hitPosition.toLocation(world)
 
-                                                val coreName =
-                                                        if (targetCore.type == CoreType.SHIELD) {
-                                                            val coreNum =
-                                                                    if (targetCore == shieldCore1) 1
-                                                                    else 2
-                                                            "${targetCore.type.displayName} #$coreNum"
-                                                        } else {
-                                                            targetCore.type.displayName
-                                                        }
+                            world.spawnParticle(
+                                Particle.LARGE_SMOKE,
+                                hitLoc,
+                                45,
+                                0.3,
+                                0.3,
+                                0.3,
+                                0.5
+                            )
 
-                                                val hitLoc = result.hitPosition.toLocation(world)
+                            Bukkit.getOnlinePlayers().forEach {
+                                it.playSound(
+                                    it.location,
+                                    Sound.ENTITY_WARDEN_SONIC_BOOM,
+                                    1f,
+                                    0.5f
+                                )
+                            }
 
-                                                world.spawnParticle(
-                                                        Particle.LARGE_SMOKE,
-                                                        hitLoc,
-                                                        45,
-                                                        0.3,
-                                                        0.3,
-                                                        0.3,
-                                                        0.5
-                                                )
+                            if (isCoreWaterProtected(targetCore.location)) {
+                                drainCoreWater(targetCore.location)
 
-                                                Bukkit.getOnlinePlayers().forEach {
-                                                    it.playSound(
-                                                            it.location,
-                                                            Sound.ENTITY_WARDEN_SONIC_BOOM,
-                                                            1f,
-                                                            0.5f
-                                                    )
-                                                }
-
-                                                if (isCoreWaterProtected(targetCore.location)) {
-                                                    drainCoreWater(targetCore.location)
-
-                                                    Bukkit.getScheduler()
-                                                            .runTaskLater(
-                                                                    TNTWars.instance,
-                                                                    Runnable {
-                                                                        if (world == matchWorld) {
-                                                                            world.spawnParticle(
-                                                                                    Particle.SMOKE,
-                                                                                    hitLoc,
-                                                                                    40,
-                                                                                    0.3,
-                                                                                    0.5,
-                                                                                    0.3,
-                                                                                    0.05
-                                                                            )
-                                                                            world.playSound(
-                                                                                    hitLoc,
-                                                                                    Sound.BLOCK_FIRE_EXTINGUISH,
-                                                                                    1.8f,
-                                                                                    0.7f
-                                                                            )
-                                                                        }
-                                                                    },
-                                                                    4L
-                                                            )
-                                                }
-
-                                                Bukkit.broadcast(
-                                                        Textial.info(
-                                                                "&c&lDIRECT HIT! &eA payload smashed into $coreName &efor &c&l$directHitDamage &ecritical damage!"
-                                                        )
-                                                )
-
-                                                when (targetCore.type) {
-                                                    CoreType.MAIN ->
-                                                            damageMainCore(
-                                                                    directHitDamage,
-                                                                    player,
-                                                                    bypassCooldown = true,
-                                                                    isDirectHit = true
-                                                            )
-                                                    CoreType.SHIELD ->
-                                                            damageShieldCore(
-                                                                    targetCore,
-                                                                    directHitDamage,
-                                                                    bypassCooldown = true,
-                                                                    isDirectHit = true
-                                                            )
-                                                }
-
-                                                tnt.remove()
-                                            }
+                                Bukkit.getScheduler().runTaskLater(
+                                    TNTWars.instance,
+                                    Runnable {
+                                        if (world == matchWorld) {
+                                            world.spawnParticle(
+                                                Particle.SMOKE,
+                                                hitLoc,
+                                                40,
+                                                0.3,
+                                                0.5,
+                                                0.3,
+                                                0.05
+                                            )
+                                            world.playSound(
+                                                hitLoc,
+                                                Sound.BLOCK_FIRE_EXTINGUISH,
+                                                1.8f,
+                                                0.7f
+                                            )
                                         }
-                                    }
-                                },
-                                0L,
-                                1L
-                        )
+                                    },
+                                    4L
+                                )
+                            }
+
+                            Bukkit.broadcast(
+                                Textial.info(
+                                    "&c&lDIRECT HIT! &eA payload smashed into ${targetCore.type.displayName} &efor &c&l$directHitDamage &ecritical damage!"
+                                )
+                            )
+
+                            damageCore(
+                                targetCore,
+                                directHitDamage,
+                                player,
+                                bypassCooldown = true,
+                                isDirectHit = true
+                            )
+
+                            tnt.remove()
+                        }
+                    }
+                }
+            },
+            0L,
+            1L
+        )
     }
 
-    fun damageMainCore(
-            rawDamage: Int,
-            player: Player?,
-            bypassCooldown: Boolean = false,
-            isDirectHit: Boolean = false
+    fun damageCore(
+        core: Core,
+        rawDamage: Int,
+        player: Player?,
+        bypassCooldown: Boolean = false,
+        isDirectHit: Boolean = false
     ) {
-        val main = mainCore ?: return
-        if (main.isDestroyed) return
-
+        if (core.isDestroyed) return
 
         val now = System.currentTimeMillis()
         if (isDirectHit) {
-            main.lastDirectHitTime = now
+            core.lastDirectHitTime = now
         } else {
-            if (!bypassCooldown && (now - main.lastDamageTime < DAMAGE_COOLDOWN_MS)) return
-            main.lastDamageTime = now
+            if (!bypassCooldown && (now - core.lastDamageTime < DAMAGE_COOLDOWN_MS)) return
+            core.lastDamageTime = now
         }
-    
-        if (main.takeDamage(rawDamage)) {
+
+        if (core.takeDamage(rawDamage)) {
             updateBossBarValues()
 
             if (!isDirectHit) {
-                Bukkit.broadcast(Textial.info("&6The Main Core took &c$damage &6damage!"))
+                Bukkit.broadcast(Textial.info("${core.type.displayName} &6took &c$rawDamage &6damage!"))
             }
 
             Bukkit.getOnlinePlayers().forEach {
                 it.playSound(it.location, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, 1f, 0.5f)
             }
 
-            if (main.isDestroyed) {
-                parent.showBossBars = false
-                parent.updateAllPlayersVisibility()
-                main.location.block.type = Material.BEDROCK
-                Bukkit.broadcast(Textial.info("&4&lThe Main Core has been completely destroyed!"))
-                GameManager.instance.endMatch(MatchEndReason.AttackersWon)
+            if (core.isDestroyed) {
+                core.location.block.type = Material.BEDROCK
+                Bukkit.broadcast(Textial.info("${core.type.displayName} &4&lhas been completely destroyed!"))
+
+                val winningTeam = if (core.team == Team.Red) Team.Blue else Team.Red
+                val matchEndReason = if (winningTeam == Team.Red) MatchEndReason.RedTeamWon else MatchEndReason.BlueTeamWon
+
+                GameManager.instance.endMatch(matchEndReason)
             }
         }
     }
@@ -367,28 +338,28 @@ class CoreManager(val parent: CoreDefense) : Listener {
     fun onCoreDamage(event: EntityExplodeEvent) {
         if (parent.matchWorld == null || event.location.world != parent.matchWorld) return
 
+        // Protect core blocks from physical deletion by removing them from blockList
         event.blockList().removeIf { block -> hitCore(Vector(block.x, block.y, block.z)) }
 
         if (!parent.overchargeManager.checkForPlatform(event.blockList())) {
             val tnt = event.entity
+            val tntTeam = tnt.getTeam()
             val player = (tnt as? TNTPrimed)?.source as? Player
 
-            if (player == null || !parent.isDefender(player)) {
-                // Process Core Damage logic
-                corePositions.values.forEach { targetCore ->
-                    if (targetCore.isDestroyed) return@forEach
-                    val distance = event.location.distance(targetCore.location)
-                    if (distance > 4.5) return@forEach
+            corePositions.values.forEach { targetCore ->
+                if (targetCore.isDestroyed) return@forEach
+                if (tntTeam != null && tntTeam == targetCore.team) return@forEach
 
-                    var rawDamage = calculateExplosionDamage(distance)
-                    if (isCoreWaterProtected(targetCore.location))
-                            rawDamage = (rawDamage * 0.5).toInt()
-                    if (rawDamage <= 0) return@forEach
+                val distance = event.location.distance(targetCore.location)
+                if (distance > 5.5) return@forEach
 
-                    when (targetCore.type) {
-                        CoreType.MAIN -> damageMainCore(rawDamage, player, false)
-                    }
+                var rawDamage = calculateExplosionDamage(distance)
+                if (isCoreWaterProtected(targetCore.location)) {
+                    rawDamage = (rawDamage * 0.5).toInt()
                 }
+                if (rawDamage <= 0) return@forEach
+
+                damageCore(targetCore, rawDamage, player, false)
             }
         }
     }
@@ -414,55 +385,53 @@ class CoreManager(val parent: CoreDefense) : Listener {
     }
 
     fun applyGlowTeamsToScoreboard(scoreboard: Scoreboard) {
-        val redCoreTeam =
-                scoreboard.getTeam("core_red")
-                        ?: scoreboard.registerNewTeam("core_red").apply {
-                            color(NamedTextColor.RED)
-                        }
+        val redCoreTeam = scoreboard.getTeam("core_red")
+            ?: scoreboard.registerNewTeam("core_red").apply {
+                color(NamedTextColor.RED)
+            }
 
-        val blueCoreTeam =
-                scoreboard.getTeam("core_blue")
-                        ?: scoreboard.registerNewTeam("core_blue").apply {
-                            color(NamedTextColor.BLUE)
-                        }
+        val blueCoreTeam = scoreboard.getTeam("core_blue")
+            ?: scoreboard.registerNewTeam("core_blue").apply {
+                color(NamedTextColor.BLUE)
+            }
 
-        mainCore?.glowEntity?.let { display ->
+        redCore?.glowEntity?.let { display ->
             val entry = display.uniqueId.toString()
             if (!redCoreTeam.hasEntry(entry)) redCoreTeam.addEntry(entry)
+        }
+
+        blueCore?.glowEntity?.let { display ->
+            val entry = display.uniqueId.toString()
+            if (!blueCoreTeam.hasEntry(entry)) blueCoreTeam.addEntry(entry)
         }
     }
 
     private fun setupCoreGlowOutlines(world: World) {
         corePositions.values.forEach { core ->
-            // 🎯 FIX: Force integer block alignment and completely wipe out rotation
-            val spawnLoc =
-                    Location(
-                            world,
-                            core.location.blockX.toDouble(),
-                            core.location.blockY.toDouble(),
-                            core.location.blockZ.toDouble(),
-                            0f,
-                            0f
-                    )
+            // Force integer block alignment and completely wipe out rotation
+            val spawnLoc = Location(
+                world,
+                core.location.blockX.toDouble(),
+                core.location.blockY.toDouble(),
+                core.location.blockZ.toDouble(),
+                0f,
+                0f
+            )
 
-            val display =
-                    world.spawn(spawnLoc, BlockDisplay::class.java) { entity ->
-                        entity.block = core.type.material.createBlockData()
-                        entity.viewRange = 20.0f
-                        entity.displayWidth = 1.0f
-                        entity.displayHeight = 1.0f
+            val display = world.spawn(spawnLoc, BlockDisplay::class.java) { entity ->
+                entity.block = core.type.material.createBlockData()
+                entity.viewRange = 20.0f
+                entity.displayWidth = 1.0f
+                entity.displayHeight = 1.0f
 
-                        val transform = entity.transformation
-                        // Scale slightly smaller to sit nicely inside, or set to 1.01f to wrap
-                        // outside
-                        transform.scale.set(0.99f, 0.99f, 0.99f)
-                        // 🎯 FIX: Center the scaled outline block so it doesn't align to the corner
-                        transform.translation.set(0.005f, 0.005f, 0.005f)
+                val transform = entity.transformation
+                transform.scale.set(0.99f, 0.99f, 0.99f)
+                transform.translation.set(0.005f, 0.005f, 0.005f)
 
-                        entity.transformation = transform
-                        entity.isGlowing = true
-                        entity.isPersistent = false
-                    }
+                entity.transformation = transform
+                entity.isGlowing = true
+                entity.isPersistent = false
+            }
             core.glowEntity = display
         }
     }

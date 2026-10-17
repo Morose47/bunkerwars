@@ -30,7 +30,7 @@ class SkipCommand : CommandHandler() {
 
     private fun skipGracePeriodVote(data: CommandData, sender: Player) {
         val player = PlayerManager.instance.get(sender)
-        if (player?.team == Team.Spectator || player?.team == Team.Queue) {
+        if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
             sender.sendMessage(
                     data.format(
                             "You are not in game to call a vote"

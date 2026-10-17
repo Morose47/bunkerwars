@@ -197,9 +197,8 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                 }
                 helpCommand()
                 
-                subCommand("setMain") { execute(::setMainCore) }
-                subCommand("setShield1") { execute(::setShieldCore1) }
-                subCommand("setShield2") { execute(::setShieldCore2) }
+                subCommand("setBlueCore") { execute(::setBlueCore) }
+                subCommand("setRedCore") { execute(::setRedCore) }
                 subCommand("setMinY") {
                     intParam("MinY", true)
                     execute(::setPlatformMinY)
@@ -315,28 +314,34 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         // 🛡️ Dynamic Core Defense Information printout
         if (map.isCoreDefense()) {
 
-            var mainCoreCoords = ""
-            var shield1Coords = ""
-            var shield2Coords = ""
+            var blueCoreCoords = ""
+            var redCoreCoords = ""
 
-            if (map.mainCoreLocation == null) {
-                mainCoreCoords = "${map.mainCoreLocation?.x}, ${map.mainCoreLocation?.y}, ${map.mainCoreLocation?.z}"
+            if (map.blueCoreLocation == null) {
+                blueCoreCoords = "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
             }
 
-            if (map.shieldCore1Location == null) {
-                shield1Coords = "${map.shieldCore1Location?.x}, ${map.shieldCore1Location?.y}, ${map.shieldCore1Location?.z}"
+            if (map.redCoreLocation == null) {
+                redCoreCoords = "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
             }
 
-            if (map.shieldCore2Location == null) {
-                shield2Coords = "${map.shieldCore2Location?.x}, ${map.shieldCore2Location?.y}, ${map.shieldCore2Location?.z}"
-            }
 
             builder.append(Textial.line).appendNewline()
             builder.append(data.format("&6&lCore Defense Layout Details:")).appendNewline()
-            builder.append(data.format("main core: ${if (map.mainCoreLocation == null) "&cUnset" else "&aSet &8(&7${mainCoreCoords}&8)"}")).appendNewline()
-            builder.append(data.format("shield core 1: ${if (map.shieldCore1Location == null) "&cUnset" else "&aSet &8(&7${shield1Coords}&8)"}")).appendNewline()
-            builder.append(data.format("shield core 2: ${if (map.shieldCore2Location == null) "&cUnset" else "&aSet &8(&7${shield2Coords}&8)"}")).appendNewline()
+            builder.append(data.format("blue core: ${if (map.blueCoreLocation == null) "&cUnset" else "&aSet &8(&7${blueCoreCoords}&8)"}")).appendNewline()
+            builder.append(data.format("red core: ${if (map.redCoreLocation == null) "&cUnset" else "&aSet &8(&7${redCoreCoords}&8)"}")).appendNewline()
             builder.append(data.format("platform boundaries: &bY ${map.platformMinY} &rto &bY ${map.platformMaxY}")).appendNewline()
+        }
+
+        if (map.isSiege()) {
+            var siegeCoreCoords = ""
+            if (map.siegeCoreLocation == null) {
+                siegeCoreCoords = "${map.siegeCoreLocation?.x}, ${map.siegeCoreLocation?.y}, ${map.siegeCoreLocation?.z}"
+            }
+
+            builder.append(Textial.line).appendNewline()
+            builder.append(data.format("&6&lSiege Layout Details:")).appendNewline()
+            builder.append(data.format("defender core: ${if (map.siegeCoreLocation == null) "&cUnset" else "&a Set &8(&7${siegeCoreCoords}&8)"}")).appendNewline()
         }
 
         builder.append(Textial.line)
@@ -671,7 +676,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         }
     }
     
-    private fun setMainCore(data: CommandData, sender: Player) {
+    private fun setBlueCore(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val location = getTargetOrStandingBlock(sender)
 
@@ -679,13 +684,13 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
             throw CommandError("You must be in the same world as the map")
         }
 
-        map.mainCoreLocation = LocationLike(location)
+        map.blueCoreLocation = LocationLike(location)
         map.saveToConfig()
-        val coordinates = "${map.mainCoreLocation?.x}, ${map.mainCoreLocation?.y}, ${map.mainCoreLocation?.z}"
-        sender.sendMessage(data.format("Set main core location to current coordinates &8(&7${coordinates}&8)"))
+        val coordinates = "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
+        sender.sendMessage(data.format("Set blue core location to current coordinates &8(&7${coordinates}&8)"))
     }
 
-    private fun setShieldCore1(data: CommandData, sender: Player) {
+    private fun setRedCore(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val location = getTargetOrStandingBlock(sender)
 
@@ -693,24 +698,10 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
             throw CommandError("You must be in the same world as the map")
         }
 
-        map.shieldCore1Location = LocationLike(location)
+        map.redCoreLocation = LocationLike(location)
         map.saveToConfig()
-        val coordinates = "${map.shieldCore1Location?.x}, ${map.shieldCore1Location?.y}, ${map.shieldCore1Location?.z}"
-        sender.sendMessage(data.format("Set shield core 1 location to current coordinates &8(&7${coordinates}&8)"))
-    }
-
-    private fun setShieldCore2(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val location = getTargetOrStandingBlock(sender)
-
-        if (location.world != map.managedWorld.world) {
-            throw CommandError("You must be in the same world as the map")
-        }
-
-        map.shieldCore2Location = LocationLike(location)
-        map.saveToConfig()
-        val coordinates = "${map.shieldCore2Location?.x}, ${map.shieldCore2Location?.y}, ${map.shieldCore2Location?.z}"
-        sender.sendMessage(data.format("Set shield core 2 location to current coordinates &8(&7${coordinates}&8)"))
+        val coordinates = "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
+        sender.sendMessage(data.format("Set red core location to current coordinates &8(&7${coordinates}&8)"))
     }
 
     private fun setPlatformMinY(data: CommandData, sender: Player) {

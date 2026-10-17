@@ -52,10 +52,14 @@ class MatchState : BaseGameState() {
 
         gameManager.activeGamemode?.onStart(
                 gameManager.activeMap.getMapData(),
-                gameManager.activeWorld!!
+                gameManager.activeMap.managedWorld.world!!
         )
 
-        val playerCount = Team.Red.usersInTeam().size + Team.Blue.usersInTeam().size
+        val playerCount =
+                Team.Red.usersInTeam().size +
+                        Team.Blue.usersInTeam().size +
+                        Team.Green.usersInTeam().size +
+                        Team.Yellow.usersInTeam().size
 
         maxLives =
                 if (tournamentModeConfig.enabled) {
@@ -76,11 +80,6 @@ class MatchState : BaseGameState() {
 
         teamLives[Team.Blue] = maxLives
 
-        if (gameManager.activeGamemode is Siege) {
-            teamLives[Team.Red] = (maxLives * 1.5).toInt()
-            teamLives[Team.Blue] = (maxLives * 1.5).toInt()
-        }
-
         if (gameManager.activeGamemode is QuadChaos) {
             teamLives[Team.Red] = maxLives / 2
             teamLives[Team.Blue] = maxLives / 2
@@ -96,7 +95,11 @@ class MatchState : BaseGameState() {
 
         gameManager.activeMap.startedTime = System.currentTimeMillis()
 
-        timeLeft = TNTWars.instance.config.gameConfig.matchTime
+        if (gameManager.activeGamemode?.getMatchTime() != TNTWars.instance.config.gameConfig.matchTime) {
+            timeLeft = gameManager.activeGamemode!!.getMatchTime()
+        } else {
+            timeLeft = TNTWars.instance.config.gameConfig.matchTime
+        }
 
         startCoroutine { countdownRoutine() }
     }
@@ -161,19 +164,21 @@ class MatchState : BaseGameState() {
             TNTWars.instance.mapMechanicManager.handleMatchStart(gameManager.activeMap.name)
             runningGamemode?.onTick()
 
-            if (walls.isNotEmpty()) {
-                gameManager.activeMap.protectedRegions.addAll(walls)
-            } else if (gameManager.activeMap.gracePeriodTicks > 0) {
-                Bukkit.broadcast(
-                        Textial.bc.format("Warning! Could not start grace period: No walls defined")
-                )
-                gameManager.activeMap.gracePeriodTicks = 0
-            }
-
-            val initialGraceTicks = maxOf(1, gameManager.activeMap.gracePeriodTicks)
-
             // --- GRACE PERIOD LOOP ---
             if (gameManager.activeMap.gracePeriodTicks > 0) {
+                if (walls.isNotEmpty()) {
+                    gameManager.activeMap.protectedRegions.addAll(walls)
+                } else if (gameManager.activeMap.gracePeriodTicks > 0) {
+                    Bukkit.broadcast(
+                            Textial.bc.format(
+                                    "Warning! Could not start grace period: No walls defined"
+                            )
+                    )
+                    gameManager.activeMap.gracePeriodTicks = 0
+                }
+
+                val initialGraceTicks = maxOf(1, gameManager.activeMap.gracePeriodTicks)
+
                 Bukkit.broadcast(
                         Textial.info.format(
                                 "The match has started with a &p${round(gameManager.activeMap.gracePeriodTicks / 60.0 / 20.0 * 10.0) / 10.0}&r minute grace period"
@@ -347,6 +352,7 @@ class MatchState : BaseGameState() {
 
         if (isSiege) {
             Siege.instance?.giveWeapons(deathContext.user.bukkitPlayer)
+            return
         }
 
         if (isCoreDefense) {
@@ -429,7 +435,10 @@ class MatchState : BaseGameState() {
         }
 
         (gameManager.activeGamemode as? DefenseGameMode)?.applyGlow(user)
-        (gameManager.activeGamemode as? Siege)?.addPlayerToScoreboardTeam(user.bukkitPlayer, user.team)
+        (gameManager.activeGamemode as? Siege)?.addPlayerToScoreboardTeam(
+                user.bukkitPlayer,
+                user.team
+        )
     }
 
     private fun handlePlayerJoined(user: TNTWarsPlayer) {
@@ -438,9 +447,12 @@ class MatchState : BaseGameState() {
         }
 
         (gameManager.activeGamemode as? DefenseGameMode)?.applyGlow(user)
-        
+
         // (gameManager.activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
-        (gameManager.activeGamemode as? Siege)?.addPlayerToScoreboardTeam(user.bukkitPlayer, user.team)
+        (gameManager.activeGamemode as? Siege)?.addPlayerToScoreboardTeam(
+                user.bukkitPlayer,
+                user.team
+        )
     }
 
     private fun handlePlayerLeft(user: TNTWarsPlayer) {

@@ -3,7 +3,9 @@ package com.jeroenvdg.tntwars.player
 import com.jeroenvdg.minigame_utilities.*
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.managers.achievements.AchievementsManager
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.services.achievements.CompletedAchievement
@@ -18,8 +20,6 @@ import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
 import com.jeroenvdg.tntwars.services.vanishService.IPlayerVanishService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import net.kyori.adventure.text.Component
-import org.bukkit.Bukkit
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Player
 import org.bukkit.event.block.BlockPlaceEvent
@@ -32,14 +32,20 @@ class TNTWarsPlayer(player: Player) {
 
     val bukkitPlayer = player
     val behaviourCollection = PlayerBehaviourCollection(this)
-    
-    lateinit var identifier: UserIdentifier; private set
-    lateinit var settings: PlayerSettings; private set
-    lateinit var stats: PlayerStats; private set
-    lateinit var achievements: Array<CompletedAchievement?>; private set
-    lateinit var boosters: MutableList<Booster>; private set
-    val isLoaded get() = ::stats.isInitialized
-    
+
+    lateinit var identifier: UserIdentifier
+        private set
+    lateinit var settings: PlayerSettings
+        private set
+    lateinit var stats: PlayerStats
+        private set
+    lateinit var achievements: Array<CompletedAchievement?>
+        private set
+    lateinit var boosters: MutableList<Booster>
+        private set
+    val isLoaded
+        get() = ::stats.isInitialized
+
     val onTeamChanged = Event2<Team, Team>()
     val onDamaged = Event1<EntityDamageEvent>()
     val onPlayerDeath = Event1<PlayerDeathContext>()
@@ -49,14 +55,20 @@ class TNTWarsPlayer(player: Player) {
     val onHandItemSwap = Event1<PlayerSwapHandItemsEvent>()
     val onInventoryReset = Event0()
 
-    val isVanishMode get() = IPlayerVanishService.current().isPlayerVanish(this)
-    val canSeeVanish get() = bukkitPlayer.hasPermission("cubedcraft.staff")
+    val isVanishMode
+        get() = IPlayerVanishService.current().isPlayerVanish(this)
+    val canSeeVanish
+        get() = bukkitPlayer.hasPermission("cubedcraft.staff")
 
     var isGodMode = false
     var teamChatEnabled = false
     var ignoreTeamBounds = false
 
-    private val stateMachine = PlayerStateMachine(this) // Trust me, exposing this will do more harm than good, if one ever wants to expose this, contact Jeroen!!
+    private val stateMachine =
+            PlayerStateMachine(
+                    this
+            ) // Trust me, exposing this will do more harm than good, if one ever wants to expose
+    // this, contact Jeroen!!
     private var cachedDisplayRank: String? = null
 
     var team: Team = Team.Spectator
@@ -64,7 +76,6 @@ class TNTWarsPlayer(player: Player) {
             if (field == value) return
             val previous = field
             field = value
-            // updateUserTab()
             onTeamChanged.invoke(previous, value)
             EventBus.onPlayerTeamChanged.invoke(this, previous)
         }
@@ -72,10 +83,15 @@ class TNTWarsPlayer(player: Player) {
     fun init(): Job {
         return launchCoroutine { scope ->
             val identifierResult = IUserIdentifierService.current().getIdentifier(this)
-            identifier = identifierResult.getOrElse {
-                bukkitPlayer.kick(Textial.msg.parse("Unable to load your user identifier, please contact staff if this is a reoccurring issue"))
-                throw it
-            }
+            identifier =
+                    identifierResult.getOrElse {
+                        bukkitPlayer.kick(
+                                Textial.msg.parse(
+                                        "Unable to load your user identifier, please contact staff if this is a reoccurring issue"
+                                )
+                        )
+                        throw it
+                    }
 
             var statsResult: Result<PlayerStats>? = null
             var settingsResult: Result<PlayerSettings>? = null
@@ -84,33 +100,71 @@ class TNTWarsPlayer(player: Player) {
 
             statsResult = IPlayerStatsService.current().load(this@TNTWarsPlayer)
 
-            val jobs = arrayOf(
-                scope.launch { settingsResult = IPlayerSettingsService.current().loadSettings(this@TNTWarsPlayer) },
-                scope.launch { achievementsResult = AchievementsManager.instance.loadPlayerAchievements(this@TNTWarsPlayer) },
-                scope.launch { boosterResult = IBoosterService.current().getBoostersForPlayer(this@TNTWarsPlayer) }
-            )
+            val jobs =
+                    arrayOf(
+                            scope.launch {
+                                settingsResult =
+                                        IPlayerSettingsService.current()
+                                                .loadSettings(this@TNTWarsPlayer)
+                            },
+                            scope.launch {
+                                achievementsResult =
+                                        AchievementsManager.instance.loadPlayerAchievements(
+                                                this@TNTWarsPlayer
+                                        )
+                            },
+                            scope.launch {
+                                boosterResult =
+                                        IBoosterService.current()
+                                                .getBoostersForPlayer(this@TNTWarsPlayer)
+                            }
+                    )
 
-            for (job in jobs) { job.await() }
-
-            stats = statsResult.getOrElse {
-                bukkitPlayer.kick(Textial.msg.parse("Unable to load your stats, please contact staff if this is a reoccurring issue"))
-                throw it
+            for (job in jobs) {
+                job.await()
             }
 
-            settings = settingsResult!!.getOrElse {
-                bukkitPlayer.kick(Textial.msg.parse("Unable to load your settings, please contact staff if this is a reoccurring issue"))
-                throw it
-            }
+            stats =
+                    statsResult.getOrElse {
+                        bukkitPlayer.kick(
+                                Textial.msg.parse(
+                                        "Unable to load your stats, please contact staff if this is a reoccurring issue"
+                                )
+                        )
+                        throw it
+                    }
 
-            achievements = achievementsResult!!.getOrElse {
-                bukkitPlayer.kick(Textial.msg.parse("Unable to load your achievements, please contact staff if this is a reoccuring issue"))
-                throw it
-            }
+            settings =
+                    settingsResult!!.getOrElse {
+                        bukkitPlayer.kick(
+                                Textial.msg.parse(
+                                        "Unable to load your settings, please contact staff if this is a reoccurring issue"
+                                )
+                        )
+                        throw it
+                    }
 
-            boosters = boosterResult!!.getOrElse {
-                bukkitPlayer.kick(Textial.msg.parse("Unable to load your boosters, please contact staff if this is a reoccuring issue"))
-                throw it
-            }.toMutableList()
+            achievements =
+                    achievementsResult!!.getOrElse {
+                        bukkitPlayer.kick(
+                                Textial.msg.parse(
+                                        "Unable to load your achievements, please contact staff if this is a reoccuring issue"
+                                )
+                        )
+                        throw it
+                    }
+
+            boosters =
+                    boosterResult!!
+                            .getOrElse {
+                                bukkitPlayer.kick(
+                                        Textial.msg.parse(
+                                                "Unable to load your boosters, please contact staff if this is a reoccuring issue"
+                                        )
+                                )
+                                throw it
+                            }
+                            .toMutableList()
 
             // updateUserTab()
             stateMachine.activate()
@@ -128,28 +182,28 @@ class TNTWarsPlayer(player: Player) {
 
             // Only save settings if they actually finished loading
             if (::settings.isInitialized) {
-                jobs.add(scope.launch { IPlayerSettingsService.current().saveSettings(this@TNTWarsPlayer, settings) })
+                jobs.add(
+                        scope.launch {
+                            IPlayerSettingsService.current()
+                                    .saveSettings(this@TNTWarsPlayer, settings)
+                        }
+                )
             }
 
             // Only save stats if they actually finished loading
             if (::stats.isInitialized) {
-                jobs.add(scope.launch { IPlayerStatsService.current().save(this@TNTWarsPlayer, stats) })
+                jobs.add(
+                        scope.launch {
+                            IPlayerStatsService.current().save(this@TNTWarsPlayer, stats)
+                        }
+                )
             }
 
-            for (job in jobs) { job.await() }
+            for (job in jobs) {
+                job.await()
+            }
         }
     }
-
-    // fun updateUserTab() {
-    //     val role = when (team) {
-    //         Team.Blue -> "Defender"
-    //         Team.Red -> "Attacker"
-    //         Team.Spectator -> "Spectator"
-    //         else -> "SANDBOX"
-    //     }
-
-    //     bukkitPlayer.playerListName(Textial.deserialize("&7${getRank()} &${team.primaryColor.char ?: Textial.Yellow.char} &l${role} &r&${team.primaryColor.char}${bukkitPlayer.name}"))
-    // }
 
     fun heal() {
         bukkitPlayer.health = bukkitPlayer.getAttribute(Attribute.MAX_HEALTH)?.defaultValue ?: 20.0
@@ -158,6 +212,13 @@ class TNTWarsPlayer(player: Player) {
 
     fun resetInventory() {
         bukkitPlayer.inventory.clear()
+
+        if (GameManager.instance.activeGamemode is Siege) {
+            if (team != Team.Spectator && team != Team.Queue) {
+                Siege.instance?.giveWeapons(bukkitPlayer)
+            }
+        }
+        
         onInventoryReset.invoke()
     }
 

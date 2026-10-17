@@ -6,10 +6,11 @@ import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
+import java.util.UUID
 import org.bukkit.Bukkit
+import org.bukkit.GameMode
 import org.bukkit.World
 import org.bukkit.entity.Player
-import java.util.UUID
 
 class QuadChaos : Gamemode {
     companion object {
@@ -74,9 +75,7 @@ class QuadChaos : Gamemode {
         }
     }
 
-    /**
-     * Queues players for reassignment and grants bonus lives.
-     */
+    /** Queues players for reassignment and grants bonus lives. */
     fun eliminateAndReassignTeam(eliminatedTeam: Team, teamLives: MutableMap<Team, Int>) {
         val survivingTeams = activeTeams.filter { it != eliminatedTeam && (teamLives[it] ?: 0) > 0 }
 
@@ -85,42 +84,55 @@ class QuadChaos : Gamemode {
         val eliminatedPlayers = PlayerManager.instance.findUsersInTeam(eliminatedTeam).shuffled()
 
         Bukkit.broadcast(
-            Textial.bc.format(
-                "&c&lTEAM ELIMINATED! &${eliminatedTeam.primaryColor.char}${eliminatedTeam.name}&e team has run out of lives!"
-            )
+                Textial.bc.format(
+                        "&c&lTEAM ELIMINATED! &${eliminatedTeam.primaryColor.char}${eliminatedTeam.name}&e team has run out of lives!"
+                )
         )
 
         if (survivingTeams.size > 1) Soundial.playAll(Soundial.TeamEliminated, 1f)
 
         for (user in eliminatedPlayers) {
             // Factor in pending reassignments so team counts stay balanced
-            val targetTeam = survivingTeams.minByOrNull { team ->
-                team.usersInTeam().size + pendingReassignments.values.count { it == team }
-            } ?: survivingTeams.random()
+            val targetTeam =
+                    survivingTeams.minByOrNull { team ->
+                        team.usersInTeam().size + pendingReassignments.values.count { it == team }
+                    }
+                            ?: survivingTeams.random()
 
             // Queue the reassignment for after the 3s timer
-            pendingReassignments[user.bukkitPlayer.uniqueId] = targetTeam
+            if (user.bukkitPlayer.gameMode != GameMode.SPECTATOR) {
+                user.team = targetTeam
+                user.bukkitPlayer.sendMessage(
+                        Textial.info.format(
+                                "&eYour team was eliminated! You have been reassigned to &${targetTeam.primaryColor.char}${targetTeam.name}&e team (+1 team life granted)!"
+                        )
+                )
+                user.heal()
+                user.resetInventory()
+            } else {
+                pendingReassignments[user.bukkitPlayer.uniqueId] = targetTeam
+            }
 
             // Grant +1 extra life to target team
             teamLives[targetTeam] = (teamLives[targetTeam] ?: 0) + 1
         }
     }
 
-    /**
-     * Call this when the 3-second respawn process completes and the player is spawned back in.
-     */
+    /** Call this when the 3-second respawn process completes and the player is spawned back in. */
     fun applyPendingReassignment(player: Player) {
         val targetTeam = pendingReassignments.remove(player.uniqueId) ?: return
         val user = PlayerManager.instance.get(player) ?: return
 
         // 1. Assign team now that player has respawned
         user.team = targetTeam
+        user.heal()
+        user.resetInventory()
 
         // 2. Notify player
         player.sendMessage(
-            Textial.info.format(
-                "&eYour team was eliminated! You have been reassigned to &${targetTeam.primaryColor.char}${targetTeam.name}&e team (+1 team life granted)!"
-            )
+                Textial.info.format(
+                        "&eYour team was eliminated! You have been reassigned to &${targetTeam.primaryColor.char}${targetTeam.name}&e team (+1 team life granted)!"
+                )
         )
         Soundial.play(player, Soundial.Success)
     }

@@ -70,14 +70,23 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
             return
         }
 
-        // Friendly fire protection across direct hits, projectiles, and TNT/block owners
+        // Friendly fire protection across direct hits, projectiles, and TNT
         if (e is EntityDamageByEntityEvent) {
             val attacker = resolveAttacker(e)
             if (attacker != null && attacker != player) {
                 val attackerTeam = resolvePlayerTeam(attacker)
-                if (attackerTeam != null && attackerTeam == user.team) {
-                    e.isCancelled = true
-                    return
+                if (attackerTeam != null && attackerTeam == user.team && attackerTeam.isGameTeam) {
+                    val antiGrief = GameManager.instance.activeMap.antiGrief
+                    val isExplosion =
+                            e.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION ||
+                                    e.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
+
+                    // Block melee and projectile attacks regardless of antiGrief.
+                    // Block TNT damage only when antiGrief is ON.
+                    if (!isExplosion || antiGrief) {
+                        e.isCancelled = true
+                        return
+                    }
                 }
             }
         }
@@ -112,8 +121,8 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
     }
 
     /**
-     * Resolves the actual Player responsible for the damage across 
-     * direct melee hits, ranged projectiles, TNT/explosives, and block ownership.
+     * Resolves the actual Player responsible for the damage across direct melee hits, ranged
+     * projectiles, TNT/explosives, and block ownership.
      */
     private fun resolveAttacker(event: EntityDamageByEntityEvent): Player? {
         return when (val damager = event.damager) {

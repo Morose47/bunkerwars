@@ -118,11 +118,9 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
             meta.setColor(user.team.primaryColor.color.toColor())
 
             if (GameManager.instance.activeMap.getMapData().isCoreDefense()) {
-                if (user.team == Team.Blue) {
-                    meta.addEnchant(Enchantment.BLAST_PROTECTION, 2, true)
-                    if (material == Material.LEATHER_BOOTS) {
-                        meta.addEnchant(Enchantment.DEPTH_STRIDER, 3, true)
-                    }
+                meta.addEnchant(Enchantment.BLAST_PROTECTION, 2, true)
+                if (material == Material.LEATHER_BOOTS) {
+                    meta.addEnchant(Enchantment.DEPTH_STRIDER, 3, true)
                 }
             }
 
