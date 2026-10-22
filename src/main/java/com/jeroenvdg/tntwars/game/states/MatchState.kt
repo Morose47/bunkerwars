@@ -96,7 +96,7 @@ class MatchState : BaseGameState() {
         gameManager.activeMap.startedTime = System.currentTimeMillis()
 
         if (gameManager.activeGamemode?.getMatchTime() != TNTWars.instance.config.gameConfig.matchTime) {
-            timeLeft = gameManager.activeGamemode!!.getMatchTime()
+            timeLeft = gameManager.activeGamemode?.getMatchTime() ?: 1800
         } else {
             timeLeft = TNTWars.instance.config.gameConfig.matchTime
         }
@@ -341,21 +341,19 @@ class MatchState : BaseGameState() {
     }
 
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
-        val isCoreDefense = gameManager.activeGamemode is CoreDefense
-        val isTestRound = gameManager.activeGamemode is TestRound
-        val isSiege = gameManager.activeGamemode is Siege
-        val isQuadChaos = gameManager.activeGamemode is QuadChaos
+        val player = deathContext.user.bukkitPlayer
+        val activeGamemode = gameManager.activeGamemode
 
-        if (isTestRound) {
+        if (activeGamemode is TestRound) {
             return
         }
 
-        if (isSiege) {
+        if (activeGamemode is Siege) {
             Siege.instance?.giveWeapons(deathContext.user.bukkitPlayer)
             return
         }
 
-        if (isCoreDefense) {
+        if (activeGamemode is CoreDefense) {
             CoreDefense.instance?.overchargeManager?.clearOvercharge(
                     deathContext.user.bukkitPlayer,
                     "&cYou died and lost your overcharge!"
@@ -365,23 +363,25 @@ class MatchState : BaseGameState() {
 
         val user = deathContext.user
         val team = user.team
+
         if (!team.isGameTeam) return
 
         // Safe decrement (clamp to 0 so lives don't drop negative)
         val remainingLives = ((teamLives[team] ?: 0) - 1).coerceAtLeast(0)
         teamLives[team] = remainingLives
 
+        
         // If team still has lives remaining, keep playing normally
         if (remainingLives > 0) return
 
         // Reassign eliminated team in Quad Chaos when lives reach 0
-        if (isQuadChaos && remainingLives == 0) {
+        if (activeGamemode is QuadChaos && remainingLives == 0) {
             QuadChaos.instance?.eliminateAndReassignTeam(team, teamLives)
         }
 
         // Determine active game teams
         val activeTeams =
-                if (isQuadChaos) {
+                if (activeGamemode is QuadChaos) {
                     listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                 } else {
                     listOf(Team.Red, Team.Blue)

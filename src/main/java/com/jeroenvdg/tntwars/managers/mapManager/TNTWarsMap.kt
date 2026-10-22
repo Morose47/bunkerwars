@@ -232,7 +232,7 @@ class MapTeamData {
             val minPos = value.minimumPoint
             val maxPoint = value.maximumPoint
 
-            val adjustedRegion = CuboidRegion(BlockVector3.at(minPos.x, 0, minPos.z), maxPoint)
+            val adjustedRegion = CuboidRegion(minPos, maxPoint)
             field = adjustedRegion
         }
 

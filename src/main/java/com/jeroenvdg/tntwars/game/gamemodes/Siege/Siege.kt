@@ -23,6 +23,7 @@ import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
+import org.bukkit.entity.Arrow
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.block.BlockBreakEvent
@@ -95,13 +96,13 @@ class Siege : DefenseGameMode() {
                         "",
                         " &f&l 🏴 TEAM OBJECTIVES",
                         " &7 - &c&lAttackers &7have to destroy the &9&lDefender's Core &7to win",
-                        " &7 - &9&lDefenders &7have to protect their core for 30 minutes to win",
+                        " &7 - &9&lDefenders &7have to protect their core for 15 minutes to win",
                         "",
                         " &b&l MAP CHANGES",
                         " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up",
                         "",
                         " &9&l THE CORE",
-                        " &7 - The ultimate defense target inside defender spawn",
+                        " &7 - The ultimate defense target inside the defender base",
                         " &7 - The core has 24 HP and &c&lMUST BE MINED BY HAND &7explosions cannot damage the core!",
                         "",
                         " &c&l ⚔️ WEAPONS",
@@ -186,6 +187,16 @@ class Siege : DefenseGameMode() {
             player.inventory.remove(Material.ARROW)
             player.inventory.addItem(ItemStack(Material.ARROW, 16))
         }
+
+
+        if (!player.inventory.contains(Material.GOLDEN_APPLE)) {
+            player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
+        }
+
+        if (!player.inventory.contains(Material.ARROW)) {
+            player.inventory.addItem(ItemStack(Material.ARROW, 16))
+        }
+
     }
 
     private fun getOrCreateScoreboardTeam(sb: Scoreboard, team: Team): BukkitTeam {
@@ -286,10 +297,15 @@ class Siege : DefenseGameMode() {
     }
 
     private fun setupBlueCore(world: World, map: TNTWarsMap) {
-        val configLoc = map.siegeCoreLocation?.toLocation(world) ?: run {
-            Bukkit.getLogger().warning("[Siege] Blue team core location is not defined in map config!")
-            return
-        }
+        val configLoc =
+                map.siegeCoreLocation?.toLocation(world)
+                        ?: run {
+                            Bukkit.getLogger()
+                                    .warning(
+                                            "[Siege] Blue team core location is not defined in map config!"
+                                    )
+                            return
+                        }
 
         // Find the actual Crying Obsidian block at or directly around the configured location
         var actualCoreLoc = configLoc
@@ -299,7 +315,8 @@ class Siege : DefenseGameMode() {
             for (x in -radius..radius) {
                 for (y in -radius..radius) {
                     for (z in -radius..radius) {
-                        val checkLoc = configLoc.clone().add(x.toDouble(), y.toDouble(), z.toDouble())
+                        val checkLoc =
+                                configLoc.clone().add(x.toDouble(), y.toDouble(), z.toDouble())
                         if (checkLoc.block.type == Material.CRYING_OBSIDIAN) {
                             actualCoreLoc = checkLoc
                             found = true
@@ -310,32 +327,43 @@ class Siege : DefenseGameMode() {
                 }
                 if (found) break
             }
-            
+
             if (!found) {
-                Bukkit.getLogger().warning("[Siege] Crying Obsidian not found near $configLoc, forcing placement.")
+                Bukkit.getLogger()
+                        .warning(
+                                "[Siege] Crying Obsidian not found near $configLoc, forcing placement."
+                        )
                 configLoc.block.type = Material.CRYING_OBSIDIAN
                 actualCoreLoc = configLoc
             }
         }
 
-        val blockLoc = Location(
-            world,
-            actualCoreLoc.blockX.toDouble(),
-            actualCoreLoc.blockY.toDouble(),
-            actualCoreLoc.blockZ.toDouble()
-        )
+        val blockLoc =
+                Location(
+                        world,
+                        actualCoreLoc.blockX.toDouble(),
+                        actualCoreLoc.blockY.toDouble(),
+                        actualCoreLoc.blockZ.toDouble()
+                )
 
-        blueCore = Core(Team.Blue, blockLoc).apply {
-            glowEntity = (world.spawnEntity(blockLoc, EntityType.BLOCK_DISPLAY) as BlockDisplay).apply {
-                this.block = Bukkit.createBlockData(Material.LIGHT_BLUE_STAINED_GLASS)
-                isGlowing = true
-                glowColorOverride = Color.BLUE
-                transformation = transformation.apply {
-                    scale.set(1.02f, 1.02f, 1.02f)
-                    translation.set(-0.01f, -0.01f, -0.01f)
+        blueCore =
+                Core(Team.Blue, blockLoc).apply {
+                    glowEntity =
+                            (world.spawnEntity(blockLoc, EntityType.BLOCK_DISPLAY) as BlockDisplay)
+                                    .apply {
+                                        this.block =
+                                                Bukkit.createBlockData(
+                                                        Material.LIGHT_BLUE_STAINED_GLASS
+                                                )
+                                        isGlowing = true
+                                        glowColorOverride = Color.BLUE
+                                        transformation =
+                                                transformation.apply {
+                                                    scale.set(1.02f, 1.02f, 1.02f)
+                                                    translation.set(-0.01f, -0.01f, -0.01f)
+                                                }
+                                    }
                 }
-            }
-        }
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
@@ -353,7 +381,7 @@ class Siege : DefenseGameMode() {
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
     }
-    
+
     override fun onGracePeriodEnd() {
         super.onGracePeriodEnd()
         setupBossBar()
@@ -397,6 +425,7 @@ class Siege : DefenseGameMode() {
     }
 
     override fun getMatchTime(): Int {
+        if (activeMap?.name == "Cataclysm") return 1800
         return 900
     }
 

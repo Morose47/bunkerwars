@@ -57,7 +57,7 @@ class Attrition : DefenseGameMode() {
     override fun getMatchTime(): Int {
         return 600
     }
-    
+
     override fun onStart(map: TNTWarsMap, world: World) {
         println("Attrition initiated! on ${map.worldName}")
         if (instance != null && instance != this) {
@@ -79,13 +79,13 @@ class Attrition : DefenseGameMode() {
         canGlow = true
         canBuild = false
 
-        Bukkit.broadcast(Textial.info.format("&c&lTHE PREPARATION PERIOD IS OVER, DEFENDERS AND ATTACKERS CAN NO LONGER BUILD, MAY THE ODDS BE EVER IN YOUR FAVOR."))
+        Bukkit.broadcast(Textial.info.format("&c&lTHE PREPARATION PERIOD IS OVER, DEFENDERS CAN NO LONGER BUILD, MAY THE ODDS BE EVER IN YOUR FAVOR."))
     }
 
     override fun onTick() {
         if (!canBuild) {
             PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user ->
-                if (user.bukkitPlayer.gameMode != GameMode.ADVENTURE) {
+                if (user.bukkitPlayer.gameMode == GameMode.SURVIVAL) {
                     user.bukkitPlayer.gameMode = GameMode.ADVENTURE
                 }
             }
