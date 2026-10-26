@@ -35,15 +35,15 @@ import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BukkitTeam
 
-class Core(val team: Team, val location: Location) {
-    var health: Int = 24
+class Core(val team: Team, val location: Location, val core_health: Int) {
+    var health: Int = core_health
         private set
 
     var glowEntity: BlockDisplay? = null
     var lastDamageTime: Long = 0L
     var lastDirectHitTime: Long = 0L
 
-    val maxHealth: Int = 24
+    var maxHealth: Int = core_health
 
     val isDestroyed: Boolean
         get() = health <= 0
@@ -60,10 +60,13 @@ class Core(val team: Team, val location: Location) {
     }
 
     fun getStatus(): String {
+        if (isDestroyed) return "&4&lDESTROYED"
+
+        val percentage = (health.toDouble() / maxHealth.toDouble()) * 100.0
+
         return when {
-            isDestroyed -> "&4&lDESTROYED"
-            health <= 8 -> "&c&lCRITICAL"
-            health <= 16 -> "&e&lDAMAGED"
+            percentage <= 25.0 -> "&c&lCRITICAL"  // 25% health or lower
+            percentage <= 60.0 -> "&e&lDAMAGED"   // 60% health or lower
             else -> "&a&lSECURE"
         }
     }
@@ -127,6 +130,7 @@ class Siege : DefenseGameMode() {
     override fun canAccessItem(team: Team?, item: Material): Boolean = item != Material.WOODEN_SPEAR
 
     fun giveWeapons(player: Player) {
+        // --- 1. WEAPONS (Guarded against duplication if already in inventory) ---
         val sword =
                 makeItem(Material.IRON_SWORD) {
                     withPersistentData(
@@ -174,29 +178,31 @@ class Siege : DefenseGameMode() {
         if (!player.inventory.contains(Material.WOODEN_SPEAR)) player.inventory.addItem(spear)
         if (!player.inventory.contains(Material.FLINT_AND_STEEL)) player.inventory.addItem(fsteel)
 
+        // --- 2. CONSUMABLES (Off-hand priority refilling & main inventory cleanup) ---
+        
+        // Handle Golden Apples
+        player.inventory.remove(Material.GOLDEN_APPLE) // Clears main inventory
         if (player.inventory.itemInOffHand.type == Material.GOLDEN_APPLE) {
+            // Refill directly in off-hand if they were already using it there
             player.inventory.setItemInOffHand(ItemStack(Material.GOLDEN_APPLE, 4))
         } else {
-            player.inventory.remove(Material.GOLDEN_APPLE)
-            player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
+            // Otherwise, if offhand is empty or holding something else, give to main inventory (if not already present)
+            if (!player.inventory.contains(Material.GOLDEN_APPLE)) {
+                player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
+            }
         }
 
+        // Handle Arrows
+        player.inventory.remove(Material.ARROW) // Clears main inventory
         if (player.inventory.itemInOffHand.type == Material.ARROW) {
+            // Refill directly in off-hand if they were already using it there
             player.inventory.setItemInOffHand(ItemStack(Material.ARROW, 16))
         } else {
-            player.inventory.remove(Material.ARROW)
-            player.inventory.addItem(ItemStack(Material.ARROW, 16))
+            // Otherwise, if offhand is empty or holding something else, give to main inventory (if not already present)
+            if (!player.inventory.contains(Material.ARROW)) {
+                player.inventory.addItem(ItemStack(Material.ARROW, 16))
+            }
         }
-
-
-        if (!player.inventory.contains(Material.GOLDEN_APPLE)) {
-            player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
-        }
-
-        if (!player.inventory.contains(Material.ARROW)) {
-            player.inventory.addItem(ItemStack(Material.ARROW, 16))
-        }
-
     }
 
     private fun getOrCreateScoreboardTeam(sb: Scoreboard, team: Team): BukkitTeam {
@@ -262,7 +268,7 @@ class Siege : DefenseGameMode() {
                 Bukkit.createBossBar(
                                 org.bukkit.ChatColor.translateAlternateColorCodes(
                                         '&',
-                                        "&9&lDefender Core HP: &e24/24"
+                                        "&9&lDefender Core HP: &e18/18"
                                 ),
                                 BarColor.BLUE,
                                 BarStyle.SEGMENTED_12
@@ -347,7 +353,7 @@ class Siege : DefenseGameMode() {
                 )
 
         blueCore =
-                Core(Team.Blue, blockLoc).apply {
+                Core(Team.Blue, blockLoc, map.siegeCoreHealth).apply {
                     glowEntity =
                             (world.spawnEntity(blockLoc, EntityType.BLOCK_DISPLAY) as BlockDisplay)
                                     .apply {
@@ -425,8 +431,7 @@ class Siege : DefenseGameMode() {
     }
 
     override fun getMatchTime(): Int {
-        if (activeMap?.name == "Cataclysm") return 1800
-        return 900
+        return activeMap!!.siegeMatchTime
     }
 
     override fun onEnd() {
@@ -490,7 +495,7 @@ class Siege : DefenseGameMode() {
 
             Bukkit.broadcast(
                     Textial.info.format(
-                            "&c&l${event.player.name} &7damaged the &9Defender Core&7! (&e${core.health}/24 HP&7)"
+                            "&c&l${event.player.name} &7damaged the &9Defender Core&7! (&e${core.health}/${core.maxHealth} HP&7)"
                     )
             )
 

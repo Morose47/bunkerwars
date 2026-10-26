@@ -54,7 +54,7 @@ class PlayerTeamBorderBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
             changed = true
         }
 
-        if (walls.isNotEmpty() && GameManager.instance.activeMap.gracePeriodTicks > -1) {
+        if (walls.isNotEmpty() && GameManager.instance.activeMap.gracePeriodTicks > 0) {
             val toLocation = e.to
             val insideWall = walls.any { wall ->
                 val cuboid = wall.region ?: return@any false

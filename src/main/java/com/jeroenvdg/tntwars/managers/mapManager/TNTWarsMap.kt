@@ -37,6 +37,8 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     var platformMaxY = 87
 
     var siegeCoreLocation: LocationLike? = null
+    var siegeCoreHealth: Int = 18
+    var siegeMatchTime: Int = 1800
 
     init {
         loadFromConfig()
@@ -121,6 +123,8 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             
             if (siegeSection != null) {
                 siegeCoreLocation = siegeSection.getLocationLike("siegeCore")
+                siegeCoreHealth = siegeSection.getInt("siegeCoreHealth", 18)
+                siegeMatchTime = siegeSection.getInt("siegeMatchTime", 900)
             }
         }
 

@@ -14,6 +14,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -50,41 +51,42 @@ class MatchState : BaseGameState() {
         gameManager.sendQueuedPlayersToTeams()
         PlayerManager.instance.updatePlayerVisibility()
 
-        gameManager.activeGamemode?.onStart(
-                gameManager.activeMap.getMapData(),
-                gameManager.activeMap.managedWorld.world!!
-        )
-
+        
         val playerCount =
-                Team.Red.usersInTeam().size +
-                        Team.Blue.usersInTeam().size +
-                        Team.Green.usersInTeam().size +
-                        Team.Yellow.usersInTeam().size
-
+        Team.Red.usersInTeam().size +
+        Team.Blue.usersInTeam().size +
+        Team.Green.usersInTeam().size +
+        Team.Yellow.usersInTeam().size
+        
         maxLives =
-                if (tournamentModeConfig.enabled) {
-                    tournamentModeConfig.lives
-                } else {
-                    when {
-                        playerCount <= 6 -> 8
-                        playerCount <= 10 -> 12
-                        else -> 15
+        if (tournamentModeConfig.enabled) {
+            tournamentModeConfig.lives
+        } else {
+            when {
+                playerCount <= 6 -> 8
+                playerCount <= 10 -> 12
+                else -> 15
                     }
                 }
+                
+                if (gameManager.activeMap.getMapData().gamemodeName == "Bunker Wars") {
+                    teamLives[Team.Red] = maxLives * 2
+                } else {
+                    teamLives[Team.Red] = maxLives
+                }
+                
+                teamLives[Team.Blue] = maxLives
+                
+                if (gameManager.activeGamemode is QuadChaos) {
+                    teamLives[Team.Red] = maxLives / 2
+                    teamLives[Team.Blue] = maxLives / 2
+                    teamLives[Team.Green] = maxLives / 2
+                    teamLives[Team.Yellow] = maxLives / 2
+                }
 
-        if (gameManager.activeMap.getMapData().gamemodeName == "Bunker Wars") {
-            teamLives[Team.Red] = maxLives * 2
-        } else {
-            teamLives[Team.Red] = maxLives
-        }
-
-        teamLives[Team.Blue] = maxLives
-
-        if (gameManager.activeGamemode is QuadChaos) {
-            teamLives[Team.Red] = maxLives / 2
-            teamLives[Team.Blue] = maxLives / 2
-            teamLives[Team.Green] = maxLives / 2
-            teamLives[Team.Yellow] = maxLives / 2
+        if (gameManager.activeGamemode is TurfWars) {
+            teamLives[Team.Red] = round(maxLives * 1.5).toInt()
+            teamLives[Team.Blue] = round(maxLives * 1.5).toInt()
         }
 
         EventBus.onPlayerDeath += ::handlePlayerDeath
@@ -92,18 +94,23 @@ class MatchState : BaseGameState() {
         EventBus.onPlayerJoined += ::handlePlayerJoined
         EventBus.onPlayerLeft += ::handlePlayerLeft
         EventBus.onAdminGameInfluence += ::handleGameInfluence
-
+        
+        gameManager.activeGamemode?.onStart(
+                gameManager.activeMap.getMapData(),
+                gameManager.activeMap.managedWorld.world!!
+        )
+        
         gameManager.activeMap.startedTime = System.currentTimeMillis()
-
+        
         if (gameManager.activeGamemode?.getMatchTime() != TNTWars.instance.config.gameConfig.matchTime) {
             timeLeft = gameManager.activeGamemode?.getMatchTime() ?: 1800
         } else {
             timeLeft = TNTWars.instance.config.gameConfig.matchTime
         }
-
+        
         startCoroutine { countdownRoutine() }
     }
-
+    
     override fun onDeactivate() {
         // 🎯 HOOK: Safeguard cleanup to clear boss bars and glow frameworks instantly
         CoreDefense.instance?.onEnd()
@@ -312,15 +319,18 @@ class MatchState : BaseGameState() {
             TNTWars.instance.mapMechanicManager.handleMatchEnd()
             gameManager.activeMap.protectedRegions.removeAll(walls)
 
-            // Only end as TimeLimitReached if the match timer ran out naturally
             if (completedNormally) {
                 if (runningGamemode != null) {
                     try {
+                        // Call the gamemode's timeout logic
                         runningGamemode.onTimeOut()
                     } catch (e: Exception) {
+                        e.printStackTrace()
+                        // Fallback if an error occurs inside onTimeOut
                         gameManager.endMatch(MatchEndReason.TimeLimitReached)
                     }
                 } else {
+                    // Default fallback if no gamemode is active
                     gameManager.endMatch(MatchEndReason.TimeLimitReached)
                 }
             }
@@ -359,6 +369,10 @@ class MatchState : BaseGameState() {
                     "&cYou died and lost your overcharge!"
             )
             return
+        }
+
+        if (activeGamemode is TurfWars) {
+            TurfWars.instance?.updateRegions(deathContext.user)
         }
 
         val user = deathContext.user

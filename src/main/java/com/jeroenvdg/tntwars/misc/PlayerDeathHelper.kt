@@ -44,6 +44,20 @@ class PlayerDeathHelper {
                 else Component.text("")
 
         when {
+            // --- TEAM KILL DEATHS ---
+            lastDamagedUser != null && lastDamagedUser.team == user.team -> {
+                val msg =
+                        Component.text()
+                                .append(myName)
+                                .append(
+                                        Component.text(" was blown up by their teammate ")
+                                                .color(Textial.Gray.color)
+                                )
+                                .append(enemyName)
+                                .build()
+                return PlayerDeathContext(DeathReason.TeamKill, user, msg, lastDamagedUser)
+            }
+
             // --- VOID DEATHS ---
             lastDamagedIsVoid && lastDamagedIsByEnemy && lastDamageByEnemyWasRecent -> {
                 val msg =
@@ -212,5 +226,6 @@ enum class DeathReason {
     Void,
     Fall,
     SelfCannon,
+    TeamKill,
     Unknown
 }
