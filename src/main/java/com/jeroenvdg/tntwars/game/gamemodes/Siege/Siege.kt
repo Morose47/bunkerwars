@@ -2,6 +2,7 @@ package com.jeroenvdg.tntwars.game.gamemodes.Siege
 
 import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.minigame_utilities.intersects
 import com.jeroenvdg.minigame_utilities.makeItem
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
@@ -11,6 +12,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
@@ -23,7 +25,6 @@ import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
-import org.bukkit.entity.Arrow
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.block.BlockBreakEvent
@@ -32,6 +33,7 @@ import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
+import org.bukkit.potion.PotionEffectType
 import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BukkitTeam
 
@@ -65,8 +67,8 @@ class Core(val team: Team, val location: Location, val core_health: Int) {
         val percentage = (health.toDouble() / maxHealth.toDouble()) * 100.0
 
         return when {
-            percentage <= 25.0 -> "&c&lCRITICAL"  // 25% health or lower
-            percentage <= 60.0 -> "&e&lDAMAGED"   // 60% health or lower
+            percentage <= 25.0 -> "&c&lCRITICAL" // 25% health or lower
+            percentage <= 60.0 -> "&e&lDAMAGED" // 60% health or lower
             else -> "&a&lSECURE"
         }
     }
@@ -179,14 +181,15 @@ class Siege : DefenseGameMode() {
         if (!player.inventory.contains(Material.FLINT_AND_STEEL)) player.inventory.addItem(fsteel)
 
         // --- 2. CONSUMABLES (Off-hand priority refilling & main inventory cleanup) ---
-        
+
         // Handle Golden Apples
         player.inventory.remove(Material.GOLDEN_APPLE) // Clears main inventory
         if (player.inventory.itemInOffHand.type == Material.GOLDEN_APPLE) {
             // Refill directly in off-hand if they were already using it there
             player.inventory.setItemInOffHand(ItemStack(Material.GOLDEN_APPLE, 4))
         } else {
-            // Otherwise, if offhand is empty or holding something else, give to main inventory (if not already present)
+            // Otherwise, if offhand is empty or holding something else, give to main inventory (if
+            // not already present)
             if (!player.inventory.contains(Material.GOLDEN_APPLE)) {
                 player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
             }
@@ -198,7 +201,8 @@ class Siege : DefenseGameMode() {
             // Refill directly in off-hand if they were already using it there
             player.inventory.setItemInOffHand(ItemStack(Material.ARROW, 16))
         } else {
-            // Otherwise, if offhand is empty or holding something else, give to main inventory (if not already present)
+            // Otherwise, if offhand is empty or holding something else, give to main inventory (if
+            // not already present)
             if (!player.inventory.contains(Material.ARROW)) {
                 player.inventory.addItem(ItemStack(Material.ARROW, 16))
             }
@@ -372,6 +376,49 @@ class Siege : DefenseGameMode() {
                 }
     }
 
+    fun applyPerk(user: TNTWarsPlayer, effect: PotionEffectType, strength: Int) {
+        user.bukkitPlayer.addPotionEffect(
+                org.bukkit.potion.PotionEffect(effect, 1 * 20, strength, false, false)
+        )
+    }
+
+    fun attackerBasePerks() {
+        var attackers = Team.Red.usersInTeam()
+        var defenders = Team.Blue.usersInTeam()
+
+        attackers.forEach { user ->
+            if (activeMap!!.siegeTeams[Team.Red]!!.teamRegion!!.intersects(
+                            user.bukkitPlayer.location
+                    )
+            ) {
+                applyPerk(user, PotionEffectType.RESISTANCE, 2)
+                applyPerk(user, PotionEffectType.STRENGTH, 2)
+            }
+        }
+
+        defenders.forEach { user ->
+            if (activeMap!!.siegeTeams[Team.Red]!!.teamRegion!!.intersects(
+                            user.bukkitPlayer.location
+                    )
+            ) {
+                applyPerk(user, PotionEffectType.WEAKNESS, 2)
+            }
+        }
+    }
+
+    fun defenderBasePerks() {
+        var defenders = Team.Blue.usersInTeam()
+
+        defenders.forEach { user ->
+            if (activeMap!!.siegeTeams[Team.Blue]!!.teamRegion!!.intersects(
+                            user.bukkitPlayer.location
+                    )
+            ) {
+                applyPerk(user, PotionEffectType.SPEED, 0)
+            }
+        }
+    }
+
     override fun onStart(map: TNTWarsMap, world: World) {
         if (instance != null && instance != this) {
             instance?.onEnd()
@@ -394,6 +441,8 @@ class Siege : DefenseGameMode() {
     }
 
     override fun onTick() {
+        attackerBasePerks()
+        defenderBasePerks()
         val timeLeft = GameManager.instance.getTimeLeft()
         val activePlayers =
                 PlayerManager.instance.findUsersInTeam(Team.Blue) +

@@ -29,6 +29,7 @@ class QuadChaos : Gamemode {
     var isFirstTick = true
 
     val activeTeams: List<Team> = listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+    var survivingTeams: List<Team> = listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
 
     // Holds players waiting to be reassigned after their 3-second respawn timer completes
     val pendingReassignments = mutableMapOf<UUID, Team>()
@@ -77,7 +78,7 @@ class QuadChaos : Gamemode {
 
     /** Queues players for reassignment and grants bonus lives. */
     fun eliminateAndReassignTeam(eliminatedTeam: Team, teamLives: MutableMap<Team, Int>) {
-        val survivingTeams = activeTeams.filter { it != eliminatedTeam && (teamLives[it] ?: 0) > 0 }
+        survivingTeams = activeTeams.filter { it != eliminatedTeam && (teamLives[it] ?: 0) > 0 }
 
         if (survivingTeams.isEmpty()) return
 

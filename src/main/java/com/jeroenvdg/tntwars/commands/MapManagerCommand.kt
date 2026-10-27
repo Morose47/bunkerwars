@@ -16,201 +16,256 @@ import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.sk89q.worldedit.WorldEdit
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import com.sk89q.worldedit.regions.CuboidRegion
-import net.kyori.adventure.text.Component
-import org.bukkit.GameRule
-import org.bukkit.GameRules
-import org.bukkit.Difficulty
-import org.bukkit.Material
-import org.bukkit.entity.Player
-import org.bukkit.Location
 import java.util.*
 import kotlin.math.round
+import net.kyori.adventure.text.Component
+import org.bukkit.Difficulty
+import org.bukkit.GameRules
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.entity.Player
 
 class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
     init {
-        val mapProvider = object : CommandValidator(UUID.randomUUID().toString().replace("-"," "), true, { data, sender ->
-            data.setParam("Map", mapManager.find { it.managedWorld.worldName == sender.world.name })
-        }) {}
+        val mapProvider =
+                object :
+                        CommandValidator(
+                                UUID.randomUUID().toString().replace("-", " "),
+                                true,
+                                { data, sender ->
+                                    data.setParam(
+                                            "Map",
+                                            mapManager.find {
+                                                it.managedWorld.worldName == sender.world.name
+                                            }
+                                    )
+                                }
+                        ) {}
 
-        builder(CommandBuilder("mapmanager") {
-            validator(mapProvider)
-            helpCommand()
-            subCommand("load") { execute(::loadMaps) }
-            subCommand("save") { execute(::saveMaps) }
+        builder(
+                CommandBuilder("mapmanager") {
+                    validator(mapProvider)
+                    helpCommand()
+                    subCommand("load") { execute(::loadMaps) }
+                    subCommand("save") { execute(::saveMaps) }
 
-            subCommand("create") {
-                stringParam("Name", true, Regex("[a-zA-Z ]{3,24}"), "Please enter a name between 3 and 24 characters")
-                execute(::createMap)
-            }
+                    subCommand("create") {
+                        stringParam(
+                                "Name",
+                                true,
+                                Regex("[a-zA-Z ]{3,24}"),
+                                "Please enter a name between 3 and 24 characters"
+                        )
+                        execute(::createMap)
+                    }
 
-            subCommand("list") {
-                intParam("Page", false, min = 1)
-                validator { data, sender -> if (!data.hasParam<Int>("Page")) data.setParam("Page", 1)}
-                execute(::listMaps)
-            }
+                    subCommand("list") {
+                        intParam("Page", false, min = 1)
+                        validator { data, sender ->
+                            if (!data.hasParam<Int>("Page")) data.setParam("Page", 1)
+                        }
+                        execute(::listMaps)
+                    }
 
-            subCommand("info") {
-                mapParam("Map", false)
-                hasMapValidator()
-                execute(::infoMap)
-            }
+                    subCommand("info") {
+                        mapParam("Map", false)
+                        hasMapValidator()
+                        execute(::infoMap)
+                    }
 
-            subCommand("setMaterial") {
-                hasMapValidator()
-                enumParam<Material>("Material", true)
-                execute(::setMaterial)
-            }
+                    subCommand("setMaterial") {
+                        hasMapValidator()
+                        enumParam<Material>("Material", true)
+                        execute(::setMaterial)
+                    }
 
-            subCommand("setCreator") {
-                hasMapValidator()
-                stringParam("Creator", true)
-                execute(::setCreator)
-            }
+                    subCommand("setCreator") {
+                        hasMapValidator()
+                        stringParam("Creator", true)
+                        execute(::setCreator)
+                    }
 
-            subCommand("setGameModeName") {
-                hasMapValidator()
-                stringParam("Name", true)
-                execute(::setGameModeName)
-            }
+                    subCommand("setGameModeName") {
+                        hasMapValidator()
+                        stringParam("Name", true)
+                        execute(::setGameModeName)
+                    }
 
-            subCommand("setEnabled") {
-                hasMapValidator()
-                boolParam("Enabled", true)
-                execute(::enableMap)
-            }
+                    subCommand("setEnabled") {
+                        hasMapValidator()
+                        boolParam("Enabled", true)
+                        execute(::enableMap)
+                    }
 
-            subCommand("setExperimental") {
-                hasMapValidator()
-                boolParam("Experimental", true)
-                execute(::setMapExperimental)
-            }
+                    subCommand("setExperimental") {
+                        hasMapValidator()
+                        boolParam("Experimental", true)
+                        execute(::setMapExperimental)
+                    }
 
-            subCommand("tp") {
-                mapParam("Map", true)
-                execute(::tpMap)
-            }
+                    subCommand("tp") {
+                        mapParam("Map", true)
+                        execute(::tpMap)
+                    }
 
-            subCommand("randomTp") {
-                execute(::randomTp)
-            }
+                    subCommand("randomTp") { execute(::randomTp) }
 
-            subCommand("setTeamRegion") {
-                hasMapValidator()
-                teamParam("Team", true, includeSpectatorTeam = true)
-                execute(::setMapTeamRegion)
-            }
+                    subCommand("setTeamRegion") {
+                        hasMapValidator()
+                        teamParam("Team", true, includeSpectatorTeam = true)
+                        execute(::setMapTeamRegion)
+                    }
 
-            subCommand("setVoidHeight") {
-                hasMapValidator()
-                intParam("Height", true)
-                execute(::setVoidHeight)
-            }
+                    subCommand("setVoidHeight") {
+                        hasMapValidator()
+                        intParam("Height", true)
+                        execute(::setVoidHeight)
+                    }
 
-            subCommand("setTntStrength") {
-                hasMapValidator()
-                floatParam("Strength", true)
-                execute(::setTNTStrength)
-            }
+                    subCommand("setTntStrength") {
+                        hasMapValidator()
+                        floatParam("Strength", true)
+                        execute(::setTNTStrength)
+                    }
 
-            subCommand("setTntCount") {
-                hasMapValidator()
-                intParam("Count", true)
-                execute(::setTNTCount)
-            }
+                    subCommand("setTntCount") {
+                        hasMapValidator()
+                        intParam("Count", true)
+                        execute(::setTNTCount)
+                    }
 
-            subCommand("setFuseTicks") {
-                hasMapValidator()
-                intParam("Ticks", true)
-                execute(::setFuseTicks)
-            }
+                    subCommand("setFuseTicks") {
+                        hasMapValidator()
+                        intParam("Ticks", true)
+                        execute(::setFuseTicks)
+                    }
 
-            subCommand("gracePeriod") {
-                hasMapValidator()
-                floatParam("Minutes", true)
-                execute(::setGracePeriod)
-            }
+                    subCommand("gracePeriod") {
+                        hasMapValidator()
+                        floatParam("Minutes", true)
+                        execute(::setGracePeriod)
+                    }
 
-            subCommand("applyGamerules") {
-                hasMapValidator()
-                execute(::applyDefaultGameRules)
-            }
-            
-            commandGroup("regions") {
-                hasMapValidator()
-                helpCommand()
-                subCommand("list") {
-                    execute(::listMapRegions)
-                }
-                subCommand("add") {
-                    enumParam<RegionType>("Type", true)
-                    stringParam("Name", true, Regex("[a-zA-Z_0-9]{3,24}"), "Please enter a name between 3 and 24 characters")
-                    validator { data, sender ->
-                        val map = data.getParam<TNTWarsMap>("Map")
-                        val name = data.getParam<String>("Name").lowercase()
-                        if (map.regions.any { it.name == name }) {
-                            throw CommandError("Region with name &p$name&r already exists")
+                    subCommand("applyGamerules") {
+                        hasMapValidator()
+                        execute(::applyDefaultGameRules)
+                    }
+
+                    commandGroup("regions") {
+                        hasMapValidator()
+                        helpCommand()
+                        subCommand("list") { execute(::listMapRegions) }
+                        subCommand("add") {
+                            enumParam<RegionType>("Type", true)
+                            stringParam(
+                                    "Name",
+                                    true,
+                                    Regex("[a-zA-Z_0-9]{3,24}"),
+                                    "Please enter a name between 3 and 24 characters"
+                            )
+                            validator { data, sender ->
+                                val map = data.getParam<TNTWarsMap>("Map")
+                                val name = data.getParam<String>("Name").lowercase()
+                                if (map.regions.any { it.name == name }) {
+                                    throw CommandError("Region with name &p$name&r already exists")
+                                }
+                            }
+                            execute(::addMapRegion)
+                        }
+                        subCommand("remove") {
+                            optionsParam("Name", true) { data ->
+                                data.getParam<TNTWarsMap>("Map").regions.map { it.name }
+                            }
+                            execute(::removeMapRegion)
                         }
                     }
-                    execute(::addMapRegion)
-                }
-                subCommand("remove") {
-                    optionsParam("Name", true) { data -> data.getParam<TNTWarsMap>("Map").regions.map { it.name }}
-                    execute(::removeMapRegion)
-                }
-            }
 
-            commandGroup("spawn") {
-                hasMapValidator()
-                helpCommand()
-                subCommand("list") {
-                    teamParam("Team", false)
-                    execute(::listSpawns)
-                }
+                    commandGroup("spawn") {
+                        hasMapValidator()
+                        helpCommand()
+                        subCommand("list") {
+                            teamParam("Team", false)
+                            execute(::listSpawns)
+                        }
 
-                subCommand("tp") {
-                    spawnParam("Spawn", true)
-                    execute(::tpSpawn)
-                }
+                        subCommand("tp") {
+                            spawnParam("Spawn", true)
+                            execute(::tpSpawn)
+                        }
 
-                subCommand("add") {
-                    teamParam("Team", true)
-                    execute(::addSpawn)
-                }
+                        subCommand("add") {
+                            teamParam("Team", true)
+                            execute(::addSpawn)
+                        }
 
-                subCommand("remove") {
-                    spawnParam("Spawn", true)
-                    execute(::removeSpawn)
-                }
-            }
+                        subCommand("remove") {
+                            spawnParam("Spawn", true)
+                            execute(::removeSpawn)
+                        }
+                    }
 
-            // ==========================================
-            // 🛡️ CORE DEFENSE EXCLUSIVE COMMANDS
-            // ==========================================
-            commandGroup("coredefense") {
-                hasMapValidator()
-                validator { data, _ ->
-                    val map = data.getParam<TNTWarsMap>("Map")
-                    if (!map.isCoreDefense()) {
-                        throw CommandError("This map is not configured for the &pCore Defense&r gamemode!")
+                    // ==========================================
+                    // 🛡️ CORE DEFENSE EXCLUSIVE COMMANDS
+                    // ==========================================
+                    commandGroup("coredefense") {
+                        hasMapValidator()
+                        validator { data, _ ->
+                            val map = data.getParam<TNTWarsMap>("Map")
+                            if (!map.isCoreDefense()) {
+                                throw CommandError(
+                                        "This map is not configured for the &pCore Defense&r gamemode!"
+                                )
+                            }
+                        }
+                        helpCommand()
+
+                        subCommand("setBlueCore") { execute(::setBlueCore) }
+                        subCommand("setRedCore") { execute(::setRedCore) }
+                        subCommand("setMinY") {
+                            intParam("MinY", true)
+                            execute(::setPlatformMinY)
+                        }
+                    }
+
+                    commandGroup("siege") {
+                        hasMapValidator()
+                        validator { data, _ ->
+                            val map = data.getParam<TNTWarsMap>("Map")
+                            if (!map.isSiege()) {
+                                throw CommandError(
+                                        "This map is not configured for the &pSiege&r gamemode!"
+                                )
+                            }
+                        }
+                        helpCommand()
+                        subCommand("setMatchTime") {
+                            intParam("Minutes", true)
+                            execute(::setSiegeMatchTime)
+                        }
+
+                        subCommand("setCoreHealth") {
+                            intParam("Health", true)
+                            execute(::setSiegeCoreHealth)
+                        }
+
+                        subCommand("setSiegeCore") { execute(::setSiegeCore) }
+
+                        subCommand("setTeamBase") {
+                            teamParam("Team", true, includeSpectatorTeam = false)
+                            execute(::setSiegeTeamRegion)
+                        }
                     }
                 }
-                helpCommand()
-                
-                subCommand("setBlueCore") { execute(::setBlueCore) }
-                subCommand("setRedCore") { execute(::setRedCore) }
-                subCommand("setMinY") {
-                    intParam("MinY", true)
-                    execute(::setPlatformMinY)
-                }
-            }
-        })
+        )
     }
 
     private fun SingleCommandBuilder.spawnParam(name: String, required: Boolean) {
         optionsParam(name, required) { data ->
             val map = data.getParam<TNTWarsMap>("Map")
-            return@optionsParam map.teams.flatMap { it.value.spawnLikeList.withIndex().map { spawn -> "${it.key}:${spawn.index}" } }
+            return@optionsParam map.teams.flatMap {
+                it.value.spawnLikeList.withIndex().map { spawn -> "${it.key}:${spawn.index}" }
+            }
         }
     }
 
@@ -263,13 +318,20 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         if (pageData.isInvalidPage) return sender.sendMessage(data.format("Invalid page: &p$page"))
 
         val header = parse("Available maps:").toBuilder()
-        if (pageData.hasPages) header.append(Component.text("  ").append(pageData.pageTextComponent("/$name list _index_")))
+        if (pageData.hasPages)
+                header.append(
+                        Component.text("  ")
+                                .append(pageData.pageTextComponent("/$name list _index_"))
+                )
 
-        sender.sendMessage(paginate(header.build(), data.textial, pageData) {
-            val map = mapManager[it]
-            val color = if (map.enabled) 'a' else if (map.isReady()) '6' else 'c'
-            return@paginate parse("&$color${map.name} &8(&7${map.id}&8)").setCommand("/$name info ${map.id}")
-        })
+        sender.sendMessage(
+                paginate(header.build(), data.textial, pageData) {
+                    val map = mapManager[it]
+                    val color = if (map.enabled) 'a' else if (map.isReady()) '6' else 'c'
+                    return@paginate parse("&$color${map.name} &8(&7${map.id}&8)")
+                            .setCommand("/$name info ${map.id}")
+                }
+        )
     }
 
     private fun infoMap(data: CommandData, sender: Player) {
@@ -282,34 +344,72 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         }
 
         builder.append(Textial.line).appendNewline()
-        builder.append(data.format("Info for map &p${map.name} &8(&7${map.id}&8)  ")).append(data.parse("&7&lREFRESH").setCommand("/${data.originalCommand}")).appendNewline()
+        builder.append(data.format("Info for map &p${map.name} &8(&7${map.id}&8)  "))
+                .append(data.parse("&7&lREFRESH").setCommand("/${data.originalCommand}"))
+                .appendNewline()
         builder.append(data.format("creator: &f${map.creator}")).appendNewline()
         builder.append(data.format("material: &3${map.itemMaterial}")).appendNewline()
         builder.append(data.format("gamemode: &3${map.gamemodeName}")).appendNewline()
 
-        builder.append(data.format("enabled: ${if (map.enabled) "&aYes" else if (map.isReady()) "&6No" else "&cNot Ready"}")).append(Component.text("  "))
+        builder.append(
+                        data.format(
+                                "enabled: ${if (map.enabled) "&aYes" else if (map.isReady()) "&6No" else "&cNot Ready"}"
+                        )
+                )
+                .append(Component.text("  "))
         if (map.isReady()) {
-            builder.append(data.parse(if (map.enabled) "&c&lDISABLE" else "&a&lENABLE").setCommand("/$name setenabled ${!map.enabled}"))
+            builder.append(
+                    data.parse(if (map.enabled) "&c&lDISABLE" else "&a&lENABLE")
+                            .setCommand("/$name setenabled ${!map.enabled}")
+            )
         }
         builder.appendNewline()
 
-        builder.append(data.format("experimental: ${if (map.isExperimental) "&c&lYes" else "&a&lNo"}")).appendNewline()
+        builder.append(
+                        data.format(
+                                "experimental: ${if (map.isExperimental) "&c&lYes" else "&a&lNo"}"
+                        )
+                )
+                .appendNewline()
         builder.append(data.format("void height: &d${map.voidHeight}")).appendNewline()
         builder.append(data.format("tnt strength: &c${map.tntStrength}")).appendNewline()
         builder.append(data.format("tnt count: &c${map.tntCount}")).appendNewline()
         builder.append(data.format("fuse ticks: &c${map.fuseTicks}")).appendNewline()
-        builder.append(data.format("grace period: &f${map.gracePeriodTicks / 20f / 60f}&r Minutes (&s${map.gracePeriodTicks}&r Ticks)")).appendNewline()
+        builder.append(
+                        data.format(
+                                "grace period: &f${map.gracePeriodTicks / 20f / 60f}&r Minutes (&s${map.gracePeriodTicks}&r Ticks)"
+                        )
+                )
+                .appendNewline()
 
         builder.append(data.format("spawns:  "))
         for (team in map.teams) {
-            builder.append(data.parse("&${team.key.primaryColor.char}${team.key.name}:&6${team.value.spawnLikeList.size}  "))
+            builder.append(
+                    data.parse(
+                            "&${team.key.primaryColor.char}${team.key.name}:&6${team.value.spawnLikeList.size}  "
+                    )
+            )
         }
         builder.append(data.parse("&7&lVIEW").setCommand("/$name spawn list")).appendNewline()
 
-        builder.append(data.format("blue region: ${if (map.teams[Team.Blue]!!.teamRegion == null) "&cUnset" else "&aSet"}")).appendNewline()
-        builder.append(data.format("red region: ${if (map.teams[Team.Red]!!.teamRegion == null) "&cUnset" else "&aSet"}")).appendNewline()
+        builder.append(
+                        data.format(
+                                "blue region: ${if (map.teams[Team.Blue]!!.teamRegion == null) "&cUnset" else "&aSet"}"
+                        )
+                )
+                .appendNewline()
+        builder.append(
+                        data.format(
+                                "red region: ${if (map.teams[Team.Red]!!.teamRegion == null) "&cUnset" else "&aSet"}"
+                        )
+                )
+                .appendNewline()
 
-        builder.append(data.format("regions: &f${map.regions.size}&r  ").append(data.parse("&7&lView").setCommand("/$name regions list"))).appendNewline()
+        builder.append(
+                        data.format("regions: &f${map.regions.size}&r  ")
+                                .append(data.parse("&7&lView").setCommand("/$name regions list"))
+                )
+                .appendNewline()
 
         // 🛡️ Dynamic Core Defense Information printout
         if (map.isCoreDefense()) {
@@ -318,30 +418,67 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
             var redCoreCoords = ""
 
             if (map.blueCoreLocation == null) {
-                blueCoreCoords = "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
+                blueCoreCoords =
+                        "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
             }
 
             if (map.redCoreLocation == null) {
-                redCoreCoords = "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
+                redCoreCoords =
+                        "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
             }
 
-
             builder.append(Textial.line).appendNewline()
-            builder.append(data.format("&6&lCore Defense Layout Details:")).appendNewline()
-            builder.append(data.format("blue core: ${if (map.blueCoreLocation == null) "&cUnset" else "&aSet &8(&7${blueCoreCoords}&8)"}")).appendNewline()
-            builder.append(data.format("red core: ${if (map.redCoreLocation == null) "&cUnset" else "&aSet &8(&7${redCoreCoords}&8)"}")).appendNewline()
-            builder.append(data.format("platform boundaries: &bY ${map.platformMinY} &rto &bY ${map.platformMaxY}")).appendNewline()
+            builder.append(data.format("&6&lCore Defense Details:")).appendNewline()
+            builder.append(
+                            data.format(
+                                    "blue core: ${if (map.blueCoreLocation == null) "&cUnset" else "&aSet &8(&7${blueCoreCoords}&8)"}"
+                            )
+                    )
+                    .appendNewline()
+            builder.append(
+                            data.format(
+                                    "red core: ${if (map.redCoreLocation == null) "&cUnset" else "&aSet &8(&7${redCoreCoords}&8)"}"
+                            )
+                    )
+                    .appendNewline()
+            builder.append(
+                            data.format(
+                                    "platform boundaries: &bY ${map.platformMinY} &rto &bY ${map.platformMaxY}"
+                            )
+                    )
+                    .appendNewline()
         }
 
         if (map.isSiege()) {
             var siegeCoreCoords = ""
             if (map.siegeCoreLocation == null) {
-                siegeCoreCoords = "${map.siegeCoreLocation?.x}, ${map.siegeCoreLocation?.y}, ${map.siegeCoreLocation?.z}"
+                siegeCoreCoords =
+                        "${map.siegeCoreLocation?.x}, ${map.siegeCoreLocation?.y}, ${map.siegeCoreLocation?.z}"
             }
 
             builder.append(Textial.line).appendNewline()
-            builder.append(data.format("&6&lSiege Layout Details:")).appendNewline()
-            builder.append(data.format("defender core: ${if (map.siegeCoreLocation == null) "&cUnset" else "&a Set &8(&7${siegeCoreCoords}&8)"}")).appendNewline()
+            builder.append(data.format("&6&lSiege Details:")).appendNewline()
+            builder.append(data.format("map match time: ${map.siegeMatchTime}")).appendNewline()
+            builder.append(data.format("defender core health: ${map.siegeCoreHealth}"))
+                    .appendNewline()
+            builder.append(
+                            data.format(
+                                    "defender core location: ${if (map.siegeCoreLocation == null) "&cUnset" else "&a Set &8(&7${siegeCoreCoords}&8)"}"
+                            )
+                    )
+                    .appendNewline()
+            builder.append(
+                            data.format(
+                                    "defender base: ${if (map.siegeTeams[Team.Blue]!!.teamRegion == null) "&cUnset" else "&a Set"}"
+                            )
+                    )
+                    .appendNewline()
+            builder.append(
+                            data.format(
+                                    "attacker base: ${if (map.siegeTeams[Team.Red]!!.teamRegion == null) "&cUnset" else "&a Set"}"
+                            )
+                    )
+                    .appendNewline()
         }
 
         builder.append(Textial.line)
@@ -380,13 +517,21 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val newValue = data.getParam<Boolean>("Enabled")
 
         if (!map.isReady()) {
-            map.enabled =false
+            map.enabled = false
             sender.sendMessage(data.format("Map &p${map.name}&r is not ready!"))
         } else if (map.enabled == newValue) {
-            sender.sendMessage(data.format("Map &p${map.name}&r is already &s${if (map.enabled) "enabled" else "disabled" }"))
+            sender.sendMessage(
+                    data.format(
+                            "Map &p${map.name}&r is already &s${if (map.enabled) "enabled" else "disabled" }"
+                    )
+            )
         } else {
             map.enabled = newValue
-            sender.sendMessage(data.format("&s${if (map.enabled) "Enabled" else "Disabled"}&r map &p${map.name}"))
+            sender.sendMessage(
+                    data.format(
+                            "&s${if (map.enabled) "Enabled" else "Disabled"}&r map &p${map.name}"
+                    )
+            )
         }
         map.saveToConfig()
     }
@@ -404,32 +549,37 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val map = data.getParam<TNTWarsMap>("Map")
         map.managedWorld.load()
         sender.teleport(map.managedWorld.world!!.spawnLocation)
-        var mapMessage = Textial.summary.parse(buildList {
-            add("&7&m                       &r")
-            add(" &fMap: &p${map.name}")
-            add(" &fMade By: &p${map.creator}")
-            add(" &fGamemode: &p${map.gamemodeName}")
-    
-            if (map.gracePeriodTicks > -1) {
-                add(" &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes")
-            }
+        var mapMessage =
+                Textial.summary.parse(
+                        buildList {
+                            add("&7&m                       &r")
+                            add(" &fMap: &p${map.name}")
+                            add(" &fMade By: &p${map.creator}")
+                            add(" &fGamemode: &p${map.gamemodeName}")
 
-            if (!map.antiGrief) {
-                add(" &fAnti-Grief: &cOff")
-            }
+                            if (map.gracePeriodTicks > -1) {
+                                add(
+                                        " &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes"
+                                )
+                            }
 
-            if (map.fuseTicks > -1) {
-                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
-            }
+                            if (!map.antiGrief) {
+                                add(" &fAnti-Grief: &cOff")
+                            }
 
-            if (map.enabled) {
-                add(" &fEnabled: &aTrue")
-            } else {
-                add(" &fEnabled: &cFalse")
-            }
-    
-            add("&7&m                       &r")
-        })
+                            if (map.fuseTicks > -1) {
+                                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
+                            }
+
+                            if (map.enabled) {
+                                add(" &fEnabled: &aTrue")
+                            } else {
+                                add(" &fEnabled: &cFalse")
+                            }
+
+                            add("&7&m                       &r")
+                        }
+                )
 
         sender.sendMessage(mapMessage)
     }
@@ -438,32 +588,37 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val map = mapManager.random()
         map.managedWorld.load()
         sender.teleport(map.managedWorld.world!!.spawnLocation)
-        var mapMessage = Textial.summary.parse(buildList {
-            add("&7&m                       &r")
-            add(" &fMap: &p${map.name}")
-            add(" &fMade By: &p${map.creator}")
-            add(" &fGamemode: &p${map.gamemodeName}")
-    
-            if (map.gracePeriodTicks > -1) {
-                add(" &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes")
-            }
-    
-            if (!map.antiGrief) {
-                add(" &fAnti-Grief: &cOff")
-            }
+        var mapMessage =
+                Textial.summary.parse(
+                        buildList {
+                            add("&7&m                       &r")
+                            add(" &fMap: &p${map.name}")
+                            add(" &fMade By: &p${map.creator}")
+                            add(" &fGamemode: &p${map.gamemodeName}")
 
-            if (map.fuseTicks > -1) {
-                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
-            }
+                            if (map.gracePeriodTicks > -1) {
+                                add(
+                                        " &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes"
+                                )
+                            }
 
-            if (map.enabled) {
-                add(" &fEnabled: &aTrue")
-            } else {
-                add(" &fEnabled: &cFalse")
-            }
-            
-            add("&7&m                       &r")
-        })
+                            if (!map.antiGrief) {
+                                add(" &fAnti-Grief: &cOff")
+                            }
+
+                            if (map.fuseTicks > -1) {
+                                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
+                            }
+
+                            if (map.enabled) {
+                                add(" &fEnabled: &aTrue")
+                            } else {
+                                add(" &fEnabled: &cFalse")
+                            }
+
+                            add("&7&m                       &r")
+                        }
+                )
 
         sender.sendMessage(mapMessage)
     }
@@ -473,14 +628,23 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
         val builder = Component.text()
         builder.append(Textial.line).appendNewline()
-        builder.append(data.format("Spawns for &p${map.name}").setCommand("/$name info ${map.id}")).append(Component.text("  ")).append(data.parse("&7&lREFRESH").setCommand("/$name spawn list")) .appendNewline()
+        builder.append(data.format("Spawns for &p${map.name}").setCommand("/$name info ${map.id}"))
+                .append(Component.text("  "))
+                .append(data.parse("&7&lREFRESH").setCommand("/$name spawn list"))
+                .appendNewline()
 
         for (team in map.teams) {
             for (spawn in team.value.spawnLikeList.withIndex()) {
                 val comp = Component.text()
-                comp.append(data.format("&7- &${team.key.primaryColor.char}${team.key}&8:&s${spawn.index}  &a&lTP").setCommand("/$name spawn tp ${team.key}:${spawn.index}"))
+                comp.append(
+                        data.format(
+                                        "&7- &${team.key.primaryColor.char}${team.key}&8:&s${spawn.index}  &a&lTP"
+                                )
+                                .setCommand("/$name spawn tp ${team.key}:${spawn.index}")
+                )
                 comp.append(Component.text("  "))
-                comp.append(data.parse("&c&lDEL")).setCommand("/$name spawn remove ${team.key}:${spawn.index}")
+                comp.append(data.parse("&c&lDEL"))
+                        .setCommand("/$name spawn remove ${team.key}:${spawn.index}")
                 builder.append(comp).appendNewline()
             }
         }
@@ -488,7 +652,12 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         builder.append(data.format("Add for team"))
         for (team in map.teams) {
             builder.append(Component.text("  "))
-            builder.append(data.parse("&${team.key.primaryColor.char}&l${team.key.name.uppercase().take(4)}").setCommand("/$name spawn add ${team.key}"))
+            builder.append(
+                    data.parse(
+                                    "&${team.key.primaryColor.char}&l${team.key.name.uppercase().take(4)}"
+                            )
+                            .setCommand("/$name spawn add ${team.key}")
+            )
         }
         builder.appendNewline()
         builder.append(Textial.line)
@@ -505,7 +674,9 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val location = teamSpawns[index].toLocation(map.managedWorld.world!!)
 
         sender.teleport(location)
-        sender.sendMessage(data.format("You have been teleported to spawn &p${spawn.joinToString(":")}"))
+        sender.sendMessage(
+                data.format("You have been teleported to spawn &p${spawn.joinToString(":")}")
+        )
     }
 
     private fun addSpawn(data: CommandData, sender: Player) {
@@ -539,12 +710,20 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val team = data.getParam<Team>("Team")
 
         val wePlayer = BukkitAdapter.adapt(sender)
-        val region = (WorldEdit.getInstance().sessionManager.get(wePlayer).getRegionSelector(wePlayer.world).region as CuboidRegion).clone()
+        val region =
+                (WorldEdit.getInstance()
+                                .sessionManager
+                                .get(wePlayer)
+                                .getRegionSelector(wePlayer.world)
+                                .region as
+                                CuboidRegion)
+                        .clone()
 
         map.teams[team]!!.teamRegion = region
         map.saveToConfig()
-        sender.sendMessage(data.format("Set team region for team &${team.primaryColor.char}${team.name}"))
-
+        sender.sendMessage(
+                data.format("Set team region for team &${team.primaryColor.char}${team.name}")
+        )
     }
 
     private fun setVoidHeight(data: CommandData, sender: Player) {
@@ -590,7 +769,9 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
         map.gracePeriodTicks = ticks
         map.saveToConfig()
-        sender.sendMessage(data.format("Set grace period to &p$minutes&r minutes (&s$ticks&r Ticks)"))
+        sender.sendMessage(
+                data.format("Set grace period to &p$minutes&r minutes (&s$ticks&r Ticks)")
+        )
     }
 
     private fun applyDefaultGameRules(data: CommandData, sender: Player) {
@@ -625,9 +806,16 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val map = data.getParam<TNTWarsMap>("Map")
         val builder = Component.text()
         builder.append(Textial.line).appendNewline()
-        builder.append(data.format("Regions for &p${map.name}  ")).append(data.parse("&7&lREFRESH").setCommand("/${data.originalCommand}")).appendNewline()
+        builder.append(data.format("Regions for &p${map.name}  "))
+                .append(data.parse("&7&lREFRESH").setCommand("/${data.originalCommand}"))
+                .appendNewline()
         for (region in map.regions) {
-            builder.append(data.format("&7- &s${region.name}")).append(Component.text("  ")).append(data.parse("&c&lDEL").setCommand("/$name regions remove ${region.name}")).appendNewline()
+            builder.append(data.format("&7- &s${region.name}"))
+                    .append(Component.text("  "))
+                    .append(
+                            data.parse("&c&lDEL").setCommand("/$name regions remove ${region.name}")
+                    )
+                    .appendNewline()
         }
         builder.append(Textial.line).appendNewline()
         sender.sendMessage(builder)
@@ -640,7 +828,13 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
         val region = MapRegion(name)
         val wePlayer = BukkitAdapter.adapt(sender)
-        val selection = WorldEdit.getInstance().sessionManager.get(wePlayer).getRegionSelector(wePlayer.world).region as CuboidRegion
+        val selection =
+                WorldEdit.getInstance()
+                        .sessionManager
+                        .get(wePlayer)
+                        .getRegionSelector(wePlayer.world)
+                        .region as
+                        CuboidRegion
 
         region.type = type
         region.region = CuboidRegion.makeCuboid(selection)
@@ -667,7 +861,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
     private fun getTargetOrStandingBlock(player: Player): Location {
         // Check if the player is looking directly at a block within 6 meters
         val targetBlock = player.getTargetBlockExact(6)
-        
+
         return if (targetBlock != null) {
             targetBlock.location.round()
         } else {
@@ -675,7 +869,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
             player.location.clone().subtract(0.0, 1.0, 0.0).round()
         }
     }
-    
+
     private fun setBlueCore(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val location = getTargetOrStandingBlock(sender)
@@ -686,8 +880,11 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
         map.blueCoreLocation = LocationLike(location)
         map.saveToConfig()
-        val coordinates = "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
-        sender.sendMessage(data.format("Set blue core location to current coordinates &8(&7${coordinates}&8)"))
+        val coordinates =
+                "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
+        sender.sendMessage(
+                data.format("Set blue core location to current coordinates &8(&7${coordinates}&8)")
+        )
     }
 
     private fun setRedCore(data: CommandData, sender: Player) {
@@ -700,8 +897,11 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
         map.redCoreLocation = LocationLike(location)
         map.saveToConfig()
-        val coordinates = "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
-        sender.sendMessage(data.format("Set red core location to current coordinates &8(&7${coordinates}&8)"))
+        val coordinates =
+                "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
+        sender.sendMessage(
+                data.format("Set red core location to current coordinates &8(&7${coordinates}&8)")
+        )
     }
 
     private fun setPlatformMinY(data: CommandData, sender: Player) {
@@ -709,15 +909,20 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val minY = data.getParam<Int>("MinY")
 
         // 🎯 1. Retrieve the Blue team region
-        val blueRegion = map.teams[Team.Blue]?.teamRegion
-            ?: throw CommandError("Blue team region must be set in the config before configuring platform boundaries!")
+        val blueRegion =
+                map.teams[Team.Blue]?.teamRegion
+                        ?: throw CommandError(
+                                "Blue team region must be set in the config before configuring platform boundaries!"
+                        )
 
         // 🎯 2. Grab the max Y of the region and subtract 2
         val calculatedMaxY = (blueRegion.maximumPoint.y - 2).toInt()
 
         // 🛡️ Safety Check: Make sure min Y isn't higher than our calculated max Y
         if (minY >= calculatedMaxY) {
-            throw CommandError("Min Y ($minY) cannot be greater than or equal to the calculated Max Y ($calculatedMaxY)!")
+            throw CommandError(
+                    "Min Y ($minY) cannot be greater than or equal to the calculated Max Y ($calculatedMaxY)!"
+            )
         }
 
         // 🎯 3. Save the values
@@ -726,9 +931,66 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         map.saveToConfig()
 
         sender.sendMessage(
-            data.format(
-                "Successfully set platform min Y to &p$minY&r &8(Max Y dynamically capped at &s${map.platformMaxY}&8 based on Blue team region ceiling)"
-            )
+                data.format(
+                        "Successfully set platform min Y to &p$minY&r &8(Max Y dynamically capped at &s${map.platformMaxY}&8 based on Blue team region ceiling)"
+                )
+        )
+    }
+
+    // Siege
+    private fun setSiegeCore(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        map.siegeCoreLocation = LocationLike(location)
+        map.saveToConfig()
+        val coordinates =
+                "${map.siegeCoreLocation?.x}, ${map.siegeCoreLocation?.y}, ${map.siegeCoreLocation?.z}"
+        sender.sendMessage(
+                data.format("Set siege core location to current coordinates &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setSiegeMatchTime(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val minutes = data.getParam<Int>("Minutes")
+
+        map.siegeMatchTime = minutes * 60
+        map.saveToConfig()
+        sender.sendMessage(data.format("Set siege map match time to &p$minutes&r minutes"))
+    }
+
+    private fun setSiegeCoreHealth(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val health = data.getParam<Int>("Health")
+
+        map.siegeCoreHealth = health
+        map.saveToConfig()
+        sender.sendMessage(data.format("Set siege core health to &p$health"))
+    }
+
+    private fun setSiegeTeamRegion(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val team = data.getParam<Team>("Team")
+
+        val wePlayer = BukkitAdapter.adapt(sender)
+        val region =
+                (WorldEdit.getInstance()
+                                .sessionManager
+                                .get(wePlayer)
+                                .getRegionSelector(wePlayer.world)
+                                .region as
+                                CuboidRegion)
+                        .clone()
+
+        map.siegeTeams[team]!!.teamRegion = region
+        map.saveToConfig()
+        sender.sendMessage(
+                data.format("Set team region for team &${team.primaryColor.char}${team.name}")
         )
     }
 }

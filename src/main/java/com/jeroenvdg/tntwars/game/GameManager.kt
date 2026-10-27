@@ -242,20 +242,25 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     fun sendQueuedPlayersToTeams() {
         val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
 
+        // Use survivingTeams if QuadChaos, otherwise default Red/Blue
         val activeTeams =
                 if (isQuadChaos) {
-                    listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                    QuadChaos.instance?.survivingTeams ?: listOf(Team.Red, Team.Blue)
                 } else {
                     listOf(Team.Red, Team.Blue)
                 }
 
+        // Safety fallback if activeTeams is somehow empty
+        if (activeTeams.isEmpty()) return
+
         val unselectedPlayers = Team.Queue.usersInTeam().toMutableList()
         val pendingJoins = activeTeams.associateWith { mutableListOf<TNTWarsPlayer>() }
 
-        // 1. Process explicit team preferences for active teams
+        // 1. Process explicit team preferences for active (non-eliminated) teams
         val preferences = TeamSelector.instance.teamSelectPreferences.toList().shuffled()
         for ((userIdentifier, teamPreference) in preferences) {
             val user = PlayerManager.instance.get(userIdentifier) ?: continue
+            // Only assign if the team preference is still alive in the active teams list
             if (teamPreference in activeTeams) {
                 unselectedPlayers.remove(user)
                 pendingJoins[teamPreference]?.add(user)
@@ -263,7 +268,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         }
         TeamSelector.instance.teamSelectPreferences.clear()
 
-        // 2. Distribute unselected queued players to the team with the lowest projected count
+        // 2. Distribute unselected queued players to the surviving team with the lowest projected count
         unselectedPlayers.shuffle()
         for (unselectedPlayer in unselectedPlayers) {
             val targetTeam =
@@ -276,27 +281,26 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         }
 
         // 3. Rebalance teams if preference skews caused an imbalance
-        while (true) {
+        while (activeTeams.size > 1) {
             val minTeam =
                     activeTeams.minByOrNull { team ->
                         team.usersInTeam().size + (pendingJoins[team]?.size ?: 0)
-                    }!!
+                    } ?: break
             val maxTeam =
                     activeTeams.maxByOrNull { team ->
                         team.usersInTeam().size + (pendingJoins[team]?.size ?: 0)
-                    }!!
+                    } ?: break
 
             val minCount = minTeam.usersInTeam().size + (pendingJoins[minTeam]?.size ?: 0)
             val maxCount = maxTeam.usersInTeam().size + (pendingJoins[maxTeam]?.size ?: 0)
 
-            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to
-            // shift
+            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to shift
             if (maxCount - minCount <= 1 || pendingJoins[maxTeam].isNullOrEmpty()) {
                 break
             }
 
-            val movedPlayer = pendingJoins[maxTeam]!!.removeLast()
-            pendingJoins[minTeam]!!.add(movedPlayer)
+            val movedPlayer = pendingJoins[maxTeam]?.removeLastOrNull() ?: break
+            pendingJoins[minTeam]?.add(movedPlayer)
         }
 
         // 4. Assign teams and notify players
@@ -328,14 +332,17 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
 
         val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
 
+        // Restrict random/auto assignment ONLY to surviving active teams
         val eligibleTeams =
                 if (isQuadChaos) {
-                    listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                    QuadChaos.instance?.survivingTeams ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                 } else {
                     listOf(Team.Red, Team.Blue)
                 }
 
-        // Find the minimum player count across the active teams
+        if (eligibleTeams.isEmpty()) return
+
+        // Find the minimum player count across the eligible surviving teams
         val minPlayerCount = eligibleTeams.minOf { it.usersInTeam().size }
 
         // Filter to only teams that have the lowest player count and pick one randomly

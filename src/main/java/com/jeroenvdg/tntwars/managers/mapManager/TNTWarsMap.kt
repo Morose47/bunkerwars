@@ -39,6 +39,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     var siegeCoreLocation: LocationLike? = null
     var siegeCoreHealth: Int = 18
     var siegeMatchTime: Int = 1800
+    val siegeTeams = mutableMapOf<Team, MapTeamData>()
 
     init {
         loadFromConfig()
@@ -125,6 +126,14 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
                 siegeCoreLocation = siegeSection.getLocationLike("siegeCore")
                 siegeCoreHealth = siegeSection.getInt("siegeCoreHealth", 18)
                 siegeMatchTime = siegeSection.getInt("siegeMatchTime", 900)
+
+                for (team in validTeams) {
+                    if (!team.isGameTeam) continue
+                    val teamSection = siegeSection.getConfigurationSection("siege_${team.name}") ?: siegeSection.createSection("siege_${team.name}")
+
+                    siegeTeams[team] = MapTeamData()
+                    siegeTeams[team]!!.loadFromConfig(teamSection)
+                }
             }
         }
 
@@ -174,6 +183,13 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             if (siegeCoreLocation != null) {
                 val siegeSection = section.getConfigurationSection("siege") ?: section.createSection("siege")
                 siegeSection.setLocationLike("siegeCore", siegeCoreLocation)
+                siegeSection.set("siegeCoreHealth", siegeCoreHealth)
+                siegeSection.set("siegeMatchTime", siegeMatchTime)
+
+                for (kvPair in siegeTeams) {
+                    val teamSection = siegeSection.getConfigurationSection("siege_${kvPair.key.name}") ?: siegeSection.createSection("siege_${kvPair.key.name}")
+                    kvPair.value.saveToConfig(teamSection)
+                }
             }
         } else {
             section.set("siege", null)
@@ -207,6 +223,13 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         if (isSiege()) {
             if (siegeCoreLocation == null) {
                 return false
+            }
+
+            for (pair in siegeTeams) {
+                val team = pair.key
+                val data = pair.value
+                if (team.isSpectatorTeam) continue
+                if (data.teamRegion == null) return false
             }
         }
 

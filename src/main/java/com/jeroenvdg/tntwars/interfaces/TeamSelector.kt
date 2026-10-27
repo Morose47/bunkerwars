@@ -73,6 +73,14 @@ class TeamSelector : IPlayerGUI {
     private val blueName: String
         get() = if (isDefense) "Defending" else "Blue"
 
+    private fun isTeamEliminated(team: Team): Boolean {
+        val gamemode = GameManager.instance.activeGamemode
+        if (gamemode is QuadChaos) {
+            return team !in gamemode.survivingTeams
+        }
+        return false
+    }
+
     private fun createRedItem(): ItemStack =
             makeItem(Material.RED_BANNER) {
                 named("&c$redName Team")
@@ -110,6 +118,13 @@ class TeamSelector : IPlayerGUI {
         }
     }
 
+    private fun makeEliminatedTeam(eliminatedTeam: () -> String): ItemStack {
+        return makeItem(Material.SKELETON_SKULL) {
+            named(eliminatedTeam())
+            setLore("&cHas been eliminated from the match")
+        }
+    }
+
     private fun getRoleName(team: Team): String {
         return if (isDefense && (team == Team.Red || team == Team.Blue)) {
             if (team == Team.Blue) "Defending" else "Attacking"
@@ -119,7 +134,6 @@ class TeamSelector : IPlayerGUI {
     }
 
     override fun open(player: Player) {
-
         create()
         menu.open(player)
         Soundial.play(player, Soundial.UIOpen)
@@ -130,8 +144,11 @@ class TeamSelector : IPlayerGUI {
 
         menu =
                 HopperMenu("Pick a team") {
+                    // --- BLUE SLOT (Slot 0) ---
                     if (config.gameConfig.tournamentMode.enabled) {
                         addButton(0) { displayItem = makeDisabledItem { "&9$blueName Team" } }
+                    } else if (isTeamEliminated(Team.Blue)) {
+                        addButton(0) { displayItem = makeEliminatedTeam { "&9$blueName Team" } }
                     } else {
                         addButton(0) {
                             displayItem = createBlueItem()
@@ -139,18 +156,28 @@ class TeamSelector : IPlayerGUI {
                         }
                     }
 
+                    // --- FOUR TEAMS SLOTS (Green: 1, Yellow: 3) ---
                     if (isFourTeams) {
-                        addButton(1) {
-                            displayItem = createGreenItem()
-                            onClick { event -> teamButtonClickedHandler(event, Team.Green) }
+                        if (isTeamEliminated(Team.Green)) {
+                            addButton(1) { displayItem = makeEliminatedTeam { "&aGreen Team" } }
+                        } else {
+                            addButton(1) {
+                                displayItem = createGreenItem()
+                                onClick { event -> teamButtonClickedHandler(event, Team.Green) }
+                            }
                         }
 
-                        addButton(3) {
-                            displayItem = createYellowItem()
-                            onClick { event -> teamButtonClickedHandler(event, Team.Yellow) }
+                        if (isTeamEliminated(Team.Yellow)) {
+                            addButton(3) { displayItem = makeEliminatedTeam { "&eYellow Team" } }
+                        } else {
+                            addButton(3) {
+                                displayItem = createYellowItem()
+                                onClick { event -> teamButtonClickedHandler(event, Team.Yellow) }
+                            }
                         }
                     }
 
+                    // --- AUTO TEAM SLOT (Slot 2) ---
                     addButton(2) {
                         displayItem = createAutoItem()
                         onClick { event ->
@@ -174,7 +201,7 @@ class TeamSelector : IPlayerGUI {
                                         )
                                         Soundial.play(player, Soundial.Success)
                                     } else {
-                                        val otherTeams = activeTeams.filter { it != user.team }
+                                        val otherTeams = activeTeams.filter { it != user.team && !isTeamEliminated(it) }
                                         val targetTeam =
                                                 otherTeams.minByOrNull { it.usersInTeam().size }
 
@@ -215,8 +242,11 @@ class TeamSelector : IPlayerGUI {
                         }
                     }
 
+                    // --- RED SLOT (Slot 4) ---
                     if (config.gameConfig.tournamentMode.enabled) {
                         addButton(4) { displayItem = makeDisabledItem { "&c$redName Team" } }
+                    } else if (isTeamEliminated(Team.Red)) {
+                        addButton(4) { displayItem = makeEliminatedTeam { "&c$redName Team" } }
                     } else {
                         addButton(4) {
                             displayItem = createRedItem()
@@ -230,6 +260,13 @@ class TeamSelector : IPlayerGUI {
         val player = event.player
         val user = PlayerManager.instance.get(player) ?: return
         val role = getRoleName(targetTeam)
+
+        // Prevent selecting an eliminated team defensively
+        if (isTeamEliminated(targetTeam)) {
+            player.sendMessage(Textial.msg.parse("&cThis team has been eliminated"))
+            Soundial.play(player, Soundial.UIFail)
+            return
+        }
 
         when (GameManager.instance.teamSelectMode) {
             TeamSelectMode.Queue -> {

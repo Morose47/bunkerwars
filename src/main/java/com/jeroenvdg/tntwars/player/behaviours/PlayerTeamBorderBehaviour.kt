@@ -1,10 +1,10 @@
 package com.jeroenvdg.tntwars.player.behaviours
 
+import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.player.PlayerBehaviour
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
-import com.jeroenvdg.tntwars.managers.mapManager.RegionType
-import com.jeroenvdg.minigame_utilities.Textial
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.player.PlayerMoveEvent
@@ -29,7 +29,10 @@ class PlayerTeamBorderBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         val region = GameManager.instance.activeMap.teamRegions[team] ?: return
         val location = player.location
 
-        val walls = GameManager.instance.activeMap.getMapData().regions.filter { it.type == RegionType.Wall }
+        val walls =
+                GameManager.instance.activeMap.getMapData().regions.filter {
+                    it.type == RegionType.Wall
+                }
 
         var changed = false
         if (location.x > region.maximumX + 1) {
@@ -56,29 +59,44 @@ class PlayerTeamBorderBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
 
         if (walls.isNotEmpty() && GameManager.instance.activeMap.gracePeriodTicks > 0) {
             val toLocation = e.to
-            val insideWall = walls.any { wall ->
-                val cuboid = wall.region ?: return@any false
-                val min = cuboid.minimumPoint
-                val max = cuboid.maximumPoint
+            val insideWall =
+                    walls.any { wall ->
+                        val cuboid = wall.region ?: return@any false
+                        val min = cuboid.minimumPoint
+                        val max = cuboid.maximumPoint
 
-                val minX = minOf(min.x, max.x)
-                val maxX = maxOf(min.x, max.x)
-                val minY = minOf(0, 320)
-                val maxY = maxOf(0, 320)
-                val minZ = minOf(min.z, max.z)
-                val maxZ = maxOf(min.z, max.z)
+                        val minX = minOf(min.x, max.x)
+                        val maxX = maxOf(min.x, max.x)
+                        val minZ = minOf(min.z, max.z)
+                        val maxZ = maxOf(min.z, max.z)
 
-                toLocation.blockX in minX..maxX &&
-                toLocation.blockY in minY..maxY &&
-                toLocation.blockZ in minZ..maxZ
-            }
+                        val sizeX = maxX - minX
+                        val sizeZ = maxZ - minZ
+                        val rawMinY = minOf(min.y, max.y)
+                        val rawMaxY = maxOf(min.y, max.y)
+                        val sizeY = rawMaxY - rawMinY
+
+                        // Flat ceiling/floor slabs (height is smaller than both width and length)
+                        val isHorizontalSlab = sizeY < sizeX && sizeY < sizeZ
+
+                        // Horizontal slabs use their exact Y bounds; vertical walls span the whole
+                        // world (0 to 320)
+                        val minY = if (isHorizontalSlab) rawMinY else 0
+                        val maxY = if (isHorizontalSlab) rawMaxY else 320
+
+                        toLocation.blockX in minX..maxX &&
+                                toLocation.blockY in minY..maxY &&
+                                toLocation.blockZ in minZ..maxZ
+                    }
 
             if (insideWall) {
                 // Push player back to their previous position
                 location.x = e.from.x
                 location.y = e.from.y
                 location.z = e.from.z
-                player.sendMessage(Textial.msg.format("&cYou cannot go past the wall during grace period!"))
+                player.sendMessage(
+                        Textial.msg.format("&cYou cannot go past the wall during grace period!")
+                )
                 changed = true
             }
         }
@@ -96,5 +114,4 @@ class PlayerTeamBorderBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         if (region.contains(BukkitAdapter.adapt(e.block.location).toBlockPoint())) return
         e.isCancelled = true
     }
-
 }
