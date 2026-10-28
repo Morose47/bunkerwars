@@ -42,6 +42,10 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
         player.inventory.chestplate = createArmorItem(Material.LEATHER_CHESTPLATE)
         player.inventory.leggings = createArmorItem(Material.LEATHER_LEGGINGS)
         player.inventory.boots = createArmorItem(Material.LEATHER_BOOTS)
+
+        if (GameManager.instance.activeGamemode is Siege) {
+            player.inventory.helmet = createArmorItem(Material.LEATHER_HELMET)
+        }
     }
 
     override fun onActivate() {
@@ -138,6 +142,10 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
                         meta.addAttributeModifier(Attribute.MOVEMENT_SPEED, speedModifier)
                     }
                 }
+            }
+
+            if (GameManager.instance.activeGamemode is Siege && material == Material.LEATHER_HELMET) {
+                meta.addEnchant(Enchantment.PROJECTILE_PROTECTION, 1, true)
             }
         }
     }

@@ -2,6 +2,7 @@ package com.jeroenvdg.tntwars.player.states.playerGameStates
 
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.behaviours.PlayerDamageBehaviour
@@ -35,6 +36,11 @@ class PlayerGamePlayingState(user: TNTWarsPlayer) : BasePlayerGameState(user) {
         
         gameStateMachine.applyArmor()
         teamBorderBehaviour.activate()
+
+        if (GameManager.instance.activeGamemode is TestRound) {
+            player.allowFlight = true
+        }
+
         user.heal()
     }
 

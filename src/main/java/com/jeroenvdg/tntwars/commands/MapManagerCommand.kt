@@ -152,6 +152,12 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                         execute(::applyDefaultGameRules)
                     }
 
+                    subCommand("antiGrief") {
+                        hasMapValidator()
+                        boolParam("Enabled", true)
+                        execute(::setAntiGrief)
+                    }
+
                     commandGroup("regions") {
                         hasMapValidator()
                         helpCommand()
@@ -410,6 +416,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                                 .append(data.parse("&7&lView").setCommand("/$name regions list"))
                 )
                 .appendNewline()
+        builder.append(data.format("anti grief: ${if (map.antiGrief) "&aOn" else "&cOff" }")).appendNewline()
 
         // 🛡️ Dynamic Core Defense Information printout
         if (map.isCoreDefense()) {
@@ -772,6 +779,15 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         sender.sendMessage(
                 data.format("Set grace period to &p$minutes&r minutes (&s$ticks&r Ticks)")
         )
+    }
+
+    private fun setAntiGrief(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val enabled = data.getParam<Boolean>("Enabled")
+
+        map.antiGrief = enabled
+        map.saveToConfig()
+        sender.sendMessage(data.format("Turned map anti-grief ${if (enabled) "&aOn" else "&aOff"}"))
     }
 
     private fun applyDefaultGameRules(data: CommandData, sender: Player) {

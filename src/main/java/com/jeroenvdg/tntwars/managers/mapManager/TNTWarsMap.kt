@@ -165,6 +165,8 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             region.saveToConfig(regionSection.getConfigurationSection(region.name) ?: regionSection.createSection(region.name))
         }
 
+        section.set("antiGrief", antiGrief)
+
         // 🛡️ Handle Core Defense saving safely
         if (isCoreDefense()) {
             if (blueCoreLocation != null || redCoreLocation != null) {

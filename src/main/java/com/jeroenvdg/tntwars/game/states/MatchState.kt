@@ -462,7 +462,6 @@ class MatchState : BaseGameState() {
 
         (gameManager.activeGamemode as? DefenseGameMode)?.applyGlow(user)
 
-        // (gameManager.activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
         (gameManager.activeGamemode as? Siege)?.addPlayerToScoreboardTeam(
                 user.bukkitPlayer,
                 user.team

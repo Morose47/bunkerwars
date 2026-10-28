@@ -104,14 +104,16 @@ class Siege : DefenseGameMode() {
                         " &7 - &9&lDefenders &7have to protect their core for 15 minutes to win",
                         "",
                         " &b&l MAP CHANGES",
-                        " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up",
+                        " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates",
+                        " &7 - &c&lAttackers &7get &eResistance III &7and &eStrength III &7inside their base",
+                        " &7 - Defenders &7get &eSpeed I &7inside their base and &eWeakness III &7in the &9&lAttacker &7base",
                         "",
                         " &9&l THE CORE",
                         " &7 - The ultimate defense target inside the defender base",
                         " &7 - The core has 24 HP and &c&lMUST BE MINED BY HAND &7explosions cannot damage the core!",
                         "",
                         " &c&l ⚔️ WEAPONS",
-                        " &7 - Both teams will have access to Iron Swords, &f&lPunch I Bow&7, 16 arrows, 4 golden apples, &f&lKnockback II Wooden Spears, and Flint & Steel",
+                        " &7 - Both teams will have access to Stone Swords, &f&lPunch I Bow&7, 16 arrows, 4 golden apples, &f&lKnockback II Wooden Spears, and Flint & Steel",
                         " &7 - Enemies don't drop weapons",
                         "",
                         " &6&l GLOW PERIODS",
@@ -134,7 +136,7 @@ class Siege : DefenseGameMode() {
     fun giveWeapons(player: Player) {
         // --- 1. WEAPONS (Guarded against duplication if already in inventory) ---
         val sword =
-                makeItem(Material.IRON_SWORD) {
+                makeItem(Material.STONE_SWORD) {
                     withPersistentData(
                             GenericItemListener.droppableKey,
                             PersistentDataType.BOOLEAN,
@@ -175,7 +177,7 @@ class Siege : DefenseGameMode() {
                     meta.isUnbreakable = true
                 }
 
-        if (!player.inventory.contains(Material.IRON_SWORD)) player.inventory.addItem(sword)
+        if (!player.inventory.contains(Material.STONE_SWORD)) player.inventory.addItem(sword)
         if (!player.inventory.contains(Material.BOW)) player.inventory.addItem(bow)
         if (!player.inventory.contains(Material.WOODEN_SPEAR)) player.inventory.addItem(spear)
         if (!player.inventory.contains(Material.FLINT_AND_STEEL)) player.inventory.addItem(fsteel)
