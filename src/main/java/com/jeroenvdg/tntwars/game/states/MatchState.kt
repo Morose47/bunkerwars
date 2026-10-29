@@ -479,6 +479,10 @@ class MatchState : BaseGameState() {
         val remainingTeamsCount =
                 Team.values().count { team -> team.isGameTeam && team.usersInTeam().isNotEmpty() }
 
+        if (gameManager.activeGamemode is QuadChaos && user.team.usersInTeam().isEmpty()) {
+            QuadChaos.instance?.eliminateAndReassignTeam(user.team, teamLives)
+        }
+
         // Match only ends if fewer than 2 teams remain
         if (remainingTeamsCount < 2 && gameManager.activeGamemode !is TestRound) {
             gameManager.endMatch(MatchEndReason.NotEnoughPlayers)

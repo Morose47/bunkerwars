@@ -221,12 +221,12 @@ class SkipMap : IPlayerGUI {
 
             if (passed) {
                 Bukkit.broadcast(
-                    Textial.bc.format("&aMap skip vote PASSED! (&a$yesVotes&r YES / &c$noVotes&r NO)")
+                    Textial.bc.format("&aMap skip vote PASSED! (&a$yesVotes&r YES / &c$noVotes NO)")
                 )
                 GameManager.instance.loadMapFromSelector()
             } else {
                 Bukkit.broadcast(
-                    Textial.bc.format("&cMap skip vote FAILED. (&a$yesVotes&r YES / &c$noVotes&r NO)")
+                    Textial.bc.format("&cMap skip vote FAILED! (&a$yesVotes&r YES / &c$noVotes NO)")
                 )
                 // Remove the skip item from all active players on failure
                 isVisible = false

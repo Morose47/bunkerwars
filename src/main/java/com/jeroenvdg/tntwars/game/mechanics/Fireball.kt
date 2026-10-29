@@ -1,4 +1,4 @@
-package com.jeroenvdg.tntwars.mechanics
+package com.jeroenvdg.tntwars.game.mechanics
 
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.PlayerManager

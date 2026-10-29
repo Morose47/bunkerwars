@@ -7,13 +7,12 @@ import com.jeroenvdg.minigame_utilities.commands.CommandHandler
 import com.jeroenvdg.minigame_utilities.gui.MenuListener
 import com.jeroenvdg.tntwars.commands.*
 import com.jeroenvdg.tntwars.game.GameManager
-import com.jeroenvdg.tntwars.game.mechanics.Stadium
 import com.jeroenvdg.tntwars.interfaces.*
 import com.jeroenvdg.tntwars.listeners.*
 import com.jeroenvdg.tntwars.managers.*
 import com.jeroenvdg.tntwars.managers.achievements.AchievementsManager
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
-import com.jeroenvdg.tntwars.mechanics.*
+import com.jeroenvdg.tntwars.game.mechanics.*
 import com.jeroenvdg.tntwars.misc.PlayerDeathHelper
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.services.ServiceManager
@@ -114,6 +113,7 @@ class TNTWars : JavaPlugin() {
         mapMechanicManager = MapMechanicManager(this)
         mapMechanicManager.registerMechanic(Fireball())
         mapMechanicManager.registerMechanic(Stadium())
+        mapMechanicManager.registerMechanic(Piston())
 
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             placeholderAPI = PlaceholderAPI(this)

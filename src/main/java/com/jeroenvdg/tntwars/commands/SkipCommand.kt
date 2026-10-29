@@ -8,7 +8,6 @@ import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.interfaces.SkipGracePeriod
 import com.jeroenvdg.tntwars.interfaces.GracePeriodSkipOption
-import com.jeroenvdg.tntwars.interfaces.SkipMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.TNTWars
 import java.util.HashMap
