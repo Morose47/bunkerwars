@@ -3,6 +3,7 @@ package com.jeroenvdg.tntwars.managers.mapManager
 import com.jeroenvdg.minigame_utilities.manager.Manager
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.managers.WorldManager
+import com.jeroenvdg.tntwars.managers.ManagedWorld
 import java.io.File
 import java.util.*
 
@@ -29,6 +30,13 @@ class MapManager(val worldManager: WorldManager) : Manager<TNTWarsMap>() {
     fun create(name: String) {
         val world = worldManager.create(name)
         add(TNTWarsMap(world, name))
+    }
+
+    fun rename(map: TNTWarsMap, newName: String) : ManagedWorld {
+        val world = worldManager.rename(map.name, newName)
+        remove(map)
+        add(TNTWarsMap(world, newName))
+        return world
     }
 
     fun activateMap(map: TNTWarsMap): ActiveMap {

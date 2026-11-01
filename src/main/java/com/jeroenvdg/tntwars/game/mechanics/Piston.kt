@@ -7,6 +7,8 @@ import org.bukkit.block.BlockFace
 import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.block.BlockPistonExtendEvent
+import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
+import com.jeroenvdg.tntwars.game.Team
 
 class Piston : MapMechanic {
 
@@ -24,6 +26,7 @@ class Piston : MapMechanic {
     @EventHandler
     fun onPistonPush(event: BlockPistonExtendEvent) {
         // Only enforce rule when piston pushes East (+X direction)
+        if (event.block.getTeam() != Team.Blue) return
         if (event.direction != BlockFace.EAST) return
 
         val limitX = -10

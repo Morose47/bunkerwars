@@ -8,6 +8,7 @@ import com.jeroenvdg.minigame_utilities.commands.builders.CommandBuilder
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.InfluenceType
 import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.commands.parameters.gamemodeParam
 import com.jeroenvdg.tntwars.commands.parameters.mapParam
 import com.jeroenvdg.tntwars.commands.parameters.teamParam
 import com.jeroenvdg.tntwars.commands.parameters.userParam
@@ -70,6 +71,7 @@ class GameCommand : CommandHandler() {
 
                     subCommand("loadRandomMap") {
                         permissions("tntwars.game.admin")
+                        gamemodeParam("Gamemode", false)
                         execute(::loadRandomMap)
                     }
 
@@ -263,14 +265,35 @@ class GameCommand : CommandHandler() {
 
     private fun loadMap(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
-        
+
         TNTWars.instance.gameManager.loadMap(map)
         sender.sendMessage(data.format("Loaded map &p${map.id}"))
     }
 
     private fun loadRandomMap(data: CommandData, sender: Player) {
-        TNTWars.instance.gameManager.loadRandomMap()
-        sender.sendMessage(data.format("Loaded a random map"))
+        // Check if "Gamemode" was explicitly provided as a String
+        val rawParam = data.getParam<Any?>("Gamemode")
+        val mode = rawParam as? String
+
+        if (mode != null) {
+            val matchingMaps =
+                    TNTWars.instance.mapManager.enabledElements.filter {
+                        it.gamemodeName == mode &&
+                                it.name != TNTWars.instance.gameManager.activeMap.name
+                    }
+
+            val map = matchingMaps.randomOrNull()
+            if (map == null) {
+                sender.sendMessage(data.format("&cNo enabled maps found for mode &p$mode&c!"))
+                return
+            }
+
+            TNTWars.instance.gameManager.loadMap(map)
+            sender.sendMessage(data.format("Loaded a random $mode map"))
+        } else {
+            TNTWars.instance.gameManager.loadRandomMap()
+            sender.sendMessage(data.format("Loaded a random map"))
+        }
     }
 
     private fun getInspector(data: CommandData, sender: Player) {

@@ -13,6 +13,7 @@ import com.jeroenvdg.tntwars.managers.mapManager.MapManager
 import com.jeroenvdg.tntwars.managers.mapManager.MapRegion
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.TNTWars
 import com.sk89q.worldedit.WorldEdit
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import com.sk89q.worldedit.regions.CuboidRegion
@@ -102,6 +103,12 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                         hasMapValidator()
                         boolParam("Experimental", true)
                         execute(::setMapExperimental)
+                    }
+
+                    subCommand("setName") {
+                        hasMapValidator()
+                        stringParam("NewName", true)
+                        execute(::setMapName)
                     }
 
                     subCommand("tp") {
@@ -788,6 +795,16 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         map.antiGrief = enabled
         map.saveToConfig()
         sender.sendMessage(data.format("Turned map anti-grief ${if (enabled) "&aOn" else "&aOff"}"))
+    }
+
+    private fun setMapName(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val newName = data.getParam<String>("NewName")
+
+        val newMap = mapManager.rename(map, newName)
+        newMap.load()
+        sender.teleport(newMap.world!!.spawnLocation)
+        sender.sendMessage(data.format("Renamed ${map.name} to ${newName}"))
     }
 
     private fun applyDefaultGameRules(data: CommandData, sender: Player) {

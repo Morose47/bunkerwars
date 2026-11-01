@@ -245,7 +245,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         // Use survivingTeams if QuadChaos, otherwise default Red/Blue
         val activeTeams =
                 if (isQuadChaos) {
-                    QuadChaos.instance?.survivingTeams ?: listOf(Team.Red, Team.Blue)
+                    QuadChaos.instance?.survivingTeams ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                 } else {
                     listOf(Team.Red, Team.Blue)
                 }

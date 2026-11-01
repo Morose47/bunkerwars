@@ -30,4 +30,10 @@ object GamemodeRegistry {
     fun create(id: String): Gamemode? {
         return registry[id]?.invoke()
     }
+
+    fun getModes(): List<String> {
+        val modes = registry.keys.toMutableList()
+        modes.add(0, "TNTWars")
+        return modes.sorted()
+    }
 }

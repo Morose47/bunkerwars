@@ -54,8 +54,7 @@ class WorldManager(containerPath: String) : Collection<ManagedWorld> {
 
 
     fun find(name: String): ManagedWorld? {
-        val lName = name.lowercase()
-        return elements.find { it.name == lName }
+        return elements.find { it.name == name }
     }
 
 
@@ -83,17 +82,35 @@ class WorldManager(containerPath: String) : Collection<ManagedWorld> {
         elements.add(managedWorld)
         return managedWorld
     }
-
-
+    
+    
     fun copy(name: String, target: String): ManagedWorld {
         if (target.contains(Regex("[\\\\/]"))) throw Exception("Illegal name!")
-
+        
         val og = find(name) ?: throw Exception("$name doesn't exist")
-        val target = File("${containerFolder.path}${File.separatorChar}$target")
-        val newWorld = og.clone(target, false)
+        val targetFile = File("${containerFolder.path}${File.separatorChar}$target")
+        val newWorld = og.clone(targetFile, false)
         elements.add(newWorld)
-
+        
         return newWorld
+    }
+
+    fun rename(name: String, newName: String): ManagedWorld {
+        if (newName.contains(Regex("[\\\\/]"))) throw Exception("Illegal name!")
+        
+        val targetWorld = find(name) ?: throw Exception("World '$name' does not exist")
+        val targetFile = File("${containerFolder.path}${File.separatorChar}$newName")
+        
+        if (targetFile.exists()) {
+            throw Exception("A world with name '$newName' already exists!")
+        }
+
+        val newManagedWorld = targetWorld.renameTo(targetFile)
+        
+        elements.remove(targetWorld)
+        elements.add(newManagedWorld)
+        
+        return newManagedWorld
     }
 }
 
@@ -119,7 +136,7 @@ class ManagedWorld(val file: File, val worldManager: WorldManager, var world: Wo
     fun load() {
         if (isLoaded) return
         try {
-            world = WorldCreator(worldManager.getWorldName(file)).createWorld() // Yes I know, a crime against humanity, but I need this to work
+            world = WorldCreator(worldManager.getWorldName(file)).createWorld()
             isLoaded = world != null
         } catch (e: Exception) {
             Debug.error(e)
@@ -193,5 +210,34 @@ class ManagedWorld(val file: File, val worldManager: WorldManager, var world: Wo
 
         world.loadConfig()
         return world
+    }
+
+    fun renameTo(targetFile: File): ManagedWorld {
+        // 1. Safely unload world if loaded to release Bukkit file locks
+        if (isLoaded) {
+            unload(save = true)
+        }
+
+        // 2. Perform atomic directory rename (with recursive fallback)
+        val success = file.renameTo(targetFile)
+        if (!success) {
+            if (this.file.copyRecursively(targetFile, overwrite = false)) {
+                this.file.deleteRecursively()
+            } else {
+                targetFile.deleteRecursively()
+                throw Exception("Failed to rename world directory from '${file.name}' to '${targetFile.name}'")
+            }
+        }
+
+        // 3. Remove old uid.dat to avoid Bukkit UUID collisions
+        val uidFile = File(targetFile, "uid.dat")
+        if (uidFile.exists()) {
+            uidFile.delete()
+        }
+
+        // 4. Return initialized new instance
+        val newManagedWorld = ManagedWorld(targetFile, worldManager)
+        newManagedWorld.loadConfig()
+        return newManagedWorld
     }
 }
