@@ -72,6 +72,14 @@ class Core(val team: Team, val location: Location, val core_health: Int) {
             else -> "&a&lSECURE"
         }
     }
+
+    fun setHealth(amount: Int) {
+        if (amount > maxHealth) {
+            maxHealth = amount
+        }
+
+        health = amount
+    }
 }
 
 class Siege : DefenseGameMode() {
@@ -287,7 +295,7 @@ class Siege : DefenseGameMode() {
         updateBossBar()
     }
 
-    private fun updateBossBar() {
+    fun updateBossBar() {
         val core = blueCore ?: return
         val bar = coreBossBar ?: return
 

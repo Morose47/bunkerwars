@@ -40,6 +40,8 @@ class Core(val type: CoreType, val team: Team, val location: Location) {
     var health: Int = 100
         private set
 
+    var maxHealth: Int = 100
+
     var glowEntity: BlockDisplay? = null
     var lastDamageTime: Long = 0L
     var lastDirectHitTime: Long = 0L
@@ -70,6 +72,14 @@ class Core(val type: CoreType, val team: Team, val location: Location) {
     fun heal(amount: Int) {
         if (isDestroyed) return
         health = (health + amount).coerceAtMost(100)
+    }
+
+    fun setHealth(amount: Int) {
+        if (amount > maxHealth) {
+            maxHealth = amount
+        }
+
+        health = amount
     }
 }
 
@@ -161,7 +171,7 @@ class CoreManager(val parent: CoreDefense) : Listener {
             redBar?.setTitle(
                 org.bukkit.ChatColor.translateAlternateColorCodes(
                     '&',
-                    "&c&lRed Core &r&7» &e${it.health}/100 HP"
+                    "&c&lRed Core &r&7» &e${it.health}/${it.maxHealth} HP"
                 )
             )
         }
@@ -170,7 +180,7 @@ class CoreManager(val parent: CoreDefense) : Listener {
             blueBar?.setTitle(
                 org.bukkit.ChatColor.translateAlternateColorCodes(
                     '&',
-                    "&9&lBlue Core &r&7» &e${it.health}/100 HP"
+                    "&9&lBlue Core &r&7» &e${it.health}/${it.maxHealth} HP"
                 )
             )
         }

@@ -15,6 +15,8 @@ import com.jeroenvdg.tntwars.commands.parameters.userParam
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
+import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -161,6 +163,38 @@ class GameCommand : CommandHandler() {
                         permissions("tntwars.game.admin")
                         execute(::refreshGUI)
                     }
+
+                    commandGroup("siege") {
+                        permissions("tntwars.game.admin")
+                        validator { _, _ ->
+                            if (GameManager.instance.activeGamemode !is Siege) {
+                                throw CommandError("The current gamemode is not Siege!")
+                            }
+                        }
+
+                        helpCommand()
+                        subCommand("setCoreHealth") {
+                            intParam("Health", true, positiveOnly = true)
+                            execute(::setSiegeCoreHealth)
+                        }
+                    }
+                    
+                    commandGroup("coredefense") {
+                        permissions("tntwars.game.admin")
+                        validator { _, _ ->
+                            if (GameManager.instance.activeGamemode !is CoreDefense) {
+                                throw CommandError("The current gamemode is not Core Defense!")
+                            }
+                        }
+                        
+                        helpCommand()
+                        subCommand("setCoreHealth") {
+                            teamParam("Team", true, includeSpectatorTeam = false)
+                            intParam("Health", true, positiveOnly = true)
+                            execute(::setCdCoreHealth)
+                        }
+                    }
+
 
                     for (type in InfluenceType.entries) {
                         subCommand(type.name) {
@@ -328,5 +362,25 @@ class GameCommand : CommandHandler() {
     private fun skipGracePeriod(data: CommandData, sender: Player) {
         TNTWars.instance.gameManager.activeMap.gracePeriodTicks = -1
         sender.sendMessage(data.format("Skipped grace period"))
+    }
+
+    private fun setSiegeCoreHealth(data: CommandData, sender: Player) {
+        val newHealth = data.getParam<Int>("Health")
+        Siege.instance?.blueCore!!.setHealth(newHealth)
+        Siege.instance?.updateBossBar()
+        sender.sendMessage(data.format("The siege core health is now &p${newHealth}"))
+    }
+
+    private fun setCdCoreHealth(data: CommandData, sender: Player) {
+        val team = data.getParam<Team>("Team")
+        val newHealth = data.getParam<Int>("Health")
+        if (team == Team.Blue) {
+            CoreDefense.instance?.coreManager!!.blueCore!!.setHealth(newHealth)
+        } else {
+            CoreDefense.instance?.coreManager!!.redCore!!.setHealth(newHealth)
+        }
+
+        CoreDefense.instance?.coreManager!!.updateBossBarValues()
+        sender.sendMessage(data.format("The &${team.primaryColor.char}${team.name} Core &rhealth is now &p${newHealth}"))
     }
 }
