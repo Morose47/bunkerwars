@@ -139,6 +139,8 @@ class TNTWars : JavaPlugin() {
         addCommand(TeamCommand())
         addCommand(BoosterCommand())
         addCommand(SkipCommand())
+        addCommand(SurrenderCommand())
+        addCommand(OvertimeCommand())
 
         Debug.log("Creating GUIs")
         recreateGuis()
@@ -204,6 +206,8 @@ class TNTWars : JavaPlugin() {
         guiManager.add(ProfileInterface())
         guiManager.add(AchievementsInterface())
         guiManager.add(BoosterInterface())
+        guiManager.add(TeamSurrender())
+        guiManager.add(Overtime())
     }
 
     fun addEventListener(listener: Listener) = server.pluginManager.registerEvents(listener, this)

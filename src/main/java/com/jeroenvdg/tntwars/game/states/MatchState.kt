@@ -136,6 +136,10 @@ class MatchState : BaseGameState() {
         return timeLeft
     }
 
+    fun overtime() {
+        timeLeft += 600
+    }
+
     fun gracePeriodShield() {
         if (gameManager.activeMap.gracePeriodTicks <= 0) return
 

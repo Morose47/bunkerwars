@@ -14,6 +14,14 @@ commands:
   skip:
     description: Vote to skip parts of the game
     usage: Type /skip
+  surrender:
+    description: Vote to surrender
+    usage: Type /surrender
+    aliases: [resign, sur]
+  overtime:
+    description: Vote for 10 more minutes
+    usage: Type /overtime
+    aliases: [ot]
   mapmanager:
     description: Edit maps
     usage: Type /mm

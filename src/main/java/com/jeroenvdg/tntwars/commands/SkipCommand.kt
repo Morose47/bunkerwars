@@ -101,7 +101,7 @@ class SkipCommand : CommandHandler() {
                 GameManager.instance.activeMap.gracePeriodTicks = 100
             } else {
                 Bukkit.broadcast(
-                    Textial.bc.format("&cGrace period skip vote FAILED. (&p$yesVotes&r YES / &p$noVotes&r NO)")
+                    Textial.bc.format("&cGrace period skip vote FAILED. (&a$yesVotes&r YES &r/ &c$noVotes&r NO)")
                 )
                 // Set 60-second cooldown
                 cooldownEndTime = System.currentTimeMillis() + (60 * 1000)

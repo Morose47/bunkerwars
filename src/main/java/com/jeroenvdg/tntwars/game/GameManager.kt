@@ -93,6 +93,11 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         stateMachine.gotoState(MatchState::class.java)
         return true
     }
+
+    fun overtime() {
+        val state = stateMachine.activeState as? MatchState
+        state?.overtime()
+    }
     
     fun endMatch(matchEndReason: MatchEndReason): Boolean {
         SkipMap.instance.reset()

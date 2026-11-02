@@ -73,4 +73,28 @@ enum class MatchEndReason(val teamThatWon: Team?, val message: Component, val ti
         title = deserialize("&6\uD83E\uDDE8 &9&lBlue Team Won &6\uD83E\uDDE8"),
         subtitle = deserialize("&7Better luck next time, red, green, and yellow team")
     ),
+    BlueSurrendered(
+        teamThatWon = Team.Red,
+        message = Textial.deserialize("&cRed Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &c&lRed Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&9Blue Team &fsurrendered! 🏳️")
+    ),
+    RedSurrendered(
+        teamThatWon = Team.Blue,
+        message = Textial.deserialize("&9Blue Team &ahas won!"),
+        title = deserialize("&6\uD83E\uDDE8 &9&lBlue Team Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&cRed Team &fsurrendered! 🏳️")
+    ),
+    DefendersSurrendered(
+        teamThatWon = Team.Red,
+        message = Textial.deserialize("&cThe Attackers &ahave won!"),
+        title = deserialize("&6\uD83E\uDDE8 &c&lThe Attackers Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&9The Defenders &fsurrendered! 🏳️")
+    ),
+    AttackersSurrendered(
+        teamThatWon = Team.Blue,
+        message = Textial.deserialize("&9The Defenders &ahave won!"),
+        title = deserialize("&6\uD83E\uDDE8 &9&lThe Defenders Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&cThe Attackers &fsurrendered! 🏳️")
+    ),
 }

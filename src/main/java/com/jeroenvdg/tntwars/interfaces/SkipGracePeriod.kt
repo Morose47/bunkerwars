@@ -10,7 +10,6 @@ import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
-import com.jeroenvdg.tntwars.interfaces.GracePeriodSkipOption
 import kotlin.collections.set
 import org.bukkit.Material
 import org.bukkit.entity.Player
