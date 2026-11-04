@@ -6,6 +6,7 @@ import com.jeroenvdg.tntwars.TNTSpawnEvent
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
@@ -164,11 +165,25 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
         if (block !is org.bukkit.block.Dispenser) return
         if (blockState !is Dispenser) return
 
-        event.isCancelled = true
+        val isScavenge = GameManager.instance.activeGamemode is Scavenge
+        val hasAtLeastTwo = block.inventory.containsAtLeast(event.item, 2)
+        val hasAtLeastOne = block.inventory.containsAtLeast(event.item, 1)
 
-        if (!block.inventory.containsAtLeast(event.item, 2)) {
+        // For Scavenge, if there's only 1 item left, let Minecraft handle the dispense natively
+        // so it clears the slot completely without desyncing or duplicating.
+        if (isScavenge && hasAtLeastOne && !hasAtLeastTwo) {
+            // Allow vanilla to consume the last item naturally, but we still grab team/owner info
+            // to tag the entity on the next tick or via tracking, OR we can let it pass through.
             return
         }
+
+        // Standard custom multi-item safeguard for other modes or when > 1 item exists
+        if (!hasAtLeastTwo) {
+            event.isCancelled = true
+            return
+        }
+
+        event.isCancelled = true
 
         val owner = block.getOwner()
         var team = block.getTeam()

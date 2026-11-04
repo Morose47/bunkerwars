@@ -3,6 +3,7 @@ package com.jeroenvdg.tntwars.player.behaviours
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.player.PlayerBehaviour
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.services.playerSettings.DispenserPlaceAssistLevel
@@ -146,22 +147,24 @@ class PlayerDirectionalPlaceAssistBehaviour(user: TNTWarsPlayer) : PlayerBehavio
                 tntToAdd = map.tntCount
             }
 
-            if (isSand) {
-                while (tntToAdd > 0) {
-                    val stackSize = min(tntToAdd, 64)
-                    inv.addItem(ItemStack(Material.SAND, stackSize))
-                    tntToAdd -= stackSize
-                }
-            } else if (isMinecart) {
-                val item = ItemStack(Material.TNT_MINECART)
-                item.editMeta { it.setMaxStackSize(16) }
-                item.amount = 16
-                inv.addItem(item)
-            } else {
-                while (tntToAdd > 0) {
-                    val stackSize = min(tntToAdd, 64)
-                    inv.addItem(ItemStack(Material.TNT, stackSize))
-                    tntToAdd -= stackSize
+            if (GameManager.instance.activeGamemode !is Scavenge) {
+                if (isSand) {
+                    while (tntToAdd > 0) {
+                        val stackSize = min(tntToAdd, 64)
+                        inv.addItem(ItemStack(Material.SAND, stackSize))
+                        tntToAdd -= stackSize
+                    }
+                } else if (isMinecart) {
+                    val item = ItemStack(Material.TNT_MINECART)
+                    item.editMeta { it.setMaxStackSize(16) }
+                    item.amount = 16
+                    inv.addItem(item)
+                } else {
+                    while (tntToAdd > 0) {
+                        val stackSize = min(tntToAdd, 64)
+                        inv.addItem(ItemStack(Material.TNT, stackSize))
+                        tntToAdd -= stackSize
+                    }
                 }
             }
 

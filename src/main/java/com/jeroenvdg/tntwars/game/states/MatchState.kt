@@ -15,6 +15,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
+import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -365,6 +366,10 @@ class MatchState : BaseGameState() {
         if (activeGamemode is Siege) {
             Siege.instance?.giveWeapons(deathContext.user.bukkitPlayer)
             return
+        }
+
+        if (activeGamemode is Scavenge) {
+            Scavenge.instance?.giveMultitool(deathContext.user.bukkitPlayer)
         }
 
         if (activeGamemode is CoreDefense) {

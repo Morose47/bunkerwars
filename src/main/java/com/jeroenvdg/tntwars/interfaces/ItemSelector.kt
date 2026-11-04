@@ -25,6 +25,7 @@ import org.bukkit.persistence.PersistentDataType
 import kotlin.math.ceil
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.gamemodes.Attrition.Attrition
+import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.Team
 
 @Suppress("UnstableApiUsage")
@@ -61,6 +62,10 @@ class ItemSelector : IPlayerGUI {
             if (!Attrition.instance!!.canBuild) {
                 if (player_team?.team == Team.Blue) return
             }
+        }
+
+        if (gameMode is Scavenge) {
+            return
         }
 
         val items = config.items.filter { return@filter gameMode?.canAccessItem(player_team?.team, it) ?: true }

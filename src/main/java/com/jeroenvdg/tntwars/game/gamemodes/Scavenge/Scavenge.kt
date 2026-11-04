@@ -1,24 +1,50 @@
 package com.jeroenvdg.tntwars.game.gamemodes.Scavenge
 
 import com.jeroenvdg.minigame_utilities.Textial
-import com.jeroenvdg.tntwars.game.Gamemode
-import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
-import org.bukkit.Bukkit
-import org.bukkit.World
-import org.bukkit.event.EventHandler
 import com.jeroenvdg.minigame_utilities.intersects
-import org.bukkit.Material
-import com.jeroenvdg.tntwars.managers.mapManager.RegionType
-import com.sk89q.worldedit.math.BlockVector3
-import org.bukkit.block.BlockFace
-import kotlin.random.Random
-import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.minigame_utilities.makeItem
+import com.jeroenvdg.minigame_utilities.setDisplayName
+import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
-class Scavenge : Gamemode {
+import com.jeroenvdg.tntwars.game.Gamemode
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.managers.mapManager.RegionType
+import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.sk89q.worldedit.math.BlockVector3
+import io.papermc.paper.datacomponent.DataComponentTypes
+import io.papermc.paper.datacomponent.item.Tool
+import io.papermc.paper.registry.RegistryKey
+import io.papermc.paper.registry.keys.BlockTypeKeys
+import io.papermc.paper.registry.set.RegistrySet
+import kotlin.random.Random
+import net.kyori.adventure.util.TriState
+import org.bukkit.Bukkit
+import org.bukkit.Material
+import org.bukkit.World
+import org.bukkit.block.BlockFace
+import org.bukkit.block.ShulkerBox
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.block.Action
+import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockExplodeEvent
+import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.inventory.InventoryOpenEvent
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.inventory.ItemStack
+
+class Scavenge : Gamemode, Listener {
     companion object {
         var instance: Scavenge? = null
             private set
     }
+
+    data class ShulkerData(
+            val team: Team,
+            val rarity: ShulkerRarity,
+            var isPopulated: Boolean = false
+    )
 
     override val id = "Scavenge"
     override val displayName = "§b§lScavenge"
@@ -29,7 +55,7 @@ class Scavenge : Gamemode {
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
 
-    val shulkers = HashMap<BlockVector3, Team>()
+    val shulkers = HashMap<BlockVector3, ShulkerData>()
 
     private fun broadcastMatchRules() {
         val lines =
@@ -47,7 +73,7 @@ class Scavenge : Gamemode {
                         " &7 - &aLime &7shulker boxes are &aUncommon&7, they have dispensers, water buckets, levers, and redstone repeaters",
                         " &7 - &9Blue &7shulker boxes are &9Rare&7, they have fences, regular pistons, stone brick stairs, smooth stone slabs, iron chains, and ladders",
                         " &7 - &5Purple &7shulker boxes are &5Epic&7, they have soul sand, slime blocks, sticky pistons, observers, redstone comparators, redstone block and, sponges",
-                        " &7 - &eYellow &7shulker boxes are &eLegendary&7, they have TNT Minecarts, powered rail, activator rail, rails, and knockback spear",
+                        " &7 - &eYellow &7shulker boxes are &eLegendary&7, they have TNT Minecarts, rails, pre-filled dispensers, and knockback spear",
                         "",
                         " &6&l RESTOCK PERIODS",
                         " &7 - Every &e2 minutes &7the shulker boxes restock with more items",
@@ -76,10 +102,20 @@ class Scavenge : Gamemode {
         this.activeMap = map
         this.matchWorld = world
 
+        Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
+
         broadcastMatchRules()
+        spawn(30)
     }
 
     override fun onEnd() {
+        BlockBreakEvent.getHandlerList().unregister(this as Listener)
+        EntityExplodeEvent.getHandlerList().unregister(this as Listener)
+        BlockExplodeEvent.getHandlerList().unregister(this as Listener)
+        PlayerInteractEvent.getHandlerList().unregister(this as Listener)
+        InventoryOpenEvent.getHandlerList().unregister(this as Listener)
+
+        shulkers.clear()
         matchWorld = null
         activeMap = null
         if (instance == this) {
@@ -87,13 +123,258 @@ class Scavenge : Gamemode {
         }
     }
 
+    fun giveMultitool(player: Player) {
+        val item =
+                makeItem(Material.NETHERITE_PICKAXE) {
+                    named("&fMultitool")
+                    setLore {
+                        line("Can be used to quickly break")
+                        line(" every block in the game")
+                    }
+                }
+
+        item.setData(
+                DataComponentTypes.TOOL,
+                Tool.tool()
+                        .addRules(
+                                ItemStack(Material.NETHERITE_SHOVEL)
+                                                .getData(DataComponentTypes.TOOL)!!
+                                        .rules()
+                        )
+                        .addRules(
+                                ItemStack(Material.NETHERITE_AXE).getData(DataComponentTypes.TOOL)!!
+                                        .rules()
+                                        .map {
+                                            Tool.rule(
+                                                    it.blocks(),
+                                                    it.speed()?.times(2f) ?: 1f,
+                                                    it.correctForDrops()
+                                            )
+                                        }
+                        )
+                        .addRules(
+                                ItemStack(Material.NETHERITE_PICKAXE)
+                                                .getData(DataComponentTypes.TOOL)!!
+                                        .rules()
+                                        .map {
+                                            Tool.rule(
+                                                    it.blocks(),
+                                                    it.speed()?.times(3f) ?: 1f,
+                                                    it.correctForDrops()
+                                            )
+                                        }
+                        )
+                        .addRules(
+                                ItemStack(Material.SHEARS).getData(DataComponentTypes.TOOL)!!
+                                        .rules()
+                        )
+                        .addRule(
+                                Tool.rule(
+                                        RegistrySet.keySet(RegistryKey.BLOCK, BlockTypeKeys.COBWEB),
+                                        100f,
+                                        TriState.FALSE
+                                )
+                        )
+                        .defaultMiningSpeed(10f)
+                        .damagePerBlock(0)
+                        .build()
+        )
+
+        item.setDisplayName("&fMultitool")
+
+        if (!player.inventory.contains(Material.NETHERITE_PICKAXE)) player.inventory.addItem(item)
+    }
+
+    @EventHandler
+    fun onBlockBreak(event: BlockBreakEvent) {
+        val scavenge = instance ?: return
+        if (scavenge.matchWorld != event.block.world) return
+
+        val vec = BlockVector3.at(event.block.x, event.block.y, event.block.z)
+        if (scavenge.shulkers.containsKey(vec)) {
+            event.isCancelled = true
+        }
+    }
+
+    @EventHandler
+    fun onEntityExplode(event: EntityExplodeEvent) {
+        val scavenge = instance ?: return
+        if (scavenge.matchWorld != event.location.world) return
+
+        event.blockList().removeIf { block ->
+            val vec = BlockVector3.at(block.x, block.y, block.z)
+            scavenge.shulkers.containsKey(vec)
+        }
+    }
+
+    @EventHandler
+    fun onBlockExplode(event: BlockExplodeEvent) {
+        val scavenge = instance ?: return
+        if (scavenge.matchWorld != event.block.world) return
+
+        event.blockList().removeIf { block ->
+            val vec = BlockVector3.at(block.x, block.y, block.z)
+            scavenge.shulkers.containsKey(vec)
+        }
+    }
+
+    @EventHandler
+    fun onPlayerInteract(event: PlayerInteractEvent) {
+        if (event.action != Action.RIGHT_CLICK_BLOCK) return
+        val block = event.clickedBlock ?: return
+        val scavenge = instance ?: return
+        if (scavenge.matchWorld != block.world) return
+
+        val vec = BlockVector3.at(block.x, block.y, block.z)
+        if (scavenge.shulkers.containsKey(vec)) {
+            // Handled via InventoryOpenEvent
+        }
+    }
+
+    @EventHandler
+    fun onInventoryOpen(event: InventoryOpenEvent) {
+        val shulkerBox = event.inventory.holder as? ShulkerBox ?: return
+        val location = shulkerBox.location
+        if (location.world != matchWorld) return
+
+        val vec = BlockVector3.at(location.blockX, location.blockY, location.blockZ)
+        val data = shulkers[vec] ?: return
+
+        if (data.isPopulated) return
+
+        val inventory = event.inventory
+        val itemsToInclude = generateLootItemsFor(data.rarity)
+        val chosenSlots = mutableSetOf<Int>()
+
+        for (item in itemsToInclude) {
+            var slot = Random.nextInt(0, inventory.size)
+            var attempts = 0
+            while (!chosenSlots.add(slot) && attempts < 15) {
+                slot = Random.nextInt(0, inventory.size)
+                attempts++
+            }
+            inventory.setItem(slot, item)
+        }
+
+        data.isPopulated = true
+
+        val block = location.block
+        val state = block.state as? ShulkerBox
+        if (state != null) {
+            state.inventory.contents = inventory.contents
+            state.update(true, true)
+        }
+    }
+
+    enum class ShulkerRarity {
+        COMMON,
+        UNCOMMON,
+        RARE,
+        EPIC,
+        LEGENDARY;
+
+        companion object {
+            fun fromMaterial(material: Material): ShulkerRarity =
+                    when (material) {
+                        Material.WHITE_SHULKER_BOX -> COMMON
+                        Material.LIME_SHULKER_BOX -> UNCOMMON
+                        Material.BLUE_SHULKER_BOX -> RARE
+                        Material.PURPLE_SHULKER_BOX -> EPIC
+                        Material.YELLOW_SHULKER_BOX -> LEGENDARY
+                        else -> COMMON
+                    }
+        }
+    }
+
+    private fun generateLootItemsFor(rarity: ShulkerRarity): List<ItemStack> {
+        return when (rarity) {
+            ShulkerRarity.COMMON ->
+                    listOf(
+                            ItemStack(Material.TNT, Random.nextInt(8, 25)),
+                            ItemStack(Material.STONE_BRICKS, Random.nextInt(16, 49)),
+                            ItemStack(Material.REDSTONE, Random.nextInt(16, 49)),
+                            ItemStack(Material.REDSTONE_TORCH, Random.nextInt(8, 25))
+                    )
+            ShulkerRarity.UNCOMMON -> {
+                val list = mutableListOf(
+                        ItemStack(Material.DISPENSER, Random.nextInt(4, 13)),
+                        ItemStack(Material.WATER_BUCKET, 1),
+                        ItemStack(Material.LEVER, Random.nextInt(4, 13)),
+                        ItemStack(Material.REPEATER, Random.nextInt(4, 13))
+                )
+                list
+            }
+            ShulkerRarity.RARE ->
+                    listOf(
+                            ItemStack(Material.OAK_FENCE, Random.nextInt(8, 25)),
+                            ItemStack(Material.PISTON, Random.nextInt(4, 13)),
+                            ItemStack(Material.STONE_BRICK_STAIRS, Random.nextInt(8, 25)),
+                            ItemStack(Material.SMOOTH_STONE_SLAB, Random.nextInt(8, 25)),
+                            ItemStack(Material.IRON_CHAIN, Random.nextInt(8, 25)),
+                            ItemStack(Material.LADDER, Random.nextInt(8, 25))
+                    )
+            ShulkerRarity.EPIC ->
+                    listOf(
+                            ItemStack(Material.SOUL_SAND, Random.nextInt(8, 25)),
+                            ItemStack(Material.SLIME_BLOCK, Random.nextInt(4, 13)),
+                            ItemStack(Material.STICKY_PISTON, Random.nextInt(4, 13)),
+                            ItemStack(Material.OBSERVER, Random.nextInt(4, 13)),
+                            ItemStack(Material.COMPARATOR, Random.nextInt(4, 13)),
+                            ItemStack(Material.REDSTONE_BLOCK, Random.nextInt(2, 7)),
+                            ItemStack(Material.SPONGE, Random.nextInt(2, 7))
+                    )
+            ShulkerRarity.LEGENDARY -> {
+                val list =
+                        mutableListOf<ItemStack>(
+                                ItemStack(Material.TNT_MINECART, Random.nextInt(2, 5)),
+                                ItemStack(Material.RAIL, Random.nextInt(8, 25)),
+                                ItemStack(Material.POWERED_RAIL, Random.nextInt(4, 13)),
+                                ItemStack(Material.ACTIVATOR_RAIL, Random.nextInt(4, 13)),
+                                ItemStack(Material.DETECTOR_RAIL, Random.nextInt(4, 13))
+                        )
+                // Add a randomized number of pre-filled dispensers (1 to 3) containing a stack of TNT each
+                val dispenserCount = Random.nextInt(1, 4)
+                for (i in 0 until dispenserCount) {
+                    val dispItem = ItemStack(Material.DISPENSER, 1)
+                    val meta = dispItem.itemMeta as? org.bukkit.inventory.meta.BlockStateMeta
+                    if (meta != null) {
+                        val dispState = meta.blockState as? org.bukkit.block.Dispenser
+                        if (dispState != null) {
+                            dispState.inventory.addItem(ItemStack(Material.TNT, 64))
+                            meta.blockState = dispState
+                            dispItem.setItemMeta(meta)
+                        }
+                    }
+                    list.add(dispItem)
+                }
+                // Knockback spear item
+                val spear =
+                        ItemStack(Material.WOODEN_SPEAR).apply {
+                            itemMeta =
+                                    itemMeta?.apply {
+                                        setDisplayName("§eWooden Spear")
+                                        addEnchant(
+                                                org.bukkit.enchantments.Enchantment.KNOCKBACK,
+                                                2,
+                                                true
+                                        )
+                                    }
+                        }
+                list.add(spear)
+                list
+            }
+        }
+    }
+
     private fun spawn(perTeam: Int) {
         if (matchWorld == null) return
 
         val map = GameManager.instance.activeMap
-        val protected = map.getMapData().regions.filter { it.type == RegionType.Protected || it.type == RegionType.Wall }
+        val protected =
+                map.getMapData().regions.filter {
+                    it.type == RegionType.Protected || it.type == RegionType.Wall
+                }
         val spawns = map.spawns.values.flatten()
-        val shulkerTypes = listOf(Material.WHITE_SHULKER_BOX, Material.BLUE_SHULKER_BOX, Material.PURPLE_SHULKER_BOX, Material.YELLOW_SHULKER_BOX)
 
         for (team in listOf(Team.Red, Team.Blue)) {
             val region = map.teamRegions[team] ?: continue
@@ -103,28 +384,49 @@ class Scavenge : Gamemode {
             val top = minOf(max.blockY, matchWorld!!.maxHeight - 1)
             if (bottom > top) continue
 
+            val commonCount = Math.round(perTeam * 0.45f)
+            val uncommonCount = Math.round(perTeam * 0.25f)
+            val rareCount = Math.round(perTeam * 0.15f)
+            val epicCount = Math.round(perTeam * 0.10f)
+            val legendaryCount =
+                    (perTeam - (commonCount + uncommonCount + rareCount + epicCount)).coerceAtLeast(
+                            0
+                    ) + 1
+
+            val teamShulkerPool =
+                    mutableListOf<Material>().apply {
+                        addAll(List(commonCount) { Material.WHITE_SHULKER_BOX })
+                        addAll(List(uncommonCount) { Material.LIME_SHULKER_BOX })
+                        addAll(List(rareCount) { Material.BLUE_SHULKER_BOX })
+                        addAll(List(epicCount) { Material.PURPLE_SHULKER_BOX })
+                        addAll(List(legendaryCount) { Material.YELLOW_SHULKER_BOX })
+                    }
+
+            teamShulkerPool.shuffle()
+
             var placed = 0
             val columns = HashSet<Pair<Int, Int>>()
-            // Bound the work for sparse/empty maps; never scan the entire region volume.
+
             for (attempt in 0 until perTeam * 30) {
-                if (placed >= perTeam) break
+                if (placed >= perTeam || teamShulkerPool.isEmpty()) break
                 val x = Random.nextInt(min.blockX, max.blockX + 1)
                 val z = Random.nextInt(min.blockZ, max.blockZ + 1)
                 if (!columns.add(x to z)) continue
 
-                // Pick a random starting height instead of always using the highest block
                 val startY = Random.nextInt(bottom, top + 1)
 
                 for (y in startY downTo bottom) {
                     val block = matchWorld!!.getBlockAt(x, y, z)
-                    if (!block.type.isAir || !block.getRelative(BlockFace.DOWN).type.isSolid) continue
+                    if (!block.type.isAir || !block.getRelative(BlockFace.DOWN).type.isSolid)
+                            continue
                     if (protected.any { it.region?.intersects(block.location) == true }) break
                     if (spawns.any { it.distanceSquared(block.location) < 9 }) break
-                    if (map.teamRegions.any { it.key != team && it.value.intersects(block.location) }) break
+                    if (map.teamRegions.any {
+                                it.key != team && it.value.intersects(block.location)
+                            }
+                    )
+                            break
 
-                    // 3x3 Flat Surface Check:
-                    // If all 9 blocks below are solid AND all 9 blocks at/above are air/replaceable,
-                    // it's a flat surface (plateau), so we skip it.
                     var isFlat = true
                     for (dx in -1..1) {
                         for (dz in -1..1) {
@@ -141,12 +443,16 @@ class Scavenge : Gamemode {
                         }
                         if (!isFlat) break
                     }
-                    if (isFlat) break // Skip flat surfaces, keep edges/cliffs/staircases
+                    if (isFlat) break
 
-                    // Spawn a random type of SHULKER_BOX
-                    val shulkerType = shulkerTypes.random()
+                    val shulkerType = teamShulkerPool.removeAt(teamShulkerPool.lastIndex)
+
                     block.setType(shulkerType, false)
-                    shulkers[BlockVector3.at(x, y, z)] = team
+
+                    val rarity = ShulkerRarity.fromMaterial(shulkerType)
+                    val targetVector = BlockVector3.at(x, y, z)
+                    shulkers[targetVector] = ShulkerData(team, rarity, isPopulated = false)
+
                     placed++
                     break
                 }

@@ -11,6 +11,8 @@ import com.jeroenvdg.tntwars.player.behaviours.PlayerRotateFenceBehaviour
 import com.jeroenvdg.tntwars.player.states.playerGameStates.PlayerGamePlayingState
 import com.jeroenvdg.tntwars.player.states.playerGameStates.PlayerGameRespawningState
 import com.jeroenvdg.tntwars.player.states.playerGameStates.PlayerGameStateMachine
+import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import org.bukkit.Bukkit
 
 class ClassicGameContext(private val user: TNTWarsPlayer, private val stateMachine: PlayerGameStateMachine) : IPlayerGameContext {
@@ -44,13 +46,16 @@ class ClassicGameContext(private val user: TNTWarsPlayer, private val stateMachi
     }
 
     override fun onInventoryReset() {
-        if (!user.settings.offhandSelector) {
+        if (!user.settings.offhandSelector && GameManager.instance.activeGamemode !is Scavenge) {
             player.inventory.setItem(8, ItemSelector.item)
         }
     }
 
     private fun enableBehaviours() {
-        infinteBucketBehaviour.activate()
+        if (GameManager.instance.activeGamemode !is Scavenge) {
+            infinteBucketBehaviour.activate()
+        }
+
         dispenserDirectionalPlaceAssistBehaviour.activate()
         if (user.settings.offhandSelector) { offHandSelectorBehaviour.activate() }
         if (user.settings.rotateFence) { rotateFenceBehaviour.activate() }

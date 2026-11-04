@@ -66,7 +66,7 @@ class OvertimeCommand : CommandHandler() {
         isVoting = true
         Overtime.instance.votes.clear()
 
-        val activePlayers = PlayerManager.instance.findUsersInTeam(player.team)
+        val activePlayers = PlayerManager.instance.findUsersInTeam(Team.Blue) + PlayerManager.instance.findUsersInTeam(Team.Red)
         activePlayers.forEach { user -> Overtime.open(user.bukkitPlayer) }
 
         Bukkit.getScheduler().runTaskLater(TNTWars.instance, Runnable {

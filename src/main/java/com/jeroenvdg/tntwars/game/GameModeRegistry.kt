@@ -7,6 +7,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Attrition.Attrition
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
+import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 
 
 object GamemodeRegistry {
@@ -21,6 +22,7 @@ object GamemodeRegistry {
         register("Quad Chaos") { QuadChaos() }
         register("Attrition") { Attrition() }
         register("Turf Wars") { TurfWars() }
+        register("Scavenge") { Scavenge() }
     }
 
     fun register(id: String, factory: () -> Gamemode) {
