@@ -17,6 +17,8 @@ import org.bukkit.block.data.Directional
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.inventory.ItemStack
 import kotlin.math.min
+import io.papermc.paper.datacomponent.DataComponentTypes
+import io.papermc.paper.datacomponent.item.SulfurCubeContent
 
 class PlayerDirectionalPlaceAssistBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
     override fun onActivate() {
@@ -35,7 +37,8 @@ class PlayerDirectionalPlaceAssistBehaviour(user: TNTWarsPlayer) : PlayerBehavio
         val specialBlocks = setOf(
             Material.YELLOW_CONCRETE, 
             Material.RED_CONCRETE, 
-            Material.WHITE_CONCRETE
+            Material.WHITE_CONCRETE,
+            Material.SULFUR
         )
             
         val itemType = itemInHand.type
@@ -128,6 +131,7 @@ class PlayerDirectionalPlaceAssistBehaviour(user: TNTWarsPlayer) : PlayerBehavio
             // --- NAMING EVALUATION ---
             val isSand = itemType == Material.YELLOW_CONCRETE || itemDisplayName == Textial.deserialize("&eSand Dispenser")
             val isMinecart = itemType == Material.RED_CONCRETE || itemDisplayName == Textial.deserialize("&cTNT Minecart Dispenser")
+            val isSulfur = itemType == Material.SULFUR || itemDisplayName == Textial.deserialize("&eSulfur Cube Dispenser")
 
             if (isSand) {
                 blockState.customName(Textial.deserialize("&eSand Dispenser"))
@@ -159,6 +163,12 @@ class PlayerDirectionalPlaceAssistBehaviour(user: TNTWarsPlayer) : PlayerBehavio
                     item.editMeta { it.setMaxStackSize(16) }
                     item.amount = 16
                     inv.addItem(item)
+                } else if (isSulfur) {
+                    while (tntToAdd > 0) {
+                        val stackSize = min(tntToAdd, 64)
+                        inv.addItem(ItemStack(Material.SULFUR_CUBE_SPAWN_EGG, stackSize))
+                        tntToAdd -= stackSize
+                    }
                 } else {
                     while (tntToAdd > 0) {
                         val stackSize = min(tntToAdd, 64)

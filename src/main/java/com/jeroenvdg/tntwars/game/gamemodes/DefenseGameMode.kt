@@ -67,8 +67,13 @@ abstract class DefenseGameMode : Gamemode, Listener {
             )
 
     override fun canAccessItem(team: Team?, item: Material): Boolean {
-        if (item == Material.TNT_MINECART || item == Material.RED_CONCRETE || item == Material.TNT
-        ) {
+        val forbiddenItems = listOf(
+            Material.TNT_MINECART,
+            Material.RED_CONCRETE, 
+            Material.SULFUR_CUBE_SPAWN_EGG,
+            Material.SULFUR
+        )
+        if (item in forbiddenItems) {
             return team != Team.Blue
         }
         return true

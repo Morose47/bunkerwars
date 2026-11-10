@@ -40,6 +40,11 @@ import org.bukkit.event.entity.ItemSpawnEvent
 import org.bukkit.plugin.Plugin
 import org.bukkit.util.Vector
 import kotlin.math.round
+import org.bukkit.event.player.PlayerInteractEvent
+import io.papermc.paper.datacomponent.DataComponentTypes
+import io.papermc.paper.datacomponent.item.SulfurCubeContent
+import org.bukkit.inventory.ItemStack
+
 
 @Suppress("UnstableApiUsage")
 class TNTSpawnListener(val plugin: Plugin) : Listener {
@@ -54,6 +59,7 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
     @EventHandler
     private fun onBlockDispense(event: BlockDispenseEvent) {
         val dispensedItem = event.item
+
         if (dispensedItem.type == Material.TNT) {
             if (event.velocity.x == round(event.velocity.x)) {
                 event.isCancelled = true
@@ -67,6 +73,10 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
         }
         if (dispensedItem.type == Material.TNT_MINECART) {
             handleTNTMinecartDispense(event)
+        }
+
+        if (dispensedItem.type == Material.SULFUR_CUBE_SPAWN_EGG) {
+            handleSulfurCubeDispense(event)
         }
     }
 
@@ -124,6 +134,34 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
     }
 
     @EventHandler
+    fun onPlayerInteract(event: PlayerInteractEvent) {
+        if (!event.action.isRightClick) return
+        val item = event.item ?: return
+        if (item.type != Material.SULFUR_CUBE_SPAWN_EGG) return
+
+        val player = PlayerManager.instance.get(event.player) ?: return
+        val clickedBlock = event.clickedBlock ?: return
+        
+        // Calculate the exact target block where the bucket contents empty
+        val targetBlock = clickedBlock.getRelative(event.blockFace)
+
+        event.isCancelled = true
+
+        val sulfurCube = targetBlock.location.world.spawn(targetBlock.location, SulfurCube::class.java)
+        sulfurCube.setEquipped(ItemStack(Material.TNT, 1))
+
+        sulfurCube.setOwner(player.bukkitPlayer.uniqueId.toString())
+        sulfurCube.setTeam(player.team)
+        
+        // Remove only 1 from the stack in hand
+        if (item.amount > 1) {
+            item.amount -= 1
+        } else {
+            player.bukkitPlayer.inventory.setItem(event.hand ?: org.bukkit.inventory.EquipmentSlot.HAND, null)
+        }
+    }
+
+    @EventHandler
     private fun onEntitySpawn(event: EntitySpawnEvent) {
         val entity = event.entity
 
@@ -141,20 +179,10 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
         if (owner != null) entity.setOwner(owner)
         if (team != null) entity.setTeam(team)
     }
-
     
     @EventHandler
     fun onMinecartPlace(event: EntityPlaceEvent) {
-        println(event.entity)
         if (event.entityType == EntityType.TNT_MINECART) {
-            val player = event.player?.let { PlayerManager.instance.get(it) }
-            val entity = event.entity
-            if (player != null) entity.setOwner(player.bukkitPlayer)
-            if (player != null) entity.setTeam(player.team)
-            println("minecart placed!")
-        }
-
-        if (event.entityType == EntityType.SULFUR_CUBE) {
             val player = event.player?.let { PlayerManager.instance.get(it) }
             val entity = event.entity
             if (player != null) entity.setOwner(player.bukkitPlayer)
@@ -186,15 +214,10 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
         val hasAtLeastTwo = block.inventory.containsAtLeast(event.item, 2)
         val hasAtLeastOne = block.inventory.containsAtLeast(event.item, 1)
 
-        // For Scavenge, if there's only 1 item left, let Minecraft handle the dispense natively
-        // so it clears the slot completely without desyncing or duplicating.
         if (isScavenge && hasAtLeastOne && !hasAtLeastTwo) {
-            // Allow vanilla to consume the last item naturally, but we still grab team/owner info
-            // to tag the entity on the next tick or via tracking, OR we can let it pass through.
             return
         }
 
-        // Standard custom multi-item safeguard for other modes or when > 1 item exists
         if (!hasAtLeastTwo) {
             event.isCancelled = true
             return
@@ -232,14 +255,9 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
         if (block !is org.bukkit.block.Dispenser) return
         if (blockState !is Dispenser) return
 
-        // 🎯 1. Find the block directly in front of the dispenser's face
         val facingBlock = block.block.getRelative(blockState.facing)
 
-        // 🎯 2. Check if it's a full solid block (e.g., Obsidian, Cobblestone, Wood Planks,
-        // Concrete)
-        // Slabs, Fence Gates, Walls, Trapdoors, Water, and Air will bypass this check completely!
         if (facingBlock.type.isSolid && facingBlock.type.isOccluding) {
-            // Cancel the dispense so it doesn't shoot the sand as a vanilla item drop
             event.isCancelled = true
             return
         }
@@ -282,5 +300,34 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
         val entity = loc.world.spawn(loc, ExplosiveMinecart::class.java)
         if (owner != null) entity.setOwner(owner)
         if (team != null) entity.setTeam(team)
+    }
+
+    private fun handleSulfurCubeDispense(event: BlockDispenseEvent) {
+        val blockState = event.block.state.blockData
+        val block = event.block.state
+        if (block !is org.bukkit.block.Dispenser) return
+        if (blockState !is Dispenser) return
+
+        event.isCancelled = true
+        if (!block.inventory.containsAtLeast(event.item, 2)) {
+            return
+        }
+
+        val owner = block.getOwner()
+        var team = block.getTeam()
+
+        if (team == null) {
+            team = tryGetTeam(block.location)
+            if (team != null) block.setTeam(team)
+        }
+
+        val loc = block.location.add(blockState.facing.direction)
+        block.inventory.removeItem(event.item)
+        loc.add(Vector(.5, 0.0, .5))
+        val sulfurCube = loc.world.spawn(loc, SulfurCube::class.java)
+        sulfurCube.setEquipped(ItemStack(Material.TNT, 1))
+
+        if (owner != null) sulfurCube.setOwner(owner)
+        if (team != null) sulfurCube.setTeam(team)        
     }
 }

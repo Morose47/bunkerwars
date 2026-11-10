@@ -108,6 +108,18 @@ class PlayerDeathHelper {
                 return PlayerDeathContext(DeathReason.Void, user, msg, null)
             }
 
+            lastDamagedIsVoid && lastDamagedUser?.team == user.team && lastDamageByEnemyWasRecent -> {
+                val msg =
+                        Component.text()
+                                .append(myName)
+                                .append(
+                                        Component.text(" was knocked into the void by their teammate ")
+                                                .color(Textial.Gray.color)
+                                )
+                                .append(enemyName)
+                                .build()
+                return PlayerDeathContext(DeathReason.Void, user, msg, lastDamagedUser)
+            }
             // --- FALL DAMAGE DEATHS ---
             lastDamagedIsFall && lastDamagedIsByEnemy && lastDamageByEnemyWasRecent -> {
                 val msg =

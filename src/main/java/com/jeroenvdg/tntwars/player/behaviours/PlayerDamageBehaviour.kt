@@ -109,7 +109,7 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
             if (attacker != null) {
                 if (attacker == player) {
                     lastDamagedSelf.set(true)
-                } else if (team != user.team) {
+                } else {
                     lastDamagedPlayerRecent.set(true)
                     lastDamagedPlayer.set(attacker.uniqueId.toString())
                 }
