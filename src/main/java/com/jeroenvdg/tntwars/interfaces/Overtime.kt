@@ -7,9 +7,11 @@ import com.jeroenvdg.minigame_utilities.gui.player
 import com.jeroenvdg.minigame_utilities.gui.slots.addButton
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.player.PlayerManager
 import kotlin.collections.set
 import org.bukkit.Material
 import org.bukkit.entity.Player
@@ -146,7 +148,8 @@ class Overtime : IPlayerGUI {
     }
 
     private fun getVoteCount(player: Player): Int {
-        var value = 1
+        val tntWarsPlayer = PlayerManager.instance.get(player)
+        var value = if (tntWarsPlayer?.team == Team.Blue && GameManager.instance.activeGamemode is DefenseGameMode) 2 else 1
 
         for (permission in
                 player.effectivePermissions.filter {

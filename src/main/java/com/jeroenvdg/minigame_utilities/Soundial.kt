@@ -26,6 +26,9 @@ enum class Soundial {
     VillagerNo("entity.villager.no"),
     WitherDeath("entity.wither.death"),
     CoreBreak("block.anvil.land"),
+    SweepAttack("entity.player.attack.sweep"),
+    LevelUp("entity.player.levelup"),
+    PlayerDeath("entity.player.death"),
 
     Success(Pling),
     Fail(VillagerNo),
@@ -33,6 +36,9 @@ enum class Soundial {
     MatchStarted(Horn1),
     MatchEnded(DragonGrowl),
     TeamEliminated(WitherDeath),
+    TookFlag(SweepAttack),
+    CapturedFlag(LevelUp),
+    DiedWithFlag(PlayerDeath),
     UIOpen(Harp),
     UIClick(Hat),
     UIFail(VillagerNo);

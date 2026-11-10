@@ -39,10 +39,19 @@ class OvertimeCommand : CommandHandler() {
             return
         }
 
-        if (GameManager.instance.activeMap.startedTime <= 0) {
+        if (GameManager.instance.getTimeLeft() <= 0) {
             sender.sendMessage(
                     data.format(
                             "There is either no game or it already ended"
+                    )
+            )
+            return
+        }
+
+        if (GameManager.instance.getTimeLeft() > 300) {
+            sender.sendMessage(
+                    data.format(
+                            "You can only call for overtime if there is at least 5 minutes of match time left!"
                     )
             )
             return
@@ -72,7 +81,7 @@ class OvertimeCommand : CommandHandler() {
         Bukkit.getScheduler().runTaskLater(TNTWars.instance, Runnable {
 
             // Make sure grace period didn't naturally end during the vote
-            if (GameManager.instance.activeMap.startedTime <= 0) {
+            if (GameManager.instance.getTimeLeft() <= 0) {
                 isVoting = false
                 Overtime.instance.votes.clear()
                 return@Runnable

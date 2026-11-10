@@ -5,6 +5,7 @@ import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
+import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
 import com.jeroenvdg.tntwars.player.PlayerManager
 import me.clip.placeholderapi.expansion.PlaceholderExpansion
 import org.bukkit.entity.Player
@@ -69,6 +70,8 @@ class PlaceholderAPI(val plugin: Plugin) : PlaceholderExpansion() {
         placeholders["blue_core_status"] = { CoreDefense.instance?.coreManager?.blueCore?.getStatus() ?: "&4&lDESTROYED" }
         placeholders["red_core_status"] = { CoreDefense.instance?.coreManager?.redCore?.getStatus() ?: "&4&lDESTROYED" }
         placeholders["siege_core_status"] = { Siege.instance?.blueCore?.getStatus() ?: "&4&lDESTROYED"}
+        placeholders["ctf_blue_flags"] = { CTF.instance?.getCapturedFlagsString(Team.Blue) ?: "0/0"}
+        placeholders["ctf_red_flags"] = { CTF.instance?.getCapturedFlagsString(Team.Red) ?: "0/0"}
     }
 
     private fun formatTime(seconds: Int): String {

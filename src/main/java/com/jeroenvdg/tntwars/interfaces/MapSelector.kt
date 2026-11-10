@@ -63,6 +63,9 @@ class MapSelector : IPlayerGUI {
             "Quad Chaos" to Material.NETHER_STAR,
             "Attrition" to Material.SHIELD,
             "TNTWars" to Material.TNT,
+            "Turf Wars" to Material.GLASS,
+            "Scavenge" to Material.CHEST,
+            "Capture the Flag" to Material.RED_BANNER,
             "Test Round" to null
         )
 

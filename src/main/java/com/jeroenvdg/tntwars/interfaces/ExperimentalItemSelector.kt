@@ -17,6 +17,9 @@ import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
 import kotlin.math.ceil
+import io.papermc.paper.datacomponent.DataComponentTypes
+import io.papermc.paper.datacomponent.item.SulfurCubeContent
+
 
 import com.jeroenvdg.tntwars.game.GameManager
 
@@ -112,6 +115,13 @@ class ExperimentalItemSelector : IPlayerGUI {
                             it.setMaxStackSize(16)
                         }
 
+                        item.amount = 16
+                    } else if(material == Material.SULFUR_CUBE_BUCKET) {
+                        item.editMeta {
+                            it.setMaxStackSize(16)
+                        }
+                        
+                        item.setData(DataComponentTypes.SULFUR_CUBE_CONTENT, SulfurCubeContent.sulfurCubeContent(ItemStack(Material.TNT, 1)))
                         item.amount = 16
                     }
 

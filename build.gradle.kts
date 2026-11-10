@@ -5,9 +5,9 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 plugins {
-    kotlin("jvm") version "2.3.20-Beta1"
+    kotlin("jvm") version "2.3.21"
     kotlin("plugin.serialization") version "1.9.10"
-    id("com.gradleup.shadow") version "8.3.0"
+    id("com.gradleup.shadow") version "9.3.1"
     id("xyz.jpenilla.run-paper") version "2.3.1"
     `java-library`
     `maven-publish`
@@ -46,7 +46,7 @@ dependencies {
     implementation(libs.com.zaxxer.hikaricp)
     testImplementation(libs.org.jetbrains.kotlin.kotlin.test)
     compileOnly(libs.me.clip.placeholderapi)
-    compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    compileOnly("io.papermc.paper:paper-api:26.2.build.+")
     compileOnly(libs.com.fastasyncworldedit.fastasyncworldedit.bukkit)
     compileOnly(libs.com.fastasyncworldedit.fastasyncworldedit.core)
     compileOnly("org.jetbrains.kotlin:kotlin-stdlib")
@@ -55,7 +55,7 @@ dependencies {
 group = "com.jeroenvdg"
 version = "3.5.0"
 description = "BunkerWars"
-java.sourceCompatibility = JavaVersion.VERSION_21
+java.sourceCompatibility = JavaVersion.VERSION_25
 
 tasks.withType<JavaCompile>() {
     options.encoding = "UTF-8"
@@ -70,7 +70,7 @@ tasks.shadowJar {
     mergeServiceFiles() // viktigt för Bukkit
 }
 
-val targetJavaVersion = 21
+val targetJavaVersion = 25
 kotlin {
     jvmToolchain(targetJavaVersion)
 }

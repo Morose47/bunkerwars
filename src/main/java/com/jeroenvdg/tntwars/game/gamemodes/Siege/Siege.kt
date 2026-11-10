@@ -175,8 +175,8 @@ class Siege : DefenseGameMode() {
                     meta.isUnbreakable = true
                 }
 
-        val fsteel =
-                makeItem(Material.FLINT_AND_STEEL) {
+        val rod =
+                makeItem(Material.FISHING_ROD) {
                     withPersistentData(
                             GenericItemListener.droppableKey,
                             PersistentDataType.BOOLEAN,
@@ -188,7 +188,7 @@ class Siege : DefenseGameMode() {
         if (!player.inventory.contains(Material.STONE_SWORD)) player.inventory.addItem(sword)
         if (!player.inventory.contains(Material.BOW)) player.inventory.addItem(bow)
         if (!player.inventory.contains(Material.WOODEN_SPEAR)) player.inventory.addItem(spear)
-        if (!player.inventory.contains(Material.FLINT_AND_STEEL)) player.inventory.addItem(fsteel)
+        if (!player.inventory.contains(Material.FISHING_ROD)) player.inventory.addItem(rod)
 
         // --- 2. CONSUMABLES (Off-hand priority refilling & main inventory cleanup) ---
 

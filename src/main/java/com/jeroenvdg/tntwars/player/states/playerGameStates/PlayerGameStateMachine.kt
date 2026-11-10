@@ -24,6 +24,7 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.persistence.PersistentDataType
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
+import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
 
 class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
 
@@ -39,12 +40,12 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
     }
 
     fun applyArmor() {
-        player.inventory.chestplate = createArmorItem(Material.LEATHER_CHESTPLATE)
-        player.inventory.leggings = createArmorItem(Material.LEATHER_LEGGINGS)
-        player.inventory.boots = createArmorItem(Material.LEATHER_BOOTS)
+        player.inventory.setChestplate(createArmorItem(Material.LEATHER_CHESTPLATE))
+        player.inventory.setLeggings(createArmorItem(Material.LEATHER_LEGGINGS))
+        player.inventory.setBoots(createArmorItem(Material.LEATHER_BOOTS))
 
-        if (GameManager.instance.activeGamemode is Siege) {
-            player.inventory.helmet = createArmorItem(Material.LEATHER_HELMET)
+        if (GameManager.instance.activeGamemode is Siege || GameManager.instance.activeGamemode is CTF) {
+            player.inventory.setHelmet(createArmorItem(Material.LEATHER_HELMET))
         }
     }
 
@@ -144,7 +145,7 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
                 }
             }
 
-            if (GameManager.instance.activeGamemode is Siege && material == Material.LEATHER_HELMET) {
+            if ((GameManager.instance.activeGamemode is Siege || GameManager.instance.activeGamemode is CTF) && material == Material.LEATHER_HELMET) {
                 meta.addEnchant(Enchantment.PROJECTILE_PROTECTION, 1, true)
             }
         }

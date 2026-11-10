@@ -15,6 +15,8 @@ import java.util.HashMap
 import org.bukkit.entity.Player
 import org.bukkit.Bukkit
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 
 
 class SurrenderCommand : CommandHandler() {
@@ -30,6 +32,15 @@ class SurrenderCommand : CommandHandler() {
 
     private fun surrenderVote(data: CommandData, sender: Player) {
         val player = PlayerManager.instance.get(sender)
+        if (GameManager.instance.activeGamemode is TestRound || GameManager.instance.activeGamemode is QuadChaos) {
+            sender.sendMessage(
+                    data.format(
+                            "This gamemode does not support team surrender"
+                    )
+            )
+            return
+        }
+        
         if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
             sender.sendMessage(
                     data.format(
@@ -47,6 +58,7 @@ class SurrenderCommand : CommandHandler() {
             )
             return
         }
+
 
         if (isVoting) {
             TeamSurrender.open(sender)

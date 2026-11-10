@@ -28,6 +28,7 @@ import org.bukkit.block.data.type.Dispenser
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.FallingBlock
 import org.bukkit.entity.TNTPrimed
+import org.bukkit.entity.SulfurCube
 import org.bukkit.entity.minecart.ExplosiveMinecart
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -38,6 +39,7 @@ import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.entity.ItemSpawnEvent
 import org.bukkit.plugin.Plugin
 import org.bukkit.util.Vector
+import kotlin.math.round
 
 @Suppress("UnstableApiUsage")
 class TNTSpawnListener(val plugin: Plugin) : Listener {
@@ -53,6 +55,11 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
     private fun onBlockDispense(event: BlockDispenseEvent) {
         val dispensedItem = event.item
         if (dispensedItem.type == Material.TNT) {
+            if (event.velocity.x == round(event.velocity.x)) {
+                event.isCancelled = true
+                return
+            }
+
             handleTNTDispense(event)
         }
         if (dispensedItem.type == Material.SAND) {
@@ -119,6 +126,7 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
     @EventHandler
     private fun onEntitySpawn(event: EntitySpawnEvent) {
         val entity = event.entity
+
         if (entity !is TNTPrimed) return
         val location = entity.location.toCenterLocation().toBlock()
 
@@ -134,14 +142,23 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
         if (team != null) entity.setTeam(team)
     }
 
+    
     @EventHandler
     fun onMinecartPlace(event: EntityPlaceEvent) {
+        println(event.entity)
         if (event.entityType == EntityType.TNT_MINECART) {
             val player = event.player?.let { PlayerManager.instance.get(it) }
             val entity = event.entity
             if (player != null) entity.setOwner(player.bukkitPlayer)
             if (player != null) entity.setTeam(player.team)
             println("minecart placed!")
+        }
+
+        if (event.entityType == EntityType.SULFUR_CUBE) {
+            val player = event.player?.let { PlayerManager.instance.get(it) }
+            val entity = event.entity
+            if (player != null) entity.setOwner(player.bukkitPlayer)
+            if (player != null) entity.setTeam(player.team)
         }
     }
 

@@ -8,6 +8,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Attrition.Attrition
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
+import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
 
 
 object GamemodeRegistry {
@@ -23,6 +24,7 @@ object GamemodeRegistry {
         register("Attrition") { Attrition() }
         register("Turf Wars") { TurfWars() }
         register("Scavenge") { Scavenge() }
+        register("Capture the Flag") { CTF() }
     }
 
     fun register(id: String, factory: () -> Gamemode) {

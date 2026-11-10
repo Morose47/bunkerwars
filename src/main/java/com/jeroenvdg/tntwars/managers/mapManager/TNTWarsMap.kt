@@ -41,6 +41,9 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     var siegeMatchTime: Int = 1800
     val siegeTeams = mutableMapOf<Team, MapTeamData>()
 
+    val ctfFlagPosts = mutableMapOf<Team, MapTeamData>()
+    val ctfFlags = mutableMapOf<Team, MutableList<LocationLike>>()
+
     init {
         loadFromConfig()
     }
@@ -137,6 +140,34 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             }
         }
 
+        if (isCTF()) {
+            val ctfSection = section.getConfigurationSection("ctf")
+
+            if (ctfSection != null) {
+                for (team in validTeams) {
+                    if (!team.isGameTeam) continue
+                    val teamSection = ctfSection.getConfigurationSection("ctf_${team.name}") ?: ctfSection.createSection("ctf_${team.name}")
+
+                    // 1. Load the flag post data (teamRegion)
+                    ctfFlagPosts[team] = MapTeamData()
+                    ctfFlagPosts[team]!!.loadFromConfig(teamSection)
+
+                    // 2. Load all indexed flags matching the saving format: ${team.name}_Flag_$index
+                    val flagList = mutableListOf<LocationLike>()
+                    var index = 0
+                    while (teamSection.contains("${team.name}_Flag_$index")) {
+                        val flagLoc = teamSection.getLocationLike("${team.name}_Flag_$index")
+                        if (flagLoc != null) {
+                            flagList.add(flagLoc)
+                        }
+                        index++
+                    }
+                    
+                    ctfFlags[team] = flagList
+                }
+            }
+        }
+
         // Must be last step!!
         enabled = section.getBoolean("enabled")
     }
@@ -201,6 +232,41 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             managedWorld.world!!.spawnLocation = teams[Team.Spectator]!!.spawnLikeList.first().toLocation(managedWorld.world!!)
         }
 
+        if (isCTF()) {
+            val ctfSection = section.getConfigurationSection("ctf") ?: section.createSection("ctf")
+            
+            for (team in listOf(Team.Blue, Team.Red)) {
+                val teamSection = ctfSection.getConfigurationSection("ctf_${team.name}")
+                if (teamSection != null) {
+                    for (key in teamSection.getKeys(false)) {
+                        if (key.contains("_Flag_")) {
+                            teamSection.set(key, null)
+                        }
+                    }
+                }
+            }
+
+            if (ctfFlags.isNotEmpty()) {
+                for ((team, flagLocations) in ctfFlags) {
+                    val teamName = "ctf_${team.name}"
+                    val teamSection = ctfSection.getConfigurationSection(teamName) ?: ctfSection.createSection(teamName)
+
+                    for ((index, flagLocation) in flagLocations.withIndex()) {
+                        teamSection.setLocationLike("${team.name}_Flag_$index", flagLocation)
+                    }
+                }
+            }
+
+            if (ctfFlagPosts.isNotEmpty()) {
+                for (kvPair in ctfFlagPosts) {
+                    val teamSection = ctfSection.getConfigurationSection("ctf_${kvPair.key.name}") ?: ctfSection.createSection("ctf_${kvPair.key.name}")
+                    kvPair.value.saveToConfig(teamSection)
+                }
+            }
+        } else {
+            section.set("ctf", null)
+        }
+
         managedWorld.saveConfig()
     }
 
@@ -235,6 +301,19 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             }
         }
 
+        if (isCTF()) {
+            if (ctfFlags.isEmpty()) {
+                return false
+            }
+
+            for (pair in ctfFlagPosts) {
+                val team = pair.key
+                val data = pair.value
+                if (team.isSpectatorTeam) continue
+                if (data.teamRegion == null) return false
+            }
+        }
+
         return true
     }
 
@@ -244,6 +323,10 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
 
     fun isSiege(): Boolean {
         return gamemodeName.equals("Siege", ignoreCase = true)
+    }
+
+    fun isCTF(): Boolean {
+        return gamemodeName.equals("Capture the Flag", ignoreCase = true)
     }
 }
 

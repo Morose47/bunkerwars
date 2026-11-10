@@ -16,6 +16,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
+import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -365,6 +366,12 @@ class MatchState : BaseGameState() {
 
         if (activeGamemode is Siege) {
             Siege.instance?.giveWeapons(deathContext.user.bukkitPlayer)
+            return
+        }
+
+        if (activeGamemode is CTF) {
+            CTF.instance?.giveWeapons(deathContext.user.bukkitPlayer)
+            CTF.instance?.flagCarrierDied(deathContext.user.bukkitPlayer)
             return
         }
 

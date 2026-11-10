@@ -108,6 +108,10 @@ class ItemSelector : IPlayerGUI {
                             item.setDisplayName("&fMultitool")
                         }
 
+                        if (material == Material.FLINT_AND_STEEL) {
+                            item.setData(DataComponentTypes.UNBREAKABLE)
+                        }
+
                         if (event.click == ClickType.NUMBER_KEY) {
                             if (player.inventory.getItem(event.hotbarButton)?.itemMeta?.persistentDataContainer?.has(GenericItemListener.movableKey) == true) {
                                 return@onClick

@@ -54,6 +54,7 @@ class Scavenge : Gamemode, Listener {
 
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
+    var isFirstTick = true
 
     val shulkers = HashMap<BlockVector3, ShulkerData>()
 
@@ -101,6 +102,7 @@ class Scavenge : Gamemode, Listener {
 
         this.activeMap = map
         this.matchWorld = world
+        this.isFirstTick = true
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
 
@@ -120,6 +122,48 @@ class Scavenge : Gamemode, Listener {
         activeMap = null
         if (instance == this) {
             instance = null
+        }
+    }
+
+    override fun onTick() {
+        if (isFirstTick) {
+            isFirstTick = false
+            return
+        }
+
+        val timeLeft = GameManager.instance.getTimeLeft()
+
+        // Restock every 2 minutes (120 seconds)
+        if (timeLeft > 0 && timeLeft % 120 == 0) {
+            val currentWorld = matchWorld ?: return
+            var restockedAny = false
+
+            for ((vec, data) in shulkers) {
+                val block = currentWorld.getBlockAt(vec.x, vec.y, vec.z)
+                val state = block.state as? ShulkerBox ?: continue
+                val inventory = state.inventory
+
+                // Check if the shulker box is completely full (has no empty/air slots)
+                val isFull = inventory.contents.all { it != null && it.type != Material.AIR && it.amount >= it.maxStackSize }
+                if (isFull) {
+                    continue // Skip restocking this box if it's full
+                }
+
+                // Generate fresh loot items for this rarity
+                val newLoot = generateLootItemsFor(data.rarity)
+
+                // Try adding the restock items to the existing inventory (stacks automatically)
+                // addItem() returns a map of items that didn't fit because the box filled up
+                val leftOvers = inventory.addItem(*newLoot.toTypedArray())
+
+                // If anything was successfully added or if it wasn't fully packed, update state
+                state.update(true, true)
+                restockedAny = true
+            }
+
+            if (restockedAny) {
+                Bukkit.broadcast(Textial.info.format("&e&l⚡ Shulker boxes have restocked with fresh loot!"))
+            }
         }
     }
 
@@ -332,7 +376,6 @@ class Scavenge : Gamemode, Listener {
                                 ItemStack(Material.ACTIVATOR_RAIL, Random.nextInt(4, 13)),
                                 ItemStack(Material.DETECTOR_RAIL, Random.nextInt(4, 13))
                         )
-                // Add a randomized number of pre-filled dispensers (1 to 3) containing a stack of TNT each
                 val dispenserCount = Random.nextInt(1, 4)
                 for (i in 0 until dispenserCount) {
                     val dispItem = ItemStack(Material.DISPENSER, 1)
@@ -347,7 +390,6 @@ class Scavenge : Gamemode, Listener {
                     }
                     list.add(dispItem)
                 }
-                // Knockback spear item
                 val spear =
                         ItemStack(Material.WOODEN_SPEAR).apply {
                             itemMeta =

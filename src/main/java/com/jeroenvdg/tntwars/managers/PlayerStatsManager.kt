@@ -195,7 +195,7 @@ class PlayerStatsManager {
     fun addKill(user: TNTWarsPlayer) {
         user.stats.kills++
         user.stats.killSteak++
-        summaryMap[user.identifier]!!.kills++
+        summaryMap.getOrPut(user.identifier) { PlayerRoundSummary(user.team) }.kills++
         applyRewards(user, killRewards)
     }
 
@@ -249,7 +249,7 @@ class PlayerStatsManager {
 
     private fun addCoins(user: TNTWarsPlayer, coins: Int) {
         user.stats.coins += coins
-        summaryMap[user.identifier]!!.coins += coins
+        summaryMap.getOrPut(user.identifier) { PlayerRoundSummary(user.team) }.coins += coins
     }
 
     private fun addScore(user: TNTWarsPlayer, score: Int) {
@@ -258,7 +258,7 @@ class PlayerStatsManager {
         }
 
         user.stats.score += score
-        summaryMap[user.identifier]!!.score += score
+        summaryMap.getOrPut(user.identifier) { PlayerRoundSummary(user.team) }.score += score
         user.updateRank()
     }
 

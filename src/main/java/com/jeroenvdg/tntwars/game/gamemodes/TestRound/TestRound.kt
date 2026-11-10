@@ -42,6 +42,7 @@ class TestRound : Gamemode {
                         "",
                         " &f&l 🏴 TEAMS",
                         " &7 - Everybody will be on &c&lRed Team &7and share an island to build cannons on, team griefing is still not allowed",
+                        " &7 - Flight is enabled in this mode",
                         "",
                         " &6&l STATS",
                         " &7 - Your stats during this round will not be tracked",

@@ -269,6 +269,28 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                             execute(::setSiegeTeamRegion)
                         }
                     }
+
+                    commandGroup("ctf") {
+                        hasMapValidator()
+                        validator { data, _ ->
+                            val map = data.getParam<TNTWarsMap>("Map")
+                            if (!map.isCTF()) {
+                                throw CommandError(
+                                        "This map is not configured for the &pCapture the Flag&r gamemode!"
+                                )
+                            }
+                        }
+                        helpCommand()
+                        subCommand("addTeamFlag") {
+                            teamParam("Team", true, includeSpectatorTeam = false)
+                            execute(::addCtfFlag) 
+                        }
+
+                        subCommand("setTeamPost") {
+                            teamParam("Team", true, includeSpectatorTeam = false)
+                            execute(::setCtfPost)
+                        }
+                    }
                 }
         )
     }
@@ -490,6 +512,26 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
             builder.append(
                             data.format(
                                     "attacker base: ${if (map.siegeTeams[Team.Red]!!.teamRegion == null) "&cUnset" else "&a Set"}"
+                            )
+                    )
+                    .appendNewline()
+        }
+
+        if (map.isCTF()) {
+            builder.append(Textial.line).appendNewline()
+            builder.append(data.format("&6&lCTF Details:")).appendNewline()
+            builder.append(data.format("blue flags: ${map.ctfFlags[Team.Blue]?.size ?: 0}")).appendNewline()
+            builder.append(data.format("red flags: ${map.ctfFlags[Team.Red]?.size ?: 0}")).appendNewline()
+
+            builder.append(
+                            data.format(
+                                    "blue post: ${if (map.ctfFlagPosts[Team.Blue]!!.teamRegion == null) "&cUnset" else "&a Set"}"
+                            )
+                    )
+                    .appendNewline()
+            builder.append(
+                            data.format(
+                                    "red post: ${if (map.ctfFlagPosts[Team.Red]!!.teamRegion == null) "&cUnset" else "&a Set"}"
                             )
                     )
                     .appendNewline()
@@ -1024,6 +1066,47 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         map.saveToConfig()
         sender.sendMessage(
                 data.format("Set team region for team &${team.primaryColor.char}${team.name}")
+        )
+    }
+
+    // CTF
+    private fun setCtfPost(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val team = data.getParam<Team>("Team")
+
+        val wePlayer = BukkitAdapter.adapt(sender)
+        val region =
+                (WorldEdit.getInstance()
+                                .sessionManager
+                                .get(wePlayer)
+                                .getRegionSelector(wePlayer.world)
+                                .region as
+                                CuboidRegion)
+                        .clone()
+
+        map.ctfFlagPosts[team]!!.teamRegion = region
+        map.saveToConfig()
+        sender.sendMessage(
+                data.format("Set flag post for team &${team.primaryColor.char}${team.name}")
+        )
+    }
+
+    private fun addCtfFlag(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val team = data.getParam<Team>("Team")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        // Safely initialize the list if it doesn't exist yet and add the flag
+        map.ctfFlags.getOrPut(team) { mutableListOf() }.add(LocationLike(location))
+        map.saveToConfig()
+
+        val coordinates = "${location.blockX}, ${location.blockY}, ${location.blockZ}"
+        sender.sendMessage(
+                data.format("Added a CTF flag for &e${team.name} &7at coordinates &8(&7${coordinates}&8)")
         )
     }
 }
