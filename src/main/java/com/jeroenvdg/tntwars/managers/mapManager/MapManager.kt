@@ -1,23 +1,28 @@
 package com.jeroenvdg.tntwars.managers.mapManager
 
+import com.jeroenvdg.minigame_utilities.Debug
 import com.jeroenvdg.minigame_utilities.manager.Manager
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.managers.WorldManager
-import com.jeroenvdg.tntwars.managers.ManagedWorld
-import java.io.File
 import java.util.*
+import org.bukkit.World
 
-class MapManager(val worldManager: WorldManager) : Manager<TNTWarsMap>() {
-
+class MapManager(val worldManager: WorldManager, private val mapStorage: MapStorage) :
+        Manager<TNTWarsMap>() {
     companion object {
-        val instance get() = TNTWars.instance.mapManager
+        val instance
+            get() = TNTWars.instance.mapManager
     }
 
     fun loadAll() {
         clear()
-        worldManager.load()
-        for (world in worldManager) {
-            add(TNTWarsMap(world, world.name))
+        for (document in mapStorage.discoverAndMigrate()) {
+            try {
+                val world = worldManager.managedWorld("maps/${document.name}", document.environment)
+                add(TNTWarsMap(world, document, mapStorage))
+            } catch (exception: Exception) {
+                Debug.error("Could not load map ${document.name}: ${exception.message}")
+            }
         }
     }
 
@@ -27,36 +32,59 @@ class MapManager(val worldManager: WorldManager) : Manager<TNTWarsMap>() {
         }
     }
 
-    fun create(name: String) {
-        val world = worldManager.create(name)
-        add(TNTWarsMap(world, name))
+    fun create(name: String, environment: World.Environment) {
+        val id = MapStorage.mapId(name)
+        if (exists(id)) throw IllegalStateException("Map $id already exists")
+        val world = worldManager.create(name, environment)
+        val document = mapStorage.create(name, environment)
+        val map = TNTWarsMap(world, document, mapStorage)
+        map.saveToConfig()
+        world.world?.save()
+        add(map)
     }
 
-    fun rename(map: TNTWarsMap, newName: String) : ManagedWorld {
-        val world = worldManager.rename(map.name, newName)
-        remove(map)
-        add(TNTWarsMap(world, newName))
-        return world
+    fun rename(map: TNTWarsMap, newName: String) {
+        val newId = MapStorage.mapId(newName)
+
+        if (exists(newId)) {
+            throw IllegalStateException("Map $newId already exists")
+        }
+
+        if (newName.contains(Regex("[\\\\/]"))) {
+            throw IllegalArgumentException("Illegal map name")
+        }
+
+        val oldName = map.name
+
+        map.managedWorld.rename(newName)
+
+        try {
+            mapStorage.rename(oldName, newName)
+        } catch (exception: Exception) {
+            try {
+                map.managedWorld.rename(oldName)
+            } catch (rollbackException: Exception) {
+                exception.addSuppressed(rollbackException)
+            }
+
+            throw exception
+        }
+
+        loadAll()
     }
 
     fun activateMap(map: TNTWarsMap): ActiveMap {
         if (!map.enabled) throw IllegalStateException("Map ${map.id} is not enabled")
 
-        val world = map.managedWorld.clone("active${File.separatorChar}${map.id}__${UUID.randomUUID()}", false)
-        world.load()
+        val world = map.managedWorld.clone("active/${map.id}__${UUID.randomUUID()}")
         return ActiveMap(map, world)
     }
 
     fun cleanupLeftoverMaps() {
-        val file = File(".${File.separatorChar}active")
-        if (file.exists()) {
-            if (file.isDirectory) {
-                file.deleteRecursively()
-            } else {
-                file.delete()
-            }
-        }
+        worldManager.cleanupRuntimeWorlds()
+    }
 
-        File(".${File.separatorChar}active").mkdir()
+    fun findByWorld(world: World): TNTWarsMap? {
+        return find { it.managedWorld.world === world || it.managedWorld.worldKey == world.key }
     }
 }

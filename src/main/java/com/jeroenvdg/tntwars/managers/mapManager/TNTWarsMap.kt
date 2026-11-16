@@ -8,9 +8,15 @@ import com.sk89q.worldedit.math.BlockVector3
 import com.sk89q.worldedit.regions.CuboidRegion
 import org.bukkit.Material
 import org.bukkit.configuration.ConfigurationSection
+import org.bukkit.World
+import java.io.File
+import org.bukkit.configuration.file.YamlConfiguration
 
-class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(managedWorld.name.lowercase().replace(' ', '_'), name) {
-
+class TNTWarsMap(
+    val managedWorld: ManagedWorld,
+    var document: MapDocument,
+    private val storage: MapStorage,
+) : Manageable(document.id, document.name) {
     var voidHeight = 0
     var tntStrength = -1f
     var tntCount = -1
@@ -22,6 +28,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     val regions = mutableListOf<MapRegion>()
     var itemMaterial = Material.AIR
     var creator = "CubedCraft"
+    var dimension: World.Environment = document.environment
     var spongeRadius = 14
     var worldName = managedWorld.worldName
     var antiGrief = true
@@ -51,7 +58,8 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     fun loadFromConfig() {
         teams.clear()
         regions.clear()
-        val section = managedWorld.getConfigSection("map")
+        val section = document.yaml.getConfigurationSection("map") ?: document.yaml.createSection("map")
+        
         gamemodeName = section.getString("gamemodeName", "Bunker Wars")!!
         
         val validTeams = if (gamemodeName.equals("Quad Chaos")) {
@@ -59,8 +67,6 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         } else {
             arrayOf(Team.Spectator, Team.Red, Team.Blue)
         }
-
-        println(validTeams)
 
         for (team in validTeams) {
             val teamSection = section.getConfigurationSection(team.name) ?: section.createSection(team.name)
@@ -85,6 +91,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
         gracePeriodTicks = section.getInt("gracePeriodTicks", -1)
         itemMaterial = Material.getMaterial(section.getString("material", "AIR")!!) ?: Material.AIR
         creator = section.getString("creator", "CubedCraft")!!
+        dimension = document.environment
         spongeRadius = section.getInt("spongeRadius", 14)
         antiGrief = section.getBoolean("antiGrief", true)
 
@@ -173,7 +180,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
     }
 
     fun saveToConfig() {
-        val section = managedWorld.getConfigSection("map")
+        val section = document.yaml.getConfigurationSection("map") ?: document.yaml.createSection("map")
         section.set("enabled", enabled)
         section.set("isExperimental", isExperimental)
         section.set("gamemodeName", gamemodeName)
@@ -267,7 +274,7 @@ class TNTWarsMap(val managedWorld: ManagedWorld, name: String) : Manageable(mana
             section.set("ctf", null)
         }
 
-        managedWorld.saveConfig()
+        storage.save(document)
     }
 
     override fun isReady(): Boolean {

@@ -6,24 +6,27 @@ import com.jeroenvdg.minigame_utilities.commands.builders.CommandBuilder
 import com.jeroenvdg.minigame_utilities.commands.builders.SingleCommandBuilder
 import com.jeroenvdg.minigame_utilities.commands.builders.params.CommandValidator
 import com.jeroenvdg.minigame_utilities.commands.builders.setCommand
+import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.commands.parameters.mapParam
 import com.jeroenvdg.tntwars.commands.parameters.teamParam
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
 import com.jeroenvdg.tntwars.managers.mapManager.MapRegion
+import com.jeroenvdg.tntwars.managers.mapManager.MapStorage
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
-import com.jeroenvdg.tntwars.TNTWars
 import com.sk89q.worldedit.WorldEdit
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import com.sk89q.worldedit.regions.CuboidRegion
 import java.util.*
 import kotlin.math.round
 import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
 import org.bukkit.Difficulty
 import org.bukkit.GameRules
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.World
 import org.bukkit.entity.Player
 
 class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
@@ -35,12 +38,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                                 UUID.randomUUID().toString().replace("-", " "),
                                 true,
                                 { data, sender ->
-                                    data.setParam(
-                                            "Map",
-                                            mapManager.find {
-                                                it.managedWorld.worldName == sender.world.name
-                                            }
-                                    )
+                                    data.setParam("Map", mapManager.findByWorld(sender.world))
                                 }
                         ) {}
 
@@ -58,6 +56,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                                 Regex("[a-zA-Z ]{3,24}"),
                                 "Please enter a name between 3 and 24 characters"
                         )
+                        enumParam<World.Environment>("Environment", true)
                         execute(::createMap)
                     }
 
@@ -283,7 +282,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                         helpCommand()
                         subCommand("addTeamFlag") {
                             teamParam("Team", true, includeSpectatorTeam = false)
-                            execute(::addCtfFlag) 
+                            execute(::addCtfFlag)
                         }
 
                         subCommand("setTeamPost") {
@@ -342,7 +341,8 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
     private fun createMap(data: CommandData, sender: Player) {
         val name = data.getParam<String>("Name")
-        mapManager.create(name)
+        val environment = data.getParam<World.Environment>("Environment")
+        mapManager.create(name, environment)
         sender.sendMessage(data.format("Created &p${name}&r map"))
     }
 
@@ -445,7 +445,8 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                                 .append(data.parse("&7&lView").setCommand("/$name regions list"))
                 )
                 .appendNewline()
-        builder.append(data.format("anti grief: ${if (map.antiGrief) "&aOn" else "&cOff" }")).appendNewline()
+        builder.append(data.format("anti grief: ${if (map.antiGrief) "&aOn" else "&cOff" }"))
+                .appendNewline()
 
         // 🛡️ Dynamic Core Defense Information printout
         if (map.isCoreDefense()) {
@@ -520,8 +521,10 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         if (map.isCTF()) {
             builder.append(Textial.line).appendNewline()
             builder.append(data.format("&6&lCTF Details:")).appendNewline()
-            builder.append(data.format("blue flags: ${map.ctfFlags[Team.Blue]?.size ?: 0}")).appendNewline()
-            builder.append(data.format("red flags: ${map.ctfFlags[Team.Red]?.size ?: 0}")).appendNewline()
+            builder.append(data.format("blue flags: ${map.ctfFlags[Team.Blue]?.size ?: 0}"))
+                    .appendNewline()
+            builder.append(data.format("red flags: ${map.ctfFlags[Team.Red]?.size ?: 0}"))
+                    .appendNewline()
 
             builder.append(
                             data.format(
@@ -604,7 +607,8 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
     private fun tpMap(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         map.managedWorld.load()
-        sender.teleport(map.managedWorld.world!!.spawnLocation)
+        val world = map.managedWorld.world ?: throw CommandError("Could not load map &p${map.id}")
+        sender.teleport(world.spawnLocation)
         var mapMessage =
                 Textial.summary.parse(
                         buildList {
@@ -842,11 +846,34 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
     private fun setMapName(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val newName = data.getParam<String>("NewName")
+        val oldName = map.name
 
-        val newMap = mapManager.rename(map, newName)
-        newMap.load()
-        sender.teleport(newMap.world!!.spawnLocation)
-        sender.sendMessage(data.format("Renamed ${map.name} to ${newName}"))
+        try {
+            mapManager.rename(map, newName)
+
+            val renamedMap =
+                    mapManager.find { it.id == MapStorage.mapId(newName) }
+                            ?: throw IllegalStateException("Could not find renamed map $newName")
+
+            val world =
+                    renamedMap.managedWorld.world
+                            ?: throw IllegalStateException(
+                                    "Could not load renamed world ${renamedMap.managedWorld.worldName}"
+                            )
+
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            TNTWars.instance,
+                            Runnable {
+                                sender.teleport(world.spawnLocation)
+                                sender.sendMessage(data.format("Renamed $oldName to $newName"))
+                            },
+                            1L
+                    )
+        } catch (exception: Exception) {
+            Debug.error(exception)
+            sender.sendMessage(data.format("Failed to rename map $oldName"))
+        }
     }
 
     private fun applyDefaultGameRules(data: CommandData, sender: Player) {
@@ -1106,7 +1133,9 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
         val coordinates = "${location.blockX}, ${location.blockY}, ${location.blockZ}"
         sender.sendMessage(
-                data.format("Added a CTF flag for &e${team.name} &7at coordinates &8(&7${coordinates}&8)")
+                data.format(
+                        "Added a CTF flag for &e${team.name} &7at coordinates &8(&7${coordinates}&8)"
+                )
         )
     }
 }

@@ -219,6 +219,12 @@ class Siege : DefenseGameMode() {
         }
     }
 
+    fun meleeReward(player: Player) {
+        player.sendMessage(Textial.info.format("&aYou have been given an extra golden apple and 4 arrows for this melee kill"))
+        player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 1))
+        player.inventory.addItem(ItemStack(Material.ARROW, 4))
+    }
+    
     private fun getOrCreateScoreboardTeam(sb: Scoreboard, team: Team): BukkitTeam {
         val teamName = "Siege_${team.name}"
         return sb.getTeam(teamName)

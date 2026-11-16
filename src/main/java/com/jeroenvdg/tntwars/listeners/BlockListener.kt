@@ -20,6 +20,7 @@ import org.bukkit.Material
 import org.bukkit.block.Block
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.EntityType.WIND_CHARGE
+import org.bukkit.entity.FallingBlock
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -29,6 +30,7 @@ import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.util.Vector
 
@@ -51,7 +53,7 @@ class BlockListener : Listener {
                     Material.DETECTOR_RAIL,
                     Material.TNT,
                     Material.SPONGE,
-                    Material.FURNACE_MINECART
+                    Material.FURNACE_MINECART,
             )
 
     private val movingTimeout = 500L
@@ -78,7 +80,7 @@ class BlockListener : Listener {
 
         val material = block.type
 
-        val specialBlocks = setOf(Material.DISPENSER) + missileBlocks
+        val specialBlocks = setOf(Material.DISPENSER, Material.POINTED_DRIPSTONE) + missileBlocks
 
         if (material !in specialBlocks) return
 
@@ -307,9 +309,38 @@ class BlockListener : Listener {
                 )
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    private fun onFallingBlockSpawn(event: EntitySpawnEvent) {
+        val fallingBlock = event.entity as? FallingBlock ?: return
+        if (fallingBlock.blockData.material != Material.POINTED_DRIPSTONE) return
+
+        val loc = fallingBlock.location
+        val owner = loc.block.getOwner() ?: pendingTransitions[loc]?.second
+        val team = loc.block.getTeam() ?: pendingTransitions[loc]?.first
+
+        if (owner != null) {
+            fallingBlock.setOwner(owner)
+        }
+        if (team != null) {
+            fallingBlock.setTeam(team)
+        }
+    }
+
     @EventHandler
-    private fun onEntityChaneToBlock(event: EntityChangeBlockEvent) {
+    private fun onEntityChangeToBlock(event: EntityChangeBlockEvent) {
         val map = TNTWars.instance.gameManager.activeMap
+        val entity = event.entity
+
+        // If it's a falling pointed dripstone landing, transfer ownership back to the resulting block
+        if (entity is FallingBlock && entity.blockData.material == Material.POINTED_DRIPSTONE) {
+            val owner = entity.getOwner()
+            val team = entity.getTeam()
+            val landedBlock = event.block
+
+            if (owner != null) landedBlock.setOwner(owner)
+            if (team != null) landedBlock.setTeam(team)
+            return
+        }
 
         if (!isBlockInRegion(event.block.location, map)) return
 

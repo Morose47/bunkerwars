@@ -12,6 +12,7 @@ import com.jeroenvdg.tntwars.listeners.*
 import com.jeroenvdg.tntwars.managers.*
 import com.jeroenvdg.tntwars.managers.achievements.AchievementsManager
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
+import com.jeroenvdg.tntwars.managers.mapManager.MapStorage
 import com.jeroenvdg.tntwars.game.mechanics.*
 import com.jeroenvdg.tntwars.misc.PlayerDeathHelper
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -95,9 +96,8 @@ class TNTWars : JavaPlugin() {
         services.initServices()
 
         Debug.log("Loading world and map manager")
-        val worldPath = "${server.worldContainer}${File.separator}maps"
-        val worldManager = WorldManager(worldPath)
-        mapManager = MapManager(worldManager)
+        val worldManager = WorldManager(server.worldContainer)
+        mapManager = MapManager(worldManager, MapStorage(this, server.worldContainer))
         mapManager.loadAll()
         mapManager.cleanupLeftoverMaps()
 

@@ -9,8 +9,13 @@ import com.jeroenvdg.tntwars.misc.PlayerDeathHelper
 import com.jeroenvdg.tntwars.player.PlayerBehaviour
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
+import com.jeroenvdg.tntwars.player.states.playerGameStates.PlayerGamePlayingState
 import org.bukkit.Bukkit
+import org.bukkit.Material
+import org.bukkit.block.Block
 import org.bukkit.damage.DamageType
+import org.bukkit.entity.AbstractArrow
+import org.bukkit.entity.FallingBlock
 import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
 import org.bukkit.entity.TNTPrimed
@@ -25,6 +30,11 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
 
     val lastDamageIsFall = DamageValue<Boolean>(5)
     val lastDamageIsVoid = DamageValue<Boolean>(5)
+    val lastDamageIsPointedDripstone = DamageValue<Boolean>(5)
+    val lastDamageIsMelee = DamageValue<Boolean>(5)
+    val lastDamageIsBow = DamageValue<Boolean>(5)
+    val lastDamageIsTNT = DamageValue<Boolean>(5)
+
     val lastDamagedPlayer = DamageValue<String>(30 * 20)
     val lastDamagedPlayerRecent = DamageValue<Boolean>(5 * 20)
     val lastDamagedSelf = DamageValue<Boolean>(5 * 20)
@@ -39,6 +49,10 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         canDieInVoid = true
         lastDamageIsFall.reset()
         lastDamageIsVoid.reset()
+        lastDamageIsPointedDripstone.reset()
+        lastDamageIsMelee.reset()
+        lastDamageIsBow.reset()
+        lastDamageIsTNT.reset()
         lastDamagedPlayer.reset()
         lastDamagedPlayerRecent.reset()
         lastDamagedSelf.reset()
@@ -55,6 +69,12 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         user.onDamaged -= ::handleDamaged
     }
 
+    fun endRespawnInvulnerability() {
+        if (!canTakeDamage) {
+            canTakeDamage = true
+        }
+    }
+
     private fun checkForVoidDeathRoutine() {
         if (!canDieInVoid) return
         val map = GameManager.instance.activeMap
@@ -65,27 +85,45 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
     }
 
     private fun handleDamaged(e: EntityDamageEvent) {
+        // If THIS player is the attacker dealing damage to someone else, remove their own invulnerability!
+        if (e is EntityDamageByEntityEvent) {
+            val attacker = resolveAttacker(e)
+            if (attacker != null && attacker != player) {
+                // Get the attacker's TNTWarsPlayer and their DamageBehaviour
+                val attackerUser = PlayerManager.instance.get(attacker)
+                val attackerDamageBehaviour = attackerUser?.behaviourCollection?.getBehaviour(PlayerDamageBehaviour::class.java)
+
+                // If the attacker is currently invulnerable (spawn protection active), remove it!
+                if (attackerDamageBehaviour != null && !attackerDamageBehaviour.canTakeDamage) {
+                    attackerDamageBehaviour.endRespawnInvulnerability()
+                }
+            }
+        }
+
         if (!canTakeDamage) {
             e.isCancelled = true
             return
         }
 
-        // Friendly fire protection across direct hits, projectiles, and TNT
         if (e is EntityDamageByEntityEvent) {
-            val attacker = resolveAttacker(e)
-            if (attacker != null && attacker != player) {
-                val attackerTeam = resolvePlayerTeam(attacker)
-                if (attackerTeam != null && attackerTeam == user.team && attackerTeam.isGameTeam) {
-                    val antiGrief = GameManager.instance.activeMap.antiGrief
-                    val isExplosion =
-                            e.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION ||
-                                    e.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
+            val damager = e.damager
+            // Let falling blocks deal damage if antiGrief is turned OFF (or if it's not a team member)
+            val isFallingBlock = damager is FallingBlock
+            val antiGrief = GameManager.instance.activeMap.antiGrief
 
-                    // Block melee and projectile attacks regardless of antiGrief.
-                    // Block TNT damage only when antiGrief is ON.
-                    if (!isExplosion || antiGrief) {
-                        e.isCancelled = true
-                        return
+            if (!isFallingBlock || antiGrief) {
+                val attacker = resolveAttacker(e)
+                if (attacker != null && attacker != player) {
+                    val attackerTeam = resolvePlayerTeam(attacker)
+                    if (attackerTeam != null && attackerTeam == user.team && attackerTeam.isGameTeam) {
+                        val isExplosion =
+                            e.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION ||
+                                e.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
+
+                        if (!isExplosion || antiGrief) {
+                            e.isCancelled = true
+                            return
+                        }
                     }
                 }
             }
@@ -100,30 +138,97 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         }
     }
 
-    private fun setLastDamagedPlayer(event: EntityDamageEvent) {
-        lastDamageIsFall.reset()
-        if (event is EntityDamageByEntityEvent) {
-            val attacker = resolveAttacker(event)
-            val team = attacker?.let { resolvePlayerTeam(it) } ?: event.damager.getTeam()
+    private fun findDripstoneUnder(player: Player): Block? {
+        val box = player.boundingBox
+        val world = player.world
 
-            if (attacker != null) {
-                if (attacker == player) {
-                    lastDamagedSelf.set(true)
-                } else {
-                    lastDamagedPlayerRecent.set(true)
-                    lastDamagedPlayer.set(attacker.uniqueId.toString())
+        val minX = kotlin.math.floor(box.minX).toInt()
+        val maxX = kotlin.math.floor(box.maxX - 0.001).toInt()
+        val minZ = kotlin.math.floor(box.minZ).toInt()
+        val maxZ = kotlin.math.floor(box.maxZ - 0.001).toInt()
+        val feetY = kotlin.math.floor(box.minY).toInt()
+
+        for (y in feetY downTo feetY - 2) {
+            for (x in minX..maxX) {
+                for (z in minZ..maxZ) {
+                    val block = world.getBlockAt(x, y, z)
+                    if (block.type == Material.POINTED_DRIPSTONE) return block
                 }
             }
         }
-        if (event.damageSource.damageType == DamageType.FALL) {
+        return null
+    }
+
+    private fun setLastDamagedPlayer(event: EntityDamageEvent) {
+        lastDamageIsFall.reset()
+        lastDamageIsPointedDripstone.reset()
+        lastDamageIsMelee.reset()
+        lastDamageIsBow.reset()
+        lastDamageIsTNT.reset()
+
+        if (event is EntityDamageByEntityEvent) {
+            val damager = event.damager
+            val resolved = resolveAttacker(event)
+
+            when {
+                damager is FallingBlock && damager.blockData.material == Material.POINTED_DRIPSTONE -> {
+                    lastDamageIsPointedDripstone.set(true)
+                }
+                damager is AbstractArrow -> {
+                    lastDamageIsBow.set(true)
+                }
+                damager is TNTPrimed ||
+                    damager is ExplosiveMinecart ||
+                    event.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION ||
+                    event.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION -> {
+                    lastDamageIsTNT.set(true)
+                }
+                damager is Player && event.cause == EntityDamageEvent.DamageCause.ENTITY_ATTACK -> {
+                    lastDamageIsMelee.set(true)
+                }
+            }
+
+            if (resolved != null) {
+                if (resolved == player) {
+                    lastDamagedSelf.set(true)
+                } else {
+                    lastDamagedPlayerRecent.set(true)
+                    lastDamagedPlayer.set(resolved.uniqueId.toString())
+                }
+            }
+        } else if (event.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) {
+            lastDamageIsTNT.set(true)
+        }
+
+        val damageType = event.damageSource.damageType
+
+        if (damageType == DamageType.FALLING_STALACTITE) {
+            lastDamageIsPointedDripstone.set(true)
+        }
+
+        if (damageType == DamageType.STALAGMITE) {
+            lastDamageIsPointedDripstone.set(true)
+
+            val dripstone = findDripstoneUnder(player)
+            if (dripstone != null) {
+                val owner = dripstone.getOwnerAsPlayer()
+                if (owner != null) {
+                    if (owner == player) {
+                        lastDamagedSelf.set(true)
+                    } else {
+                        lastDamagedPlayerRecent.set(true)
+                        lastDamagedPlayer.set(owner.uniqueId.toString())
+                    }
+                }
+            }
+            return
+        }
+
+        if (damageType == DamageType.FALL) {
             lastDamageIsFall.set(true)
         }
     }
 
-    /**
-     * Resolves the actual Player responsible for the damage across direct melee hits, ranged
-     * projectiles, TNT/explosives, and block ownership.
-     */
     private fun resolveAttacker(event: EntityDamageByEntityEvent): Player? {
         return when (val damager = event.damager) {
             is Player -> damager
@@ -134,9 +239,6 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         }
     }
 
-    /**
-     * Helper to resolve a Player's custom Team enum from PlayerManager or block/entity metadata.
-     */
     private fun resolvePlayerTeam(p: Player): Team? {
         return PlayerManager.instance.get(p)?.team ?: p.getTeam()
     }

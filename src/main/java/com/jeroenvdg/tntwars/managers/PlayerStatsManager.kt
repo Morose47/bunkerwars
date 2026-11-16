@@ -8,8 +8,11 @@ import com.jeroenvdg.tntwars.RewardConfig
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.misc.DeathReason
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
@@ -276,7 +279,21 @@ class PlayerStatsManager {
     }
 
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
-        if (deathContext.hasDamager) addKill(deathContext.damager)
+        if (deathContext.hasDamager) {
+            if (deathContext.damager.team != deathContext.user.team) {
+                addKill(deathContext.damager)
+
+                if (deathContext.reason == DeathReason.Melee &&
+                                (GameManager.instance.activeGamemode is Siege ||
+                                        GameManager.instance.activeGamemode is CTF)
+                ) {
+                    (GameManager.instance.activeGamemode as? Siege)?.meleeReward(deathContext.damager.bukkitPlayer)
+                    (GameManager.instance.activeGamemode as? CTF)?.meleeReward(deathContext.damager.bukkitPlayer)
+
+                }
+            }
+        }
+
         addDeath(deathContext.user)
     }
 

@@ -31,6 +31,8 @@ import org.bukkit.event.player.PlayerAttemptPickupItemEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerSwapHandItemsEvent
+import org.bukkit.event.player.PlayerGameModeChangeEvent
+import org.bukkit.GameMode
 import java.util.UUID
 import kotlin.collections.get
 import kotlin.jvm.optionals.getOrNull
@@ -207,11 +209,20 @@ class PlayerEventListener : Listener {
 
         if (entityTeam != null && user.team == entityTeam && GameManager.instance.activeMap.antiGrief) {
             event.isCancelled = true
-            //println("${damager.type} friendly-fire protected for ${user.bukkitPlayer.name}!")
             return true
         }
 
         return false
     }
 
+    @EventHandler
+    private fun creativeBan(event: PlayerGameModeChangeEvent) {
+        val squid = UUID.fromString("7576d691-a0ad-4b13-8fb3-98321a149325")
+        if (!event.player.uniqueId.equals(squid)) return
+
+        if (event.newGameMode == GameMode.CREATIVE) {
+            event.cancelMessage(Textial.info.format("&c&l${event.player.name} is banned from creative mode, they cannot be trusted with it."))
+            event.isCancelled = true
+        }
+    }
 }
