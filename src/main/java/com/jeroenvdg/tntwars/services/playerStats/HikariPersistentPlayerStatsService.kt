@@ -36,6 +36,8 @@ class HikariPersistentPlayerStatsService(private val hikari: HikariDataSource) :
                 stats.score = result.getInt("exp")
                 stats.mvpCount = result.getInt("mvp_count")
                 stats.teamBalances = result.getInt("balancer")
+                stats.coreDamage = result.getInt("core_damage")
+                stats.flagsCaptured = result.getInt("flags_captured")
                 stats.lastJoinedAt = result.getLong("last_join")
                 stats.playTimeBeforeJoin = result.getLong("playtime")
             } else {
@@ -51,16 +53,18 @@ class HikariPersistentPlayerStatsService(private val hikari: HikariDataSource) :
 
     override suspend fun save(user: TNTWarsPlayer, stats: PlayerStats): Result<Unit> = runAsync {
         hikari.connection.use { connection ->
-            val statement = connection.prepareStatement("UPDATE $PLAYER_STATS_TABLE SET wins = ?, kills = ?, deaths = ?, coins = ?, exp = ?, balancer = ?, last_join = ?, playtime = ? where player_id = ?")
+            val statement = connection.prepareStatement("UPDATE $PLAYER_STATS_TABLE SET wins = ?, kills = ?, deaths = ?, core_damage = ?, flags_captured = ?, coins = ?, exp = ?, balancer = ?, last_join = ?, playtime = ? where player_id = ?")
             statement.setInt(1, stats.wins)
             statement.setInt(2, stats.kills)
             statement.setInt(3, stats.deaths)
-            statement.setInt(4, stats.coins)
-            statement.setInt(5, stats.score)
-            statement.setInt(6, stats.teamBalances)
-            statement.setLong(7, stats.lastJoinedAt)
-            statement.setLong(8, stats.playTimeBeforeJoin + (System.currentTimeMillis() - stats.lastJoinedAt))
-            statement.setInt(9, user.identifier.intId)
+            statement.setInt(4, stats.coreDamage)
+            statement.setInt(5, stats.flagsCaptured)
+            statement.setInt(6, stats.coins)
+            statement.setInt(7, stats.score)
+            statement.setInt(8, stats.teamBalances)
+            statement.setLong(9, stats.lastJoinedAt)
+            statement.setLong(10, stats.playTimeBeforeJoin + (System.currentTimeMillis() - stats.lastJoinedAt))
+            statement.setInt(11, user.identifier.intId)
             statement.executeUpdate()
             return@runAsync Result.success(Unit)
         }
@@ -68,20 +72,22 @@ class HikariPersistentPlayerStatsService(private val hikari: HikariDataSource) :
 
     override suspend fun saveBulk(pairs: List<Pair<TNTWarsPlayer, PlayerStats>>): Result<Unit> = runAsync {
         hikari.connection.use { connection ->
-            val statement = connection.prepareStatement("UPDATE $PLAYER_STATS_TABLE SET wins = ?, kills = ?, deaths = ?, coins = ?, exp = ?, balancer = ?, last_join = ?, playtime = ?, mvp_count = ?" +
+            val statement = connection.prepareStatement("UPDATE $PLAYER_STATS_TABLE SET wins = ?, kills = ?, deaths = ?, core_damage = ?, flags_captured = ?, coins = ?, exp = ?, balancer = ?, last_join = ?, playtime = ?, mvp_count = ?" +
                     " " +
                     "where player_id = ?")
             for ((user, stats) in pairs) {
                 statement.setInt(1, stats.wins)
                 statement.setInt(2, stats.kills)
                 statement.setInt(3, stats.deaths)
-                statement.setInt(4, stats.coins)
-                statement.setInt(5, stats.score)
-                statement.setInt(6, stats.teamBalances)
-                statement.setLong(7, stats.lastJoinedAt)
-                statement.setLong(8, stats.playTimeBeforeJoin + (System.currentTimeMillis() - stats.lastJoinedAt))
-                statement.setInt(9, stats.mvpCount)
-                statement.setInt(10, user.identifier.intId)
+                statement.setInt(4, stats.coreDamage)
+                statement.setInt(5, stats.flagsCaptured)
+                statement.setInt(6, stats.coins)
+                statement.setInt(7, stats.score)
+                statement.setInt(8, stats.teamBalances)
+                statement.setLong(9, stats.lastJoinedAt)
+                statement.setLong(10, stats.playTimeBeforeJoin + (System.currentTimeMillis() - stats.lastJoinedAt))
+                statement.setInt(11, stats.mvpCount)
+                statement.setInt(12, user.identifier.intId)
                 statement.addBatch()
             }
             statement.executeBatch()

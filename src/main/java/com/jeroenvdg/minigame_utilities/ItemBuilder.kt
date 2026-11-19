@@ -34,6 +34,7 @@ class ItemBuilder(val itemStack: ItemStack) {
     }
 
     fun amount(amount: Int) { itemStack.amount = amount }
+    fun maxStackSize(amount: Int) { meta.setMaxStackSize(amount) }
 
     fun namedDefault(name: String) = this.named(Textial.deserialize(name))
     fun named(name: String) = this.named(textial.parse(name))

@@ -85,6 +85,14 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
     }
 
     private fun handleDamaged(e: EntityDamageEvent) {
+        if (e is EntityDamageByEntityEvent) {
+            val attacker = resolveAttacker(e)
+            val attackerUser = PlayerManager.instance.get(attacker)
+            if (attackerUser != null && !attackerUser.team.isGameTeam) {
+                e.isCancelled = true
+            }
+        }
+
         // If THIS player is the attacker dealing damage to someone else, remove their own invulnerability!
         if (e is EntityDamageByEntityEvent) {
             val attacker = resolveAttacker(e)

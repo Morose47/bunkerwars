@@ -13,6 +13,9 @@ import com.jeroenvdg.tntwars.managers.mapManager.ActiveMap
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.gameContexts.IPlayerGameContext
+import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
+import com.jeroenvdg.tntwars.player.gameContexts.FlagCapturedContext
+
 import org.bukkit.event.Cancellable
 
 enum class InfluenceType(val params: Collection<CommandParameter>) {
@@ -28,6 +31,8 @@ class EventBus {
         val onPlayerLeft = Event1<TNTWarsPlayer>()
         val onPlayerTeamChanged = Event2<TNTWarsPlayer, Team>()
         val onPlayerDeath = Event1<PlayerDeathContext>()
+        val onPlayerDamageCore = Event1<CoreDamageContext>()
+        val onPlayerCaptureFlag = Event1<FlagCapturedContext>()
         val onTeamSelectorModeChanged = Event1<TeamSelectMode>()
         val onTNTSpawnEvent = Event1<TNTSpawnEvent>()
         val onMapChanged = Event1<ActiveMap>()
@@ -45,6 +50,8 @@ class EventBus {
             onPlayerLeft.clear()
             onPlayerTeamChanged.clear()
             onPlayerDeath.clear()
+            onPlayerDamageCore.clear()
+            onPlayerCaptureFlag.clear()
             onTeamSelectorModeChanged.clear()
             onUserVanishChanged.clear()
             onMapChanged.clear()

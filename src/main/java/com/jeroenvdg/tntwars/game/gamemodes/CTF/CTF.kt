@@ -12,6 +12,8 @@ import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.player.gameContexts.FlagCapturedContext
+import com.jeroenvdg.tntwars.EventBus
 import com.sk89q.worldedit.math.BlockVector3
 import java.util.UUID
 import org.bukkit.Bukkit
@@ -382,6 +384,13 @@ class CTF : Gamemode {
                 )
 
                 Soundial.playAll(Soundial.CapturedFlag, 1f)
+
+                EventBus.onPlayerCaptureFlag.invoke(
+                    FlagCapturedContext(
+                        capturer = tntUser,
+                        team = flagTeam
+                    )
+                )
 
                 val teamFlagList = remainingFlags[flagTeam]
                 if (teamFlagList != null) {

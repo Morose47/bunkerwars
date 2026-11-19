@@ -13,6 +13,7 @@ import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
+import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
 import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
@@ -36,6 +37,7 @@ import org.bukkit.persistence.PersistentDataType
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BukkitTeam
+import com.jeroenvdg.tntwars.EventBus
 
 class Core(val team: Team, val location: Location, val core_health: Int) {
     var health: Int = core_health
@@ -562,6 +564,14 @@ class Siege : DefenseGameMode() {
                     Textial.info.format(
                             "&c&l${event.player.name} &7damaged the &9Defender Core&7! (&e${core.health}/${core.maxHealth} HP&7)"
                     )
+            )
+
+
+            EventBus.onPlayerDamageCore.invoke(
+                CoreDamageContext(
+                    attacker = tntPlayer!!,
+                    damage = 1
+                )
             )
 
             if (core.isDestroyed) {

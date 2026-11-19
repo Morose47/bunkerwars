@@ -141,11 +141,12 @@ class TNTWars : JavaPlugin() {
         addCommand(SkipCommand())
         addCommand(SurrenderCommand())
         addCommand(OvertimeCommand())
+        addCommand(TestRoundCommand())
 
         Debug.log("Creating GUIs")
         recreateGuis()
 
-        statsTask = server.scheduler.runTaskTimer(this, Runnable { showStatsActionbar() }, 0L, 20L)
+        statsTask = server.scheduler.runTaskTimer(this, Runnable { showStatsActionbar() }, 0L, 1L)
 
         gameManager.activate()
         if (!gameManager.isActive) {
@@ -162,11 +163,28 @@ class TNTWars : JavaPlugin() {
             // Skip this player on this tick if their database data hasn't loaded yet
             if (!it.isLoaded) return@forEach
 
-            it.bukkitPlayer.sendActionBar(
+            if (!it.testRoundTimerOn) {
+                it.bukkitPlayer.sendActionBar(
                     deserialize(
-                            "&x&3&3&9&8&D&2Rank: &f${it.getRank().replace("[", "").replace("]", "")} &8• &x&3&3&9&8&D&2Exp: &f${it.stats.score} &8• &x&3&3&9&8&D&2Killstreak: &f${it.stats.killSteak}"
+                        "&x&3&3&9&8&D&2Rank: &f${it.getRank().replace("[", "").replace("]", "")} &8• &x&3&3&9&8&D&2Exp: &f${it.stats.score} &8• &x&3&3&9&8&D&2Killstreak: &f${it.stats.killSteak}"
                     )
-            )
+                )
+            } else {
+                val start = it.testRoundStartTimestamp
+                if (start == null) {
+                    // Armed, waiting for block placement
+                    it.bukkitPlayer.sendActionBar(
+                        deserialize("&e&lTIMER PRIMED, PLACE A BLOCK TO START")
+                    )
+                } else {
+                    // Running! Calculate elapsed time going up
+                    val elapsedMillis = System.currentTimeMillis() - start
+                    val seconds = elapsedMillis.toDouble() / 1000.0
+                    it.bukkitPlayer.sendActionBar(
+                        deserialize("&a&lTIMER: &f&l%.2f&a s".format(seconds))
+                    )
+                }
+            }
         }
     }
 
@@ -208,6 +226,9 @@ class TNTWars : JavaPlugin() {
         guiManager.add(BoosterInterface())
         guiManager.add(TeamSurrender())
         guiManager.add(Overtime())
+        guiManager.add(EndTestRound())
+        guiManager.add(RegenTargets())
+        guiManager.add(RegenWall())
     }
 
     fun addEventListener(listener: Listener) = server.pluginManager.registerEvents(listener, this)

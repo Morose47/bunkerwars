@@ -25,6 +25,8 @@ class AchievementsManager {
             TNTWarsAchievementType.KILLS to Material.DIAMOND_SWORD,
             TNTWarsAchievementType.WINS to Material.TOTEM_OF_UNDYING,
             TNTWarsAchievementType.TEAM_BALANCER to Material.FEATHER,
+            TNTWarsAchievementType.CORE_DAMAGE to Material.DIAMOND_PICKAXE,
+            TNTWarsAchievementType.FLAGS_CAPTURED to Material.WHITE_BANNER,
             TNTWarsAchievementType.KILLSTREAK to Material.BLAZE_POWDER, // "On fire" känsla
             TNTWarsAchievementType.MVP to Material.EMERALD,
             TNTWarsAchievementType.FLAWLESS to Material.DIAMOND,       // Symbol för perfektion
@@ -95,6 +97,8 @@ class AchievementsManager {
         achievementHandlers.add(WinAchievementHandler(this))
         achievementHandlers.add(MVPAchievementHandler(this))
         achievementHandlers.add(KillAchievementHandler(this))
+        achievementHandlers.add(CoreDamageAchievementHandler(this))
+        achievementHandlers.add(FlagsCapturedAchievementHandler(this))
         achievementHandlers.add(TeamBalancerAchievementHandler(this))
         achievementHandlers.add(KillstreakAchievementHandler(this))
         achievementHandlers.add(FlawlessAchievementHandler(this))

@@ -17,6 +17,7 @@ import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -61,7 +62,7 @@ class GameCommand : CommandHandler() {
                     }
 
                     subCommand("skipGracePeriod") {
-                        permissions("tntwras.game.admin")
+                        permissions("tntwars.game.admin")
                         execute(::skipGracePeriod)
                     }
 
@@ -192,6 +193,23 @@ class GameCommand : CommandHandler() {
                             teamParam("Team", true, includeSpectatorTeam = false)
                             intParam("Health", true, positiveOnly = true)
                             execute(::setCdCoreHealth)
+                        }
+                    }
+
+                    commandGroup("testround") {
+                        permissions("tntwars.game.admin")
+                        validator { _, _ ->
+                            if (GameManager.instance.activeGamemode !is TestRound) {
+                                throw CommandError("This is not a test round!")
+                            }
+                        }
+                        
+                        helpCommand()
+                        subCommand("regenTargets") {
+                            execute(::TRRegenTargets)
+                        }
+                        subCommand("regenWall") {
+                            execute(::TRRegenWall)
                         }
                     }
 
@@ -382,5 +400,15 @@ class GameCommand : CommandHandler() {
 
         CoreDefense.instance?.coreManager!!.updateBossBarValues()
         sender.sendMessage(data.format("The &${team.primaryColor.char}${team.name} Core &rhealth is now &p${newHealth}"))
+    }
+
+    private fun TRRegenTargets(data: CommandData, sender: Player) {
+        TestRound.instance?.regenTargets()
+        sender.sendMessage(data.format("Force regenerated targets"))
+    }
+
+    private fun TRRegenWall(data: CommandData, sender: Player) {
+        TestRound.instance?.regenWall()
+        sender.sendMessage(data.format("Force regenerated wall"))
     }
 }

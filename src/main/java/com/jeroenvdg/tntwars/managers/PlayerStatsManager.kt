@@ -9,6 +9,7 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
+import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
@@ -16,6 +17,8 @@ import com.jeroenvdg.tntwars.misc.DeathReason
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
+import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
+import com.jeroenvdg.tntwars.player.gameContexts.FlagCapturedContext
 import com.jeroenvdg.tntwars.services.playerStats.IPlayerStatsService
 import com.jeroenvdg.tntwars.services.playerStats.RoundData
 import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
@@ -42,6 +45,8 @@ class PlayerStatsManager {
         EventBus.onPlayerDeath += ::handlePlayerDeath
         EventBus.onPlayerJoined += ::handlePlayerJoined
         EventBus.onPlayerTeamChanged += ::handlePlayerTeamChanged
+        EventBus.onPlayerDamageCore += ::handlePlayerDamageCore
+        EventBus.onPlayerCaptureFlag += ::handlePlayerCaptureFlag
     }
 
     fun dispose() {
@@ -67,28 +72,48 @@ class PlayerStatsManager {
         }
     }
 
-    fun sendRoundSummaries() {
+    fun sendRoundSummaries(winningTeam: Team? = null) {
+        val activeGamemode = GameManager.instance.activeGamemode
         val lineComponent = Textial.msg.format("&7&m        &r &pRound Summary &8&m        &r")
+
         for ((userIdentifier, summary) in summaryMap) {
             val component = Component.text().append(lineComponent).appendNewline()
 
             if (config.gameConfig.tournamentMode.enabled) {
-                val mostValuablePlayers = getMostValuablePlayers(3)
+                val mostValuablePlayers = getMostValuablePlayers(3, winningTeam)
                 for ((index, mvp) in mostValuablePlayers.withIndex()) {
+                    val mvpSummary = summaryMap[mvp.identifier]
+                    val statText =
+                            when (activeGamemode) {
+                                is CoreDefense -> "${mvpSummary?.coreDamage ?: 0} core damage"
+                                is Siege ->
+                                        if (mvpSummary?.team == Team.Red)
+                                                "${mvpSummary.coreDamage} core damage"
+                                        else "${mvpSummary?.kills ?: 0} kills"
+                                is CTF -> "${mvpSummary?.flagsCaptured ?: 0} flags"
+                                else -> "${mvpSummary?.kills ?: 0} kills"
+                            }
                     component
                             .append(
                                     Textial.msg.format(
-                                            " ${getMvpColor(index)}${circledNumberUnicode(index + 1)} &${mvp.team.primaryColor.char}${mvp.bukkitPlayer.name} &7(${summary.kills} kills)"
+                                            " ${getMvpColor(index)}${circledNumberUnicode(index + 1)} &${mvp.team.primaryColor.char}${mvp.bukkitPlayer.name} &7($statText)"
                                     )
                             )
                             .appendNewline()
                 }
             } else {
-                val mostValuablePlayers = getMostValuablePlayer()
+                val mostValuablePlayer = getMostValuablePlayer(winningTeam)
+                val showCoreDamage =
+                        when (activeGamemode) {
+                            is CoreDefense -> true
+                            is Siege -> summary.team == Team.Red
+                            else -> false
+                        }
+
                 component
                         .append(
                                 Textial.msg.format(
-                                        " &fMatch MVP: &p${mostValuablePlayers?.bukkitPlayer?.name}"
+                                        " &fMatch MVP: &p${mostValuablePlayer?.bukkitPlayer?.name ?: "None"}"
                                 )
                         )
                         .appendNewline()
@@ -96,6 +121,24 @@ class PlayerStatsManager {
                         .appendNewline()
                         .append(Textial.msg.format(" &fKills: &p${summary.kills}"))
                         .appendNewline()
+
+                if (showCoreDamage) {
+                    component
+                            .append(Textial.msg.format(" &fCore Damage: &p${summary.coreDamage}"))
+                            .appendNewline()
+                }
+
+                if (activeGamemode is CTF) {
+                    component
+                            .append(
+                                    Textial.msg.format(
+                                            " &fFlags Captured: &p${summary.flagsCaptured}"
+                                    )
+                            )
+                            .appendNewline()
+                }
+
+                component
                         .append(Textial.msg.format(" &fDeaths: &p${summary.deaths}"))
                         .appendNewline()
                         .append(Textial.msg.format(" &fCoins: &p${summary.coins}"))
@@ -110,29 +153,76 @@ class PlayerStatsManager {
         }
     }
 
-    fun getMostValuablePlayer(): TNTWarsPlayer? {
-        val availableMVPs = summaryMap.filter { PlayerManager.instance.get(it.key) != null }
-        var mostValuablePlayer = availableMVPs.keys.firstOrNull() ?: return null
-        var mvpWeight = -1
-        for ((player, summary) in availableMVPs) {
-            val achievedKills = summary.kills
-            val currentWeight = achievedKills
-            if (currentWeight > mvpWeight) {
-                mostValuablePlayer = player
-                mvpWeight = currentWeight
-            }
-        }
-
-        return PlayerManager.instance.get(mostValuablePlayer)!!
+    fun getMostValuablePlayer(winningTeam: Team? = null): TNTWarsPlayer? {
+        return rankAvailableMVPs(winningTeam).firstOrNull()
     }
 
-    private fun getMostValuablePlayers(amount: Int): List<TNTWarsPlayer> {
-        val availableMVPs = summaryMap.filter { PlayerManager.instance.get(it.key) != null }
-        return availableMVPs
-                .entries
-                .sortedByDescending { it.value.kills }
-                .take(amount)
-                .mapNotNull { (uuid, _) -> PlayerManager.instance.get(uuid) }
+    private fun getMostValuablePlayers(
+            amount: Int,
+            winningTeam: Team? = null
+    ): List<TNTWarsPlayer> {
+        return rankAvailableMVPs(winningTeam).take(amount)
+    }
+
+    private fun rankAvailableMVPs(winningTeam: Team? = null): List<TNTWarsPlayer> {
+        val activeGamemode = GameManager.instance.activeGamemode
+
+        // Pair each still-online player with their summary
+        val candidates =
+                summaryMap.mapNotNull { (identifier, summary) ->
+                    val player = PlayerManager.instance.get(identifier) ?: return@mapNotNull null
+                    player to summary
+                }
+
+        if (candidates.isEmpty()) return emptyList()
+
+        val rankedCandidates =
+                when (activeGamemode) {
+                    is CoreDefense -> {
+                        candidates.sortedWith(
+                                compareByDescending<Pair<TNTWarsPlayer, PlayerRoundSummary>> {
+                                    it.second.coreDamage
+                                }
+                                        .thenByDescending { it.second.kills }
+                        )
+                    }
+                    is Siege -> {
+                        // Attackers = Red, Defenders = Blue
+                        val attackersWon =
+                                winningTeam == Team.Red // Or check activeGamemode.coreHealth <= 0
+                        if (attackersWon) {
+                            val attackers =
+                                    candidates.filter { it.first.team == Team.Red }.ifEmpty {
+                                        candidates
+                                    }
+                            attackers.sortedWith(
+                                    compareByDescending<Pair<TNTWarsPlayer, PlayerRoundSummary>> {
+                                        it.second.coreDamage
+                                    }
+                                            .thenByDescending { it.second.kills }
+                            )
+                        } else {
+                            val defenders =
+                                    candidates.filter { it.first.team == Team.Blue }.ifEmpty {
+                                        candidates
+                                    }
+                            defenders.sortedByDescending { it.second.kills }
+                        }
+                    }
+                    is CTF -> {
+                        candidates.sortedWith(
+                                compareByDescending<Pair<TNTWarsPlayer, PlayerRoundSummary>> {
+                                    it.second.flagsCaptured
+                                }
+                                        .thenByDescending { it.second.kills }
+                        )
+                    }
+                    else -> {
+                        candidates.sortedByDescending { it.second.kills }
+                    }
+                }
+
+        return rankedCandidates.map { it.first }
     }
 
     fun getPlayers(): List<TNTWarsPlayer> {
@@ -265,6 +355,16 @@ class PlayerStatsManager {
         user.updateRank()
     }
 
+    private fun addCoreDamage(user: TNTWarsPlayer, damage: Int) {
+        user.stats.coreDamage += damage
+        summaryMap.getOrPut(user.identifier) { PlayerRoundSummary(user.team) }.coreDamage += damage
+    }
+
+    private fun addFlagCaptured(user: TNTWarsPlayer) {
+        user.stats.flagsCaptured += 1
+        summaryMap.getOrPut(user.identifier) { PlayerRoundSummary(user.team) }.flagsCaptured += 1
+    }
+
     private fun addRoundStats(user: TNTWarsPlayer) {
         if (GameManager.instance.activeGamemode is TestRound) {
             return
@@ -287,9 +387,12 @@ class PlayerStatsManager {
                                 (GameManager.instance.activeGamemode is Siege ||
                                         GameManager.instance.activeGamemode is CTF)
                 ) {
-                    (GameManager.instance.activeGamemode as? Siege)?.meleeReward(deathContext.damager.bukkitPlayer)
-                    (GameManager.instance.activeGamemode as? CTF)?.meleeReward(deathContext.damager.bukkitPlayer)
-
+                    (GameManager.instance.activeGamemode as? Siege)?.meleeReward(
+                            deathContext.damager.bukkitPlayer
+                    )
+                    (GameManager.instance.activeGamemode as? CTF)?.meleeReward(
+                            deathContext.damager.bukkitPlayer
+                    )
                 }
             }
         }
@@ -302,13 +405,24 @@ class PlayerStatsManager {
     }
 
     private fun handlePlayerTeamChanged(user: TNTWarsPlayer, oldTeam: Team) {
-        if (!user.team.isGameTeam || !oldTeam.isGameTeam) return
+        // Always update summary.team when moving to a game team (Red/Blue), even from Spectator
+        if (user.team.isGameTeam) {
+            summaryMap.getOrPut(user.identifier) { PlayerRoundSummary(user.team) }.team = user.team
+        }
 
-        // Safely retrieve the user's summary entry. If null, exit safely.
-        val summary = summaryMap[user.identifier] ?: return
-        summary.team = user.team
+        // Only apply team balance if switching between two actual game teams mid-match
+        if (!user.team.isGameTeam || !oldTeam.isGameTeam) return
+        if (GameManager.instance.activeGamemode is TestRound) return
 
         addTeamBalance(user)
+    }
+
+    private fun handlePlayerDamageCore(coreDamageContext: CoreDamageContext) {
+        addCoreDamage(coreDamageContext.attacker, coreDamageContext.damage)
+    }
+
+    private fun handlePlayerCaptureFlag(flagCaptureContext: FlagCapturedContext) {
+        addFlagCaptured(flagCaptureContext.capturer)
     }
 }
 
@@ -317,4 +431,6 @@ class PlayerRoundSummary(var team: Team) {
     var deaths = 0
     var coins = 0
     var score = 0
+    var coreDamage = 0
+    var flagsCaptured = 0
 }

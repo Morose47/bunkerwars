@@ -503,6 +503,14 @@ class MatchState : BaseGameState() {
         if (remainingTeamsCount < 2 && gameManager.activeGamemode !is TestRound) {
             gameManager.endMatch(MatchEndReason.NotEnoughPlayers)
         }
+
+        if (gameManager.activeGamemode is TestRound) {
+            val activePlayers: Int  = Team.Red.usersInTeam().size
+
+            if (activePlayers < 1) {
+                gameManager.endMatch(MatchEndReason.TestRoundOver)
+            }
+        }
     }
 
     private fun handleGameInfluence(influenceType: InfluenceType, data: List<Any>) {

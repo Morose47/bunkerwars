@@ -6,8 +6,12 @@ import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
+import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
+import com.jeroenvdg.tntwars.EventBus
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.FluidCollisionMode
@@ -215,7 +219,7 @@ class CoreManager(val parent: CoreDefense) : Listener {
                         val targetCore = corePositions[blockVector]
 
                         if (targetCore != null && !targetCore.isDestroyed) {
-                            val player: Player? = tnt.getOwnerAsPlayer()
+                            val player: Player? = tnt.getOwnerAsPlayer() ?: continue
                             val tntTeam: Team? = tnt.getTeam()
 
                             if (tntTeam == targetCore.team) {
@@ -332,6 +336,15 @@ class CoreManager(val parent: CoreDefense) : Listener {
                 it.playSound(it.location, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, 1f, 0.5f)
             }
 
+            val tntPlayer = PlayerManager.instance.get(player)
+
+            EventBus.onPlayerDamageCore.invoke(
+                CoreDamageContext(
+                    attacker = tntPlayer!!,
+                    damage = rawDamage
+                )
+            )
+
             if (core.isDestroyed) {
                 core.location.block.type = Material.BEDROCK
                 Bukkit.broadcast(Textial.info("${core.type.displayName} &4&lhas been completely destroyed!"))
@@ -347,14 +360,15 @@ class CoreManager(val parent: CoreDefense) : Listener {
     @EventHandler
     fun onCoreDamage(event: EntityExplodeEvent) {
         if (parent.matchWorld == null || event.location.world != parent.matchWorld) return
-
+        val tnt = event.entity
+        val tntTeam = tnt.getTeam()
+        if (tnt.getOwner() == null) return
+        
         // Protect core blocks from physical deletion by removing them from blockList
         event.blockList().removeIf { block -> hitCore(Vector(block.x, block.y, block.z)) }
-
+        
         if (!parent.overchargeManager.checkForPlatform(event.blockList())) {
-            val tnt = event.entity
-            val tntTeam = tnt.getTeam()
-            val player = (tnt as? TNTPrimed)?.source as? Player
+            val player = tnt.getOwnerAsPlayer()
 
             corePositions.values.forEach { targetCore ->
                 if (targetCore.isDestroyed) return@forEach

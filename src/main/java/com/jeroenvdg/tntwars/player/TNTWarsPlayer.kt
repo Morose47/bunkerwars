@@ -65,6 +65,10 @@ class TNTWarsPlayer(player: Player) {
     var isGodMode = false
     var teamChatEnabled = false
     var ignoreTeamBounds = false
+    var testRoundTimerOn = false
+    var testRoundTimerStarted = false
+    var testRoundStartTimestamp: Long? = null
+    var testRoundEndTimestamp: Long? = null
 
     private val stateMachine =
             PlayerStateMachine(
@@ -269,5 +273,24 @@ class TNTWarsPlayer(player: Player) {
         if (!isGodMode) return
         event.isCancelled = true
         event.damage = 0.0
+    }
+
+    fun startSelfTimer() {
+        if (!testRoundTimerOn) return
+        testRoundStartTimestamp = System.currentTimeMillis()
+        testRoundTimerStarted = true
+    }
+
+    fun stopSelfTimer() {
+        if (!testRoundTimerOn) return
+        testRoundTimerOn = false
+        testRoundTimerStarted = false
+
+        val start = testRoundStartTimestamp ?: return
+        testRoundStartTimestamp = null
+
+        val elapsedTime = System.currentTimeMillis() - start
+        val seconds = elapsedTime.toDouble() / 1000.0
+        bukkitPlayer.sendMessage(Textial.info.format("&aYour end time is: &f&l%.2fs".format(seconds)))
     }
 }

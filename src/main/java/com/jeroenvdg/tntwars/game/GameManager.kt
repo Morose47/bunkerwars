@@ -5,17 +5,16 @@ import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
-import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
-import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
-import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
-import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
-import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
+import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
+import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
-import com.jeroenvdg.tntwars.interfaces.TeamSelector
-import com.jeroenvdg.tntwars.interfaces.SkipMap
 import com.jeroenvdg.tntwars.interfaces.SkipGracePeriod
+import com.jeroenvdg.tntwars.interfaces.SkipMap
+import com.jeroenvdg.tntwars.interfaces.TeamSelector
 import com.jeroenvdg.tntwars.managers.PlayerStatsManager
 import com.jeroenvdg.tntwars.managers.mapManager.ActiveMap
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
@@ -82,7 +81,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun startMatch(): Boolean {
-        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState) {
+        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState
+        ) {
             return false
         }
 
@@ -91,7 +91,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         if (activeMap.gracePeriodTicks > -1) {
             SkipGracePeriod.instance.create()
         }
-        
+
         stateMachine.gotoState(MatchState::class.java)
         return true
     }
@@ -100,17 +100,12 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         val state = stateMachine.activeState as? MatchState
         state?.overtime()
     }
-    
+
     fun endMatch(matchEndReason: MatchEndReason): Boolean {
         SkipMap.instance.reset()
         if (stateMachine.activeState !is MatchState) {
             return false
         }
-
-        TNTWars.instance.mapMechanicManager.handleMatchEnd()
-
-        activeGamemode?.onEnd()
-        activeGamemode = null
 
         PlayerManager.instance.players.forEach {
             it.bukkitPlayer.removePotionEffect(org.bukkit.potion.PotionEffectType.GLOWING)
@@ -123,13 +118,9 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         Bukkit.broadcast(matchEndReason.message)
         Soundial.playAll(Soundial.MatchEnded, 1f)
 
-        if (activeGamemode is TestRound) {
-            stateMachine.gotoState(MatchEndedState::class.java)
-            return true
-        }
-
+        val winningTeam = matchEndReason.teamThatWon
         val playerStatsManager = PlayerStatsManager.instance
-        val mostValuablePlayer = playerStatsManager.getMostValuablePlayer()
+        val mostValuablePlayer = playerStatsManager.getMostValuablePlayer(winningTeam)
         if (mostValuablePlayer != null) {
             mostValuablePlayer.stats.mvpCount++
             playerStatsManager.applyRewards(
@@ -138,8 +129,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             )
         }
 
-        if (matchEndReason.teamThatWon != null) {
-            for (user in matchEndReason.teamThatWon.usersInTeam()) {
+        if (winningTeam != null) {
+            for (user in winningTeam.usersInTeam()) {
                 playerStatsManager.addWin(user)
             }
         }
@@ -147,17 +138,23 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         val roundData =
                 RoundData(
                         activeMap.name,
-                        matchEndReason.teamThatWon?.name,
+                        winningTeam?.name,
                         activeMap.getMapData().gamemodeName,
                         mostValuablePlayer?.identifier,
                         activeMap.startedTime,
                         System.currentTimeMillis()
                 )
 
-        playerStatsManager.sendRoundSummaries()
+        // 1. Send summaries and save stats while activeGamemode is still valid!
+        playerStatsManager.sendRoundSummaries(winningTeam)
         playerStatsManager.saveAllUsers()
         playerStatsManager.saveRoundSummary(roundData)
         playerStatsManager.resetRoundStatistics()
+
+        // 2. NOW do the teardown and clean up activeGamemode at the end
+        TNTWars.instance.mapMechanicManager.handleMatchEnd()
+        activeGamemode?.onEnd()
+        activeGamemode = null
 
         TeamSelector.instance.create()
 
@@ -252,7 +249,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         // Use survivingTeams if QuadChaos, otherwise default Red/Blue
         val activeTeams =
                 if (isQuadChaos) {
-                    QuadChaos.instance?.survivingTeams ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                    QuadChaos.instance?.survivingTeams
+                            ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                 } else {
                     listOf(Team.Red, Team.Blue)
                 }
@@ -275,7 +273,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         }
         TeamSelector.instance.teamSelectPreferences.clear()
 
-        // 2. Distribute unselected queued players to the surviving team with the lowest projected count
+        // 2. Distribute unselected queued players to the surviving team with the lowest projected
+        // count
         unselectedPlayers.shuffle()
         for (unselectedPlayer in unselectedPlayers) {
             val targetTeam =
@@ -292,16 +291,19 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             val minTeam =
                     activeTeams.minByOrNull { team ->
                         team.usersInTeam().size + (pendingJoins[team]?.size ?: 0)
-                    } ?: break
+                    }
+                            ?: break
             val maxTeam =
                     activeTeams.maxByOrNull { team ->
                         team.usersInTeam().size + (pendingJoins[team]?.size ?: 0)
-                    } ?: break
+                    }
+                            ?: break
 
             val minCount = minTeam.usersInTeam().size + (pendingJoins[minTeam]?.size ?: 0)
             val maxCount = maxTeam.usersInTeam().size + (pendingJoins[maxTeam]?.size ?: 0)
 
-            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to shift
+            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to
+            // shift
             if (maxCount - minCount <= 1 || pendingJoins[maxTeam].isNullOrEmpty()) {
                 break
             }
@@ -344,7 +346,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         // Restrict random/auto assignment ONLY to surviving active teams
         val eligibleTeams =
                 if (isQuadChaos) {
-                    QuadChaos.instance?.survivingTeams ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                    QuadChaos.instance?.survivingTeams
+                            ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                 } else {
                     listOf(Team.Red, Team.Blue)
                 }

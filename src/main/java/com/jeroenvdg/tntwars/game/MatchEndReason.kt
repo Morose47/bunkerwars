@@ -97,4 +97,10 @@ enum class MatchEndReason(val teamThatWon: Team?, val message: Component, val ti
         title = deserialize("&6\uD83E\uDDE8 &9&lThe Defenders Won &6\uD83E\uDDE8"),
         subtitle = deserialize("&cThe Attackers &fsurrendered! \uD83C\uDFF3\uFE0F")
     ),
+    TestRoundOver(
+        teamThatWon = null,
+        message = Textial.deserialize("&cThe Test Round is over!"),
+        title = deserialize("&c&lThe Test Round is Over"),
+        subtitle = deserialize("&7The round has been voted to end")
+    )
 }

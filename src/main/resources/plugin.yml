@@ -22,6 +22,10 @@ commands:
     description: Vote for 10 more minutes
     usage: Type /overtime
     aliases: [ot]
+  testround:
+    description: Commands only used in Test Round
+    usage: Type /testround
+    aliases: [tr]
   mapmanager:
     description: Edit maps
     usage: Type /mm

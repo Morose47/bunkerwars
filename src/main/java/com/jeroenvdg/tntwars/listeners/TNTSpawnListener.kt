@@ -44,6 +44,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import io.papermc.paper.datacomponent.DataComponentTypes
 import io.papermc.paper.datacomponent.item.SulfurCubeContent
 import org.bukkit.inventory.ItemStack
+import java.util.UUID
 
 
 @Suppress("UnstableApiUsage")
@@ -245,7 +246,14 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
                 event.block.location.clone().add(0.5, 0.0, 0.5).add(blockState.facing.direction)
         val entity = newLoc.block.world.spawnEntity(newLoc, EntityType.TNT)
 
-        if (owner != null) entity.setOwner(owner)
+        if (owner != null) {
+            val ownerPlayer = PlayerManager.instance.get(block.getOwnerAsPlayer())
+            if (ownerPlayer!!.testRoundTimerOn) {
+                ownerPlayer.stopSelfTimer()
+            }
+            
+            entity.setOwner(owner)
+        }
         if (team != null) entity.setTeam(team)
     }
 

@@ -32,6 +32,8 @@ class PlayerStats {
     var deaths = 0
     var mvpCount = 0
     var teamBalances = 0
+    var coreDamage = 0
+    var flagsCaptured = 0
     var killSteak = 0 // Do not save in DB
     var lastJoinedAt = 0L
     var playTimeBeforeJoin = 0L

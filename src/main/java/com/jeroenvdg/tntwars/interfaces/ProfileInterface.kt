@@ -68,6 +68,8 @@ class ProfileInterface : IPlayerGUI {
                 line("&7Level: &f${rank.replace("[", "").replace("]", "")}")
                 line("&7Wins: &f${stats.wins}")
                 line("&7Kills: &f${stats.kills}")
+                line("&7Core Damage: &f${stats.coreDamage}")
+                line("&7Flags Captured: &f${stats.flagsCaptured}")
                 line("&7Deaths: &f${stats.deaths}")
                 line("&7K/D: &f${(String.format("%.${2}f", stats.kills / max(1f, stats.deaths.toFloat())))}")
             }

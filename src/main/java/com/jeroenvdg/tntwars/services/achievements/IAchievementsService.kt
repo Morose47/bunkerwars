@@ -21,6 +21,8 @@ enum class TNTWarsAchievementType {
     KILLSTREAK,
     MVP,
     FLAWLESS,
+    CORE_DAMAGE,
+    FLAGS_CAPTURED,
     DROWNER,
     SCORE,
     CLICKEGG
