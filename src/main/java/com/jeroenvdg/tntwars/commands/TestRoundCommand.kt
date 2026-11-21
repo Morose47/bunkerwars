@@ -307,6 +307,14 @@ class TestRoundCommand : CommandHandler() {
 
     private fun startTimer(data: CommandData, sender: Player) {
         val user = PlayerManager.instance.get(sender)
-        user?.testRoundTimerOn = true
+        val timerOn = user?.testRoundTimerOn ?: false
+        if (timerOn) {
+            user?.testRoundTimerOn = false
+            user?.testRoundTimerStarted = false
+            user?.testRoundStartTimestamp = null
+            sender.sendMessage(data.format("&cCancelled timer!"))
+        } else {
+            user?.testRoundTimerOn = true
+        }
     }
 }

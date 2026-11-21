@@ -444,7 +444,7 @@ class CoreManager(val parent: CoreDefense) : Listener {
 
             val display = world.spawn(spawnLoc, BlockDisplay::class.java) { entity ->
                 entity.block = core.type.material.createBlockData()
-                entity.viewRange = 20.0f
+                entity.viewRange = 40.0f
                 entity.displayWidth = 1.0f
                 entity.displayHeight = 1.0f
 

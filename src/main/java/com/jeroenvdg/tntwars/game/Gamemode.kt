@@ -24,6 +24,10 @@ interface Gamemode : Listener {
     fun getMatchTime(): Int {
         return 1800
     }
+
+    fun getRespawnTime(): Int {
+        return 3
+    }
     
     fun onEnd() 
 }

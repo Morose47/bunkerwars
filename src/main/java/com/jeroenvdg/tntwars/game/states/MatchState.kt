@@ -104,11 +104,7 @@ class MatchState : BaseGameState() {
         
         gameManager.activeMap.startedTime = System.currentTimeMillis()
         
-        if (gameManager.activeGamemode?.getMatchTime() != TNTWars.instance.config.gameConfig.matchTime) {
-            timeLeft = gameManager.activeGamemode?.getMatchTime() ?: 1800
-        } else {
-            timeLeft = TNTWars.instance.config.gameConfig.matchTime
-        }
+        timeLeft = gameManager.activeGamemode?.getMatchTime() ?: TNTWars.instance.config.gameConfig.matchTime
         
         startCoroutine { countdownRoutine() }
     }

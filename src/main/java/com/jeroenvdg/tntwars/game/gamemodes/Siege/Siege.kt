@@ -4,6 +4,7 @@ import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.intersects
 import com.jeroenvdg.minigame_utilities.makeItem
+import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
@@ -14,6 +15,7 @@ import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
+import java.util.UUID
 import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
@@ -26,10 +28,12 @@ import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
+import org.bukkit.entity.Projectile
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockDamageEvent
+import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.inventory.ItemStack
@@ -37,7 +41,6 @@ import org.bukkit.persistence.PersistentDataType
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BukkitTeam
-import com.jeroenvdg.tntwars.EventBus
 
 class Core(val team: Team, val location: Location, val core_health: Int) {
     var health: Int = core_health
@@ -103,6 +106,24 @@ class Siege : DefenseGameMode() {
 
     private var coreBossBar: BossBar? = null
 
+    // Tracks timestamp (ms) until which Speed I is suppressed after PvP combat
+    private val combatSpeedSuppressUntil = mutableMapOf<UUID, Long>()
+    private val combatSuppressDurationMs = 4000L // 4 seconds after dealing or taking PvP damage
+
+    private fun markCombatSuppressed(player: Player) {
+        combatSpeedSuppressUntil[player.uniqueId] = System.currentTimeMillis() + combatSuppressDurationMs
+        player.removePotionEffect(PotionEffectType.SPEED)
+    }
+
+    private fun isSpeedSuppressed(uuid: UUID): Boolean {
+        val expiry = combatSpeedSuppressUntil[uuid] ?: return false
+        if (System.currentTimeMillis() >= expiry) {
+            combatSpeedSuppressUntil.remove(uuid)
+            return false
+        }
+        return true
+    }
+
     private fun broadcastMatchRules() {
         val lines =
                 listOf(
@@ -116,7 +137,7 @@ class Siege : DefenseGameMode() {
                         " &b&l MAP CHANGES",
                         " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates",
                         " &7 - &c&lAttackers &7get &eResistance III &7and &eStrength III &7inside their base",
-                        " &7 - Defenders &7get &eSpeed I &7inside their base and &eWeakness III &7in the &9&lAttacker &7base",
+                        " &7 - Defenders &7get &eSpeed I &7inside their base (paused in combat) and &eWeakness III &7in the &9&lAttacker &7base",
                         "",
                         " &9&l THE CORE",
                         " &7 - The ultimate defense target inside the defender base",
@@ -226,7 +247,7 @@ class Siege : DefenseGameMode() {
         player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 1))
         player.inventory.addItem(ItemStack(Material.ARROW, 4))
     }
-    
+
     private fun getOrCreateScoreboardTeam(sb: Scoreboard, team: Team): BukkitTeam {
         val teamName = "Siege_${team.name}"
         return sb.getTeam(teamName)
@@ -384,6 +405,7 @@ class Siege : DefenseGameMode() {
                                                         Material.LIGHT_BLUE_STAINED_GLASS
                                                 )
                                         isGlowing = true
+                                        viewRange = 20.0f
                                         glowColorOverride = Color.BLUE
                                         transformation =
                                                 transformation.apply {
@@ -401,8 +423,8 @@ class Siege : DefenseGameMode() {
     }
 
     fun attackerBasePerks() {
-        var attackers = Team.Red.usersInTeam()
-        var defenders = Team.Blue.usersInTeam()
+        val attackers = Team.Red.usersInTeam()
+        val defenders = Team.Blue.usersInTeam()
 
         attackers.forEach { user ->
             if (activeMap!!.siegeTeams[Team.Red]!!.teamRegion!!.intersects(
@@ -425,14 +447,17 @@ class Siege : DefenseGameMode() {
     }
 
     fun defenderBasePerks() {
-        var defenders = Team.Blue.usersInTeam()
+        val defenders = Team.Blue.usersInTeam()
+        val blueRegion = activeMap?.siegeTeams?.get(Team.Blue)?.teamRegion ?: return
 
         defenders.forEach { user ->
-            if (activeMap!!.siegeTeams[Team.Blue]!!.teamRegion!!.intersects(
-                            user.bukkitPlayer.location
-                    )
-            ) {
-                applyPerk(user, PotionEffectType.SPEED, 0)
+            val bukkitPlayer = user.bukkitPlayer
+            if (blueRegion.intersects(bukkitPlayer.location)) {
+                if (isSpeedSuppressed(bukkitPlayer.uniqueId)) {
+                    bukkitPlayer.removePotionEffect(PotionEffectType.SPEED)
+                } else {
+                    applyPerk(user, PotionEffectType.SPEED, 0)
+                }
             }
         }
     }
@@ -445,6 +470,7 @@ class Siege : DefenseGameMode() {
         instance = this
         this.activeMap = map
         this.matchWorld = world
+        combatSpeedSuppressUntil.clear()
 
         setupBlueCore(world, map)
         setupScoreboardTeams()
@@ -501,7 +527,13 @@ class Siege : DefenseGameMode() {
         return activeMap!!.siegeMatchTime
     }
 
+    override fun getRespawnTime(): Int {
+        return 6
+    }
+
     override fun onEnd() {
+        combatSpeedSuppressUntil.clear()
+
         coreBossBar?.removeAll()
         coreBossBar = null
 
@@ -515,6 +547,30 @@ class Siege : DefenseGameMode() {
 
         if (instance == this) {
             instance = null
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onPlayerPvpDamage(event: EntityDamageByEntityEvent) {
+        if (!isActive || matchWorld == null || event.entity.world != matchWorld) return
+
+        val victim = event.entity as? Player ?: return
+        val attacker = when (val damager = event.damager) {
+            is Player -> damager
+            is Projectile -> damager.shooter as? Player
+            else -> null
+        } ?: return
+
+        if (victim.uniqueId == attacker.uniqueId) return
+
+        val victimTntPlayer = PlayerManager.instance.get(victim)
+        val attackerTntPlayer = PlayerManager.instance.get(attacker)
+
+        if (victimTntPlayer?.team == Team.Blue) {
+            markCombatSuppressed(victim)
+        }
+        if (attackerTntPlayer?.team == Team.Blue) {
+            markCombatSuppressed(attacker)
         }
     }
 

@@ -216,5 +216,11 @@ class TestRound : Gamemode {
         if (instance == this) {
             instance = null
         }
+
+        Team.Red.usersInTeam().forEach { user ->
+            if (user.testRoundTimerOn) {
+                user.stopSelfTimer()
+            }
+        }
     }
 }
