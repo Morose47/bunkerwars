@@ -199,7 +199,13 @@ class SkipMap : IPlayerGUI {
                     PlayerManager.instance.findUsersInTeam(Team.Queue)
 
         // Open GUI for every player on active teams
-        activePlayers.forEach { user -> open(user.bukkitPlayer) }
+        activePlayers.forEach { user -> 
+            if (user.team == Team.Queue) {
+                user.team = Team.Spectator
+            }
+            
+            open(user.bukkitPlayer) 
+        }
 
         Bukkit.broadcast(
             Textial.bc.format("&6A vote to skip the map has started! You have 15 seconds to vote.")

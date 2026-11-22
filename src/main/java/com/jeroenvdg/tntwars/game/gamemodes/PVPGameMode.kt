@@ -12,7 +12,12 @@ import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.enchantments.Enchantment
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.minigame_utilities.toColor
-
+import com.jeroenvdg.tntwars.TNTWars
+import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeModifier
+import org.bukkit.inventory.EquipmentSlotGroup
+import org.bukkit.inventory.ItemFlag
+import org.bukkit.NamespacedKey
 
 interface PVPGameMode {
     fun giveWeapons(player: Player) {
@@ -94,9 +99,31 @@ interface PVPGameMode {
     }
 
     fun meleeReward(player: Player) {
-        player.sendMessage(Textial.info.format("&aYou have been given an extra golden apple and 4 arrows for this melee kill"))
-        player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 1))
-        player.inventory.addItem(ItemStack(Material.ARROW, 4))
+    player.sendMessage(
+        Textial.info.format("&aYou have been given an extra golden apple and 4 arrows for this melee kill")
+    )
+    giveRewardItem(player, Material.GOLDEN_APPLE, 1)
+    giveRewardItem(player, Material.ARROW, 4)
+}
+
+    private fun giveRewardItem(player: Player, material: Material, amount: Int) {
+        if (amount <= 0) return
+
+        val offHand = player.inventory.itemInOffHand
+        if (offHand.type == material) {
+            val spaceInOffHand = (offHand.maxStackSize - offHand.amount).coerceAtLeast(0)
+            val toAddOffHand = minOf(amount, spaceInOffHand)
+            if (toAddOffHand > 0) {
+                offHand.amount += toAddOffHand
+                player.inventory.setItemInOffHand(offHand)
+            }
+            val remainder = amount - toAddOffHand
+            if (remainder > 0) {
+                player.inventory.addItem(ItemStack(material, remainder))
+            }
+        } else {
+            player.inventory.addItem(ItemStack(material, amount))
+        }
     }
 
     private fun createArmorItem(material: Material, user: TNTWarsPlayer): ItemStack {
@@ -104,13 +131,29 @@ interface PVPGameMode {
             withPersistentData(GenericItemListener.movableKey, PersistentDataType.BOOLEAN, false)
             withPersistentData(GenericItemListener.droppableKey, PersistentDataType.BOOLEAN, false)
 
-            meta.isUnbreakable = true
-
             val meta = this.meta as LeatherArmorMeta
+            meta.isUnbreakable = true
             meta.setColor(user.team.primaryColor.color.toColor())
 
-            if (material == Material.LEATHER_HELMET) {
-                meta.addEnchant(Enchantment.PROJECTILE_PROTECTION, 1, true)
+            val (armorPoints, slotGroup, keyName) = when (material) {
+                Material.LEATHER_HELMET -> Triple(2.0, EquipmentSlotGroup.HEAD, "pvp_iron_helmet")
+                Material.LEATHER_CHESTPLATE -> Triple(6.0, EquipmentSlotGroup.CHEST, "pvp_iron_chestplate")
+                Material.LEATHER_LEGGINGS -> Triple(5.0, EquipmentSlotGroup.LEGS, "pvp_iron_leggings")
+                Material.LEATHER_BOOTS -> Triple(2.0, EquipmentSlotGroup.FEET, "pvp_iron_boots")
+                else -> Triple(0.0, EquipmentSlotGroup.ARMOR, "pvp_iron_default")
+            }
+
+            if (armorPoints > 0.0) {
+                meta.addAttributeModifier(
+                    Attribute.ARMOR,
+                    AttributeModifier(
+                        NamespacedKey(TNTWars.instance, keyName),
+                        armorPoints,
+                        AttributeModifier.Operation.ADD_NUMBER,
+                        slotGroup
+                    )
+                )
+                meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES)
             }
         }
     }
