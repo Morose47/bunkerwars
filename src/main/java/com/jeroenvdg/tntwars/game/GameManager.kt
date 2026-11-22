@@ -5,11 +5,10 @@ import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
-import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
-import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
+import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.SkipGracePeriod
@@ -331,8 +330,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             for (user in playersToJoin) {
                 user.team = team
                 user.bukkitPlayer.sendMessage(joinMsg)
-                (activeGamemode as? Siege)?.giveWeapons(user.bukkitPlayer)
-                (activeGamemode as? CTF)?.giveWeapons(user.bukkitPlayer)
+                (activeGamemode as? PVPGameMode)?.giveWeapons(user.bukkitPlayer)
                 (activeGamemode as? Scavenge)?.giveMultitool(user.bukkitPlayer)
             }
         }

@@ -25,6 +25,7 @@ import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.persistence.PersistentDataType
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
+import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 
 class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
 
@@ -40,13 +41,14 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
     }
 
     fun applyArmor() {
+        if (GameManager.instance.activeGamemode is PVPGameMode) {
+            (GameManager.instance.activeGamemode as? PVPGameMode)?.giveArmor(player)
+            return
+        }
+
         player.inventory.setChestplate(createArmorItem(Material.LEATHER_CHESTPLATE))
         player.inventory.setLeggings(createArmorItem(Material.LEATHER_LEGGINGS))
         player.inventory.setBoots(createArmorItem(Material.LEATHER_BOOTS))
-
-        if (GameManager.instance.activeGamemode is Siege || GameManager.instance.activeGamemode is CTF) {
-            player.inventory.setHelmet(createArmorItem(Material.LEATHER_HELMET))
-        }
     }
 
     override fun onActivate() {

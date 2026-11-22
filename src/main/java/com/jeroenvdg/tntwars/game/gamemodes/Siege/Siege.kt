@@ -3,14 +3,13 @@ package com.jeroenvdg.tntwars.game.gamemodes.Siege
 import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.intersects
-import com.jeroenvdg.minigame_utilities.makeItem
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
-import com.jeroenvdg.tntwars.listeners.GenericItemListener
+import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
@@ -24,7 +23,6 @@ import org.bukkit.World
 import org.bukkit.boss.BarColor
 import org.bukkit.boss.BarStyle
 import org.bukkit.boss.BossBar
-import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
@@ -36,8 +34,6 @@ import org.bukkit.event.block.BlockDamageEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.inventory.InventoryClickEvent
-import org.bukkit.inventory.ItemStack
-import org.bukkit.persistence.PersistentDataType
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BukkitTeam
@@ -87,7 +83,7 @@ class Core(val team: Team, val location: Location, val core_health: Int) {
     }
 }
 
-class Siege : DefenseGameMode() {
+class Siege : DefenseGameMode(), PVPGameMode {
     companion object {
         var instance: Siege? = null
             private set
@@ -163,90 +159,6 @@ class Siege : DefenseGameMode() {
     }
 
     override fun canAccessItem(team: Team?, item: Material): Boolean = item != Material.WOODEN_SPEAR
-
-    fun giveWeapons(player: Player) {
-        // --- 1. WEAPONS (Guarded against duplication if already in inventory) ---
-        val sword =
-                makeItem(Material.STONE_SWORD) {
-                    withPersistentData(
-                            GenericItemListener.droppableKey,
-                            PersistentDataType.BOOLEAN,
-                            false
-                    )
-                    meta.isUnbreakable = true
-                }
-
-        val bow =
-                makeItem(Material.BOW) {
-                    withPersistentData(
-                            GenericItemListener.droppableKey,
-                            PersistentDataType.BOOLEAN,
-                            false
-                    )
-                    enchant(Enchantment.PUNCH, 1)
-                    meta.isUnbreakable = true
-                }
-
-        val spear =
-                makeItem(Material.WOODEN_SPEAR) {
-                    withPersistentData(
-                            GenericItemListener.droppableKey,
-                            PersistentDataType.BOOLEAN,
-                            false
-                    )
-                    enchant(Enchantment.KNOCKBACK, 2)
-                    meta.isUnbreakable = true
-                }
-
-        val rod =
-                makeItem(Material.FISHING_ROD) {
-                    withPersistentData(
-                            GenericItemListener.droppableKey,
-                            PersistentDataType.BOOLEAN,
-                            false
-                    )
-                    meta.isUnbreakable = true
-                }
-
-        if (!player.inventory.contains(Material.STONE_SWORD)) player.inventory.addItem(sword)
-        if (!player.inventory.contains(Material.BOW)) player.inventory.addItem(bow)
-        if (!player.inventory.contains(Material.WOODEN_SPEAR)) player.inventory.addItem(spear)
-        if (!player.inventory.contains(Material.FISHING_ROD)) player.inventory.addItem(rod)
-
-        // --- 2. CONSUMABLES (Off-hand priority refilling & main inventory cleanup) ---
-
-        // Handle Golden Apples
-        player.inventory.remove(Material.GOLDEN_APPLE) // Clears main inventory
-        if (player.inventory.itemInOffHand.type == Material.GOLDEN_APPLE) {
-            // Refill directly in off-hand if they were already using it there
-            player.inventory.setItemInOffHand(ItemStack(Material.GOLDEN_APPLE, 4))
-        } else {
-            // Otherwise, if offhand is empty or holding something else, give to main inventory (if
-            // not already present)
-            if (!player.inventory.contains(Material.GOLDEN_APPLE)) {
-                player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 4))
-            }
-        }
-
-        // Handle Arrows
-        player.inventory.remove(Material.ARROW) // Clears main inventory
-        if (player.inventory.itemInOffHand.type == Material.ARROW) {
-            // Refill directly in off-hand if they were already using it there
-            player.inventory.setItemInOffHand(ItemStack(Material.ARROW, 16))
-        } else {
-            // Otherwise, if offhand is empty or holding something else, give to main inventory (if
-            // not already present)
-            if (!player.inventory.contains(Material.ARROW)) {
-                player.inventory.addItem(ItemStack(Material.ARROW, 16))
-            }
-        }
-    }
-
-    fun meleeReward(player: Player) {
-        player.sendMessage(Textial.info.format("&aYou have been given an extra golden apple and 4 arrows for this melee kill"))
-        player.inventory.addItem(ItemStack(Material.GOLDEN_APPLE, 1))
-        player.inventory.addItem(ItemStack(Material.ARROW, 4))
-    }
 
     private fun getOrCreateScoreboardTeam(sb: Scoreboard, team: Team): BukkitTeam {
         val teamName = "Siege_${team.name}"

@@ -13,6 +13,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.CoreDefense.CoreDefense
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.misc.DeathReason
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -384,13 +385,9 @@ class PlayerStatsManager {
                 addKill(deathContext.damager)
 
                 if (deathContext.reason == DeathReason.Melee &&
-                                (GameManager.instance.activeGamemode is Siege ||
-                                        GameManager.instance.activeGamemode is CTF)
+                                (GameManager.instance.activeGamemode is PVPGameMode)
                 ) {
-                    (GameManager.instance.activeGamemode as? Siege)?.meleeReward(
-                            deathContext.damager.bukkitPlayer
-                    )
-                    (GameManager.instance.activeGamemode as? CTF)?.meleeReward(
+                    (GameManager.instance.activeGamemode as? PVPGameMode)?.meleeReward(
                             deathContext.damager.bukkitPlayer
                     )
                 }

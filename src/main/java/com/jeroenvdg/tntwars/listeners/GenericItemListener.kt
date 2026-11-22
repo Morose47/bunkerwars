@@ -2,7 +2,7 @@ package com.jeroenvdg.tntwars.listeners
 
 import com.jeroenvdg.minigame_utilities.gui.player
 import com.jeroenvdg.tntwars.TNTWars
-import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
+import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import org.bukkit.NamespacedKey
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -30,7 +30,7 @@ class GenericItemListener : Listener{
 
     @EventHandler
     private fun handleKnockback(event: PlayerInteractEvent) {
-        if (TNTWars.instance.gameManager.activeGamemode is Siege) return
+        if (TNTWars.instance.gameManager.activeGamemode is PVPGameMode) return
         
         if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
 

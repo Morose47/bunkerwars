@@ -5,9 +5,8 @@ import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
-import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
+import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.managers.achievements.AchievementsManager
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.services.achievements.CompletedAchievement
@@ -219,22 +218,9 @@ class TNTWarsPlayer(player: Player) {
     fun resetInventory() {
         bukkitPlayer.inventory.clear()
 
-        if (GameManager.instance.activeGamemode is Siege) {
-            if (team != Team.Spectator && team != Team.Queue) {
-                Siege.instance?.giveWeapons(bukkitPlayer)
-            }
-        }
-
-        if (GameManager.instance.activeGamemode is CTF) {
-            if (team != Team.Spectator && team != Team.Queue) {
-                CTF.instance?.giveWeapons(bukkitPlayer)
-            }
-        }
-
-        if (GameManager.instance.activeGamemode is Scavenge) {
-            if (team != Team.Spectator && team != Team.Queue) {
-                Scavenge.instance?.giveMultitool(bukkitPlayer)
-            }
+        if (team != Team.Spectator && team != Team.Queue) {
+            (GameManager.instance.activeGamemode as? PVPGameMode)?.giveWeapons(bukkitPlayer)
+            (GameManager.instance.activeGamemode as? Scavenge)?.giveMultitool(bukkitPlayer)
         }
         
         onInventoryReset.invoke()
