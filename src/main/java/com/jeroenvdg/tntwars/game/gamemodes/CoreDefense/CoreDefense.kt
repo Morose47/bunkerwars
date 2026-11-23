@@ -4,6 +4,7 @@ import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.sk89q.worldedit.bukkit.BukkitAdapter
@@ -42,36 +43,24 @@ class CoreDefense : Gamemode, Listener {
 
     var showBossBars = false
 
-    private fun broadcastMatchRules() {
-        val lines =
-                arrayOf(
-                        "&b&m===================================================",
-                        "                  &6&l✦ CORE DEFENSE OBJECTIVES ✦",
-                        "",
-                        " &b&l▶ WATER",
-                        " &7- When TNT explodes in water, &c95% &7of the damage is reduced instead of 100%",
-                        " &7- If a core is submerged in water it takes &c50% &7less damage.",
-                        " &7- This only affects TNT from enemies, your cannons are safe.",
-                        "",
-                        " &6&l■ THE CORE",
-                        " &7- The ultimate defense target located at the center of each team's base.",
-                        " &7- Destroying the enemy team's &cCore &7wins the match!",
-                        "",
-                        " &c&l⚔ DIRECT STRIKES",
-                        " &7- Hitting a core directly with a &cpayload &7deals a massive &c&l40 HP critical strike&7!",
-                        " &7- The surrounding water will get evaporated!",
-                        "",
-                        " &a&l⚡ OVERCHARGE PLATFORMS",
-                        " &7- Every 2 minutes, a fragile energy platform spawns in both team bases.",
-                        " &7- If a player stands on their team's platform within &e30 seconds&7, they get an overcharge star!",
-                        " &7- Bringing that star back to the team core within &e30 seconds &7restores health!",
-                        "&b&m==================================================="
-                )
-
-        for (line in lines) {
-            Bukkit.broadcast(Textial.bc.format(line))
-        }
-    }
+    override val rules: List<GamemodeRuleEntry> = listOf(
+    GamemodeRuleEntry(
+        header = "&b&lWater",
+        description = "When TNT explodes in water, &c95% &7of the damage is reduced instead of 100%\nIf a core is submerged in water it takes &c50% &7less damage.\nThis only affects TNT from enemies, your cannons are safe."
+    ),
+    GamemodeRuleEntry(
+        header = "&6&lThe Core",
+        description = "The ultimate defense target located at the center of each team's base.\nDestroying the enemy team's &cCore &7wins the match!"
+    ),
+    GamemodeRuleEntry(
+        header = "&c&lDirect Strikes",
+        description = "Hitting a core directly with a &cpayload &7deals a massive &c&l40 HP critical strike&7!\nThe surrounding water will get evaporated!"
+    ),
+    GamemodeRuleEntry(
+        header = "&a&lOvercharge Platforms",
+        description = "Every 2 minutes, a fragile energy platform spawns in both team bases.\nIf a player stands on their team's platform within &e30 seconds&7, they get an overcharge star!\nBringing that star back to the team core within &e30 seconds &7restores health!"
+    )
+)
 
     override fun onStart(map: TNTWarsMap, world: World) {
         if (instance != null && instance != this) {
@@ -91,8 +80,6 @@ class CoreDefense : Gamemode, Listener {
         pm.registerEvents(this.coreManager, TNTWars.instance)
         pm.registerEvents(this.overchargeManager, TNTWars.instance)
         pm.registerEvents(this, TNTWars.instance)
-
-        broadcastMatchRules()
     }
 
     override fun onTick() {

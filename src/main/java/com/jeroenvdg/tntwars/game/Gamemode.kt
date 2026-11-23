@@ -5,11 +5,22 @@ import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.event.Listener
 
+data class GamemodeRuleEntry(
+    val header: String,
+    val description: String
+)
+
 interface Gamemode : Listener {
     val id: String
     val displayName: String
 
     val isActive: Boolean
+
+    val rules: List<GamemodeRuleEntry>
+        get() = emptyList()
+
+    val hasCustomRules: Boolean
+        get() = rules.isNotEmpty()
 
     fun onStart(map: TNTWarsMap, world: World)
     fun onTick() {}
@@ -28,6 +39,6 @@ interface Gamemode : Listener {
     fun getRespawnTime(): Int {
         return 3
     }
-    
-    fun onEnd() 
+
+    fun onEnd()
 }

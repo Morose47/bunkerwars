@@ -4,6 +4,7 @@ import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.sk89q.worldedit.WorldEdit
@@ -33,36 +34,28 @@ class TestRound : Gamemode {
 
     var isFirstTick = true
 
-    private fun broadcastMatchRules() {
-        val lines =
-                arrayOf(
-                        "&b&m===================================================",
-                        "                  &c&l✦ TEST ROUND RULES ✦",
-                        "",
-                        " &f&l 🏴 TEAMS",
-                        " &7 - Everybody will be on &c&lRed Team &7and share an island to build cannons on, team griefing is still not allowed",
-                        " &7 - Flight is enabled in this mode, fall damage is disabled",
-                        "",
-                        " &6&l SELF TIMER",
-                        " &7 - &f&l/testround selfTimer &7can allow you to time your cannon building, starting from the first block placed, ending when TNT is activated",
-                        "",
-                        " &6&l STATS",
-                        " &7 - Your stats during this round will not be tracked",
-                        "",
-                        " &e&l ✍️ SHOP CHANGES",
-                        " &7 - All platforms are free, the prices are the same but you don't lose any coins",
-                        "",
-                        " &b&l ✍️ MAP CHANGES",
-                        " &7 - &c&lThis mode has no time limit&7, to end it do &f&l/testround endGame",
-                        " &7 - The targets can be regenerated with &f&l/testround regenTargets",
-                        " &7 - The wall can be regenerated with &f&l/testround regenWall",
-                        "&b&m==================================================="
-                )
-
-        for (line in lines) {
-            Bukkit.broadcast(Textial.bc.format(line))
-        }
-    }
+    override val rules: List<GamemodeRuleEntry> = listOf(
+        GamemodeRuleEntry(
+            header = "&f&lTeams",
+            description = "Everyone is on &cRed Team &7and shares an island to build cannons on (no team griefing). Flight is enabled, fall damage is disabled."
+        ),
+        GamemodeRuleEntry(
+            header = "&6&lSelf Timer",
+            description = "Use &f/testround selfTimer &7to time cannon building from first block placed until TNT is activated."
+        ),
+        GamemodeRuleEntry(
+            header = "&6&lStats",
+            description = "Your stats during this round are not tracked."
+        ),
+        GamemodeRuleEntry(
+            header = "&e&lShop Changes",
+            description = "All platforms are free; prices are the same without spending coins."
+        ),
+        GamemodeRuleEntry(
+            header = "&b&lMap Controls",
+            description = "No time limit—end with &f/testround endGame&7. Regenerate targets with &f/testround regenTargets &7and the wall with &f/testround regenWall&7."
+        )
+    )
 
     override fun getMatchTime(): Int {
         return Int.MAX_VALUE
@@ -81,8 +74,6 @@ class TestRound : Gamemode {
 
         PlayerManager.instance.findUsersInTeam(Team.Queue).forEach { user -> user.team = Team.Red }
         PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user -> user.team = Team.Red }
-
-        broadcastMatchRules()
     }
 
     override fun onTick() {

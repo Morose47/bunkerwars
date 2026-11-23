@@ -14,6 +14,7 @@ import kotlin.math.abs
 import kotlin.math.round
 import org.bukkit.Bukkit
 import org.bukkit.World
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 
 class TurfWars : Gamemode {
     companion object {
@@ -32,27 +33,16 @@ class TurfWars : Gamemode {
     override val isActive: Boolean
         get() = instance == this
 
-    private fun broadcastMatchRules() {
-        val lines =
-                arrayOf(
-                        "&b&m===================================================",
-                        "                  &c&l✦ TURF WARS OBJECTIVES ✦",
-                        "",
-                        " &f&l 🏴 TEAM OBJECTIVES",
-                        " &7 - Last team standing wins",
-                        " &7 - Each kill expands a team's territory and reduces the other team's territory",
-                        "",
-                        " &e&l TERRITORY",
-                        " &7 - There is a boundary line that shows the border between each team",
-                        " &7 - Players get pushed back from newly conquered territory",
-                        " &7 - Territory expands by initial team island size / max lives",
-                        "&b&m==================================================="
-                )
-
-        for (line in lines) {
-            Bukkit.broadcast(Textial.bc.format(line))
-        }
-    }
+    override val rules: List<GamemodeRuleEntry> = listOf(
+        GamemodeRuleEntry(
+                header = "&f&lTeam Objectives",
+                description = "Last team standing wins\nEach kill expands a team's territory and reduces the other team's territory"
+        ),
+        GamemodeRuleEntry(
+                header = "&e&lTerritory",
+                description = "There is a boundary line that shows the border between each team\nPlayers get pushed back from newly conquered territory\nTerritory expands by initial team island size / max lives"
+        )
+    )
 
     override fun onStart(map: TNTWarsMap, world: World) {
         println("Turf Wars initiated!")
@@ -65,8 +55,6 @@ class TurfWars : Gamemode {
         this.matchWorld = world
 
         setupRegionExpand(map)
-
-        broadcastMatchRules()
     }
 
     fun updateRegions(player: TNTWarsPlayer) {

@@ -24,6 +24,7 @@ class MapSelector : IPlayerGUI {
 
         private const val GAMEMODES_PER_PAGE = 5
         private const val MAPS_PER_ROW = 8
+        private const val RANDOM_MAP_SLOT = 49 // Bottom center of a 6-row chest (slots 45..53)
     }
 
     override val name: String
@@ -91,16 +92,32 @@ class MapSelector : IPlayerGUI {
                 val gamemodeMaps = mapsByGamemode[gamemodeName] ?: continue
                 var currentSlot = currentRow * 9
 
-                // Add Header Item if present
+                // Add Gamemode Header Item if present (also votes for a random map in that gamemode)
                 if (headerMaterial != null) {
                     val headerItem = makeItem(headerMaterial) {
                         named("&e&l$gamemodeName")
                         setLore {
                             line("")
                             line("&7Available Maps: &f${gamemodeMaps.size}")
+                            line("")
+                            defaultLine("&x&F&C&D&0&5&C▶ ${Textial.toSmallText("click to vote for a random map")}")
                         }
                     }
-                    addButton(currentSlot) { displayItem = headerItem }
+                    addButton(currentSlot) {
+                        displayItem = headerItem
+                        onClick { event ->
+                            if (gamemodeMaps.isEmpty()) {
+                                Soundial.play(event.player, Soundial.Fail)
+                                event.player.sendMessage(
+                                    Textial.deserialize("&cNo maps available for &e$gamemodeName")
+                                )
+                                return@onClick
+                            }
+
+                            val randomModeMap = gamemodeMaps.random()
+                            castMapVote(event.player, randomModeMap, currentPage)
+                        }
+                    }
                     currentSlot++
                 }
 
@@ -125,26 +142,38 @@ class MapSelector : IPlayerGUI {
                     addButton(currentSlot) {
                         displayItem = mapItem
                         onClick { event ->
-                            val playerKey = event.player.uniqueId.toString()
-                            if (votes[playerKey] != null) {
-                                Soundial.play(event.player, Soundial.Fail)
-                                event.player.sendMessage(Textial.deserialize("&cYou have already voted for a map"))
-                            } else {
-                                val count = getVoteCount(event.player)
-                                votes[playerKey] = MapVote(map, count)
-                                Soundial.play(event.player, Soundial.Success)
-                                event.player.sendMessage(
-                                    Textial.deserialize("&7ℹ &aYou voted for &e&l${map.name}&a. &7${count} votes")
-                                )
-
-                                openPage(event.player, currentPage)
-                            }
+                            castMapVote(event.player, map, currentPage)
                         }
                     }
                     currentSlot++
                 }
 
                 currentRow++
+            }
+
+            // Random Map Vote Button at Bottom Center (Row 6, Slot 49)
+            val randomItem = makeItem(Material.ENDER_PEARL) {
+                named("&d&lRandom Map")
+                setLore {
+                    line("")
+                    line("&7Vote for a random map across")
+                    line("&7all available gamemodes!")
+                    line("")
+                    defaultLine("&x&F&C&D&0&5&C▶ ${Textial.toSmallText("click to vote")}")
+                }
+            }
+            addButton(RANDOM_MAP_SLOT) {
+                displayItem = randomItem
+                onClick { event ->
+                    if (maps.isEmpty()) {
+                        Soundial.play(event.player, Soundial.Fail)
+                        event.player.sendMessage(Textial.deserialize("&cNo maps are available to vote for"))
+                        return@onClick
+                    }
+
+                    val randomMap = maps.random()
+                    castMapVote(event.player, randomMap, currentPage)
+                }
             }
 
             // Navigation Controls in Row 6 (Slot 45 and 53)
@@ -172,6 +201,26 @@ class MapSelector : IPlayerGUI {
         }
 
         menu.open(player)
+    }
+
+    private fun castMapVote(player: Player, chosenMap: TNTWarsMap, currentPage: Int) {
+        val playerKey = player.uniqueId.toString()
+        if (votes[playerKey] != null) {
+            Soundial.play(player, Soundial.Fail)
+            player.sendMessage(Textial.deserialize("&cYou have already voted for a map"))
+            return
+        }
+
+        val count = getVoteCount(player)
+        votes[playerKey] = MapVote(chosenMap, count)
+        Soundial.play(player, Soundial.Success)
+        player.sendMessage(
+            Textial.deserialize(
+                "&7ℹ &aYou voted for &e&l${chosenMap.name} &7(&f${chosenMap.gamemodeName}&7)&a. &7${count} votes"
+            )
+        )
+
+        openPage(player, currentPage)
     }
 
     private fun getVoteCount(player: Player): Int {

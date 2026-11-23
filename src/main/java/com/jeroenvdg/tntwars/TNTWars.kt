@@ -7,13 +7,13 @@ import com.jeroenvdg.minigame_utilities.commands.CommandHandler
 import com.jeroenvdg.minigame_utilities.gui.MenuListener
 import com.jeroenvdg.tntwars.commands.*
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.mechanics.*
 import com.jeroenvdg.tntwars.interfaces.*
 import com.jeroenvdg.tntwars.listeners.*
 import com.jeroenvdg.tntwars.managers.*
 import com.jeroenvdg.tntwars.managers.achievements.AchievementsManager
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
 import com.jeroenvdg.tntwars.managers.mapManager.MapStorage
-import com.jeroenvdg.tntwars.game.mechanics.*
 import com.jeroenvdg.tntwars.misc.PlayerDeathHelper
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.services.ServiceManager
@@ -142,6 +142,7 @@ class TNTWars : JavaPlugin() {
         addCommand(SurrenderCommand())
         addCommand(OvertimeCommand())
         addCommand(TestRoundCommand())
+        addCommand(RulesCommand())
 
         Debug.log("Creating GUIs")
         recreateGuis()
@@ -163,27 +164,35 @@ class TNTWars : JavaPlugin() {
             // Skip this player on this tick if their database data hasn't loaded yet
             if (!it.isLoaded) return@forEach
 
-            if (!it.testRoundTimerOn) {
-                it.bukkitPlayer.sendActionBar(
-                    deserialize(
-                        "&x&3&3&9&8&D&2Rank: &f${it.getRank().replace("[", "").replace("]", "")} &8• &x&3&3&9&8&D&2Exp: &f${it.stats.score} &8• &x&3&3&9&8&D&2Killstreak: &f${it.stats.killSteak}"
-                    )
-                )
-            } else {
+            val activePoll = PollManager.getActivePollFor(it.bukkitPlayer)
+
+            if (it.testRoundTimerOn) {
                 val start = it.testRoundStartTimestamp
                 if (start == null) {
                     // Armed, waiting for block placement
                     it.bukkitPlayer.sendActionBar(
-                        deserialize("&e&lTIMER PRIMED, PLACE A BLOCK TO START")
+                            deserialize("&e&lTIMER PRIMED, PLACE A BLOCK TO START")
                     )
                 } else {
                     // Running! Calculate elapsed time going up
                     val elapsedMillis = System.currentTimeMillis() - start
                     val seconds = elapsedMillis.toDouble() / 1000.0
                     it.bukkitPlayer.sendActionBar(
-                        deserialize("&a&lTIMER: &f&l%.2f&a s".format(seconds))
+                            deserialize("&a&lTIMER: &f&l%.2f&a s".format(seconds))
                     )
                 }
+            } else if (activePoll != null) {
+                it.bukkitPlayer.sendActionBar(
+                        deserialize(
+                                "&x&3&3&9&8&D&2${activePoll.title} &8• &aYES: &f${activePoll.yesCount} &8• &cNO: &f${activePoll.noCount}"
+                        )
+                )
+            } else {
+                it.bukkitPlayer.sendActionBar(
+                        deserialize(
+                                "&x&3&3&9&8&D&2Rank: &f${it.getRank().replace("[", "").replace("]", "")} &8• &x&3&3&9&8&D&2Exp: &f${it.stats.score} &8• &x&3&3&9&8&D&2Killstreak: &f${it.stats.killSteak}"
+                        )
+                )
             }
         }
     }
@@ -217,18 +226,11 @@ class TNTWars : JavaPlugin() {
         guiManager.add(ItemSelector())
         guiManager.add(ExperimentalItemSelector())
         guiManager.add(MapSelector())
-        guiManager.add(SkipGracePeriod())
-        guiManager.add(SkipMap())
         guiManager.add(SettingsInterface())
         guiManager.add(ShopInterface())
         guiManager.add(ProfileInterface())
         guiManager.add(AchievementsInterface())
         guiManager.add(BoosterInterface())
-        guiManager.add(TeamSurrender())
-        guiManager.add(Overtime())
-        guiManager.add(EndTestRound())
-        guiManager.add(RegenTargets())
-        guiManager.add(RegenWall())
     }
 
     fun addEventListener(listener: Listener) = server.pluginManager.registerEvents(listener, this)

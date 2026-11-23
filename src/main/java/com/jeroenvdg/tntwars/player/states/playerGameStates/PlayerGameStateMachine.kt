@@ -54,7 +54,6 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
     override fun onActivate() {
         super.onActivate()
         val config = TNTWars.instance.config
-        player.sendMessage(config.message.matchStartMessage)
         playerContext = GameManager.instance.playerGameContext.getPlayerGameContext(user, this)
 
         applyArmor()

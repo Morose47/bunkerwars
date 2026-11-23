@@ -9,6 +9,7 @@ import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.gameContexts.FlagCapturedContext
@@ -76,36 +77,28 @@ class CTF : Gamemode, PVPGameMode {
         return "$captured/$total"
     }
 
-    private fun broadcastMatchRules() {
-        val lines =
-            listOf(
-                "&b&m===================================================",
-                "                  &c&l✦ CAPTURE THE FLAG OBJECTIVES ✦",
-                "",
-                " &f&l 🏴 TEAM OBJECTIVES",
-                " &7 - Both teams have to steal the other's flags to win",
-                "",
-                " &b&l MAP CHANGES",
-                " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates",
-                "",
-                " &e&l THE FLAGS",
-                " &7 - Two flags are at the back of each team island",
-                " &7 - Stop the enemy from getting a flag and returning to their flag post",
-                " &7 - Killing the enemy with your flag returns it to your base",
-                " &7 - The enemy who has your flag will be glowing your &e&lTEAM &7color",
-                "",
-                " &c&l ⚔️ WEAPONS",
-                " &7 - Both teams will have access to Stone Swords, &f&lPunch I Bow&7, 16 arrows, 4 golden apples, &f&lKnockback II Wooden Spears, and Flint & Steel",
-                " &7 - Enemies don't drop weapons",
-                "",
-                " &b&l ✍️ ITEM CHANGES",
-                " &7 - Spear knockback is capped to &f&lKnockback II",
-                " &7 - You regenerate golden apples and arrows when you respawn",
-                "&b&m==================================================="
-            )
-
-        lines.forEach { Bukkit.broadcast(Textial.bc.format(it)) }
-    }
+    override val rules: List<GamemodeRuleEntry> = listOf(
+        GamemodeRuleEntry(
+            header = "&f&lTeam Objectives",
+            description = "Both teams have to steal the other's flags to win"
+        ),
+        GamemodeRuleEntry(
+            header = "&b&lMap Changes",
+            description = "&c&l&nANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates"
+        ),
+        GamemodeRuleEntry(
+            header = "&e&lThe Flags",
+            description = "Two flags are at the back of each team island\nStop the enemy from getting a flag and returning to their flag post\nKilling the enemy with your flag returns it to your base\nThe enemy who has your flag will be glowing your &e&lTEAM &7color"
+        ),
+        GamemodeRuleEntry(
+            header = "&c&lArsenal",
+            description = "Both teams will have access to &fStone Swords, Punch I Bow, 16 arrows, 4 golden apples, Knockback II Wooden Spears, and Fishing Rods&7\nGolden Apples and Arrows are replenished on respawn\nArmor points are made to match &f&lIron Armor&7 for increased durability"
+        ),
+        GamemodeRuleEntry(
+            header = "&b&lItem Changes",
+            description = "Spear knockback is capped to &f&lKnockback II"
+        )
+    )
 
     override fun canAccessItem(team: Team?, item: Material): Boolean = item != Material.WOODEN_SPEAR
 
@@ -273,7 +266,6 @@ class CTF : Gamemode, PVPGameMode {
         this.matchWorld = world
 
         setupFlags(world, map)
-        broadcastMatchRules()
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
     }

@@ -11,7 +11,6 @@ import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
-import com.jeroenvdg.tntwars.interfaces.SkipGracePeriod
 import com.jeroenvdg.tntwars.interfaces.SkipMap
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
 import com.jeroenvdg.tntwars.managers.PlayerStatsManager
@@ -30,6 +29,8 @@ import net.kyori.adventure.title.Title.Times
 import org.bukkit.Bukkit
 import org.bukkit.World
 import org.bukkit.plugin.Plugin
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.managers.PollManager
 
 class GameManager(val mapManager: MapManager, val plugin: Plugin) {
 
@@ -67,14 +68,13 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         isActive = true
         activeWorld = activeMap.managedWorld.world
 
-        SkipMap.instance.create()
-
         stateMachine.activate()
     }
 
     fun deactivate() {
         if (!isActive) return
         isActive = false
+        PollManager.cancelAll()
         currentMap?.dispose()
         stateMachine.deactivate()
     }
@@ -85,11 +85,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             return false
         }
 
-        SkipMap.instance.hide()
-
-        if (activeMap.gracePeriodTicks > -1) {
-            SkipGracePeriod.instance.create()
-        }
+        SkipMap.hide()
 
         stateMachine.gotoState(MatchState::class.java)
         return true
@@ -101,7 +97,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun endMatch(matchEndReason: MatchEndReason): Boolean {
-        SkipMap.instance.reset()
+        SkipMap.reset()
+        PollManager.cancelAll()
         if (stateMachine.activeState !is MatchState) {
             return false
         }

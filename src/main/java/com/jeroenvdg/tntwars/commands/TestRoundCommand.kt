@@ -5,304 +5,174 @@ import com.jeroenvdg.minigame_utilities.commands.CommandData
 import com.jeroenvdg.minigame_utilities.commands.CommandError
 import com.jeroenvdg.minigame_utilities.commands.CommandHandler
 import com.jeroenvdg.minigame_utilities.commands.builders.CommandBuilder
-import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
-import com.jeroenvdg.tntwars.interfaces.ETRSkipOption
-import com.jeroenvdg.tntwars.interfaces.EndTestRound
-import com.jeroenvdg.tntwars.interfaces.RTSkipOption
-import com.jeroenvdg.tntwars.interfaces.RWSkipOption
-import com.jeroenvdg.tntwars.interfaces.RegenTargets
-import com.jeroenvdg.tntwars.interfaces.RegenWall
+import com.jeroenvdg.tntwars.managers.PollManager
 import com.jeroenvdg.tntwars.player.PlayerManager
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 
 class TestRoundCommand : CommandHandler() {
-    private var isVoting = false
-    private var cooldownEndTime: Long = 0L
     init {
         builder(
-                CommandBuilder("testround") {
-                    validator { _, _ ->
-                        if (GameManager.instance.activeGamemode !is TestRound
-                        ) { // or TestRound.instance == null
-                            throw CommandError("This command can only be used in a test round!")
-                        }
+            CommandBuilder("testround") {
+                validator { _, _ ->
+                    if (GameManager.instance.activeGamemode !is TestRound) {
+                        throw CommandError("This command can only be used in a test round!")
                     }
-                    helpCommand()
-                    subCommand("regenTargets") { execute(::regenTargets) }
-                    subCommand("regenWall") { execute(::regenWall) }
-                    subCommand("endGame") { execute(::endGame) }
-                    subCommand("selfTimer") { execute(::startTimer) }
                 }
+                helpCommand()
+                subCommand("regenTargets") { execute(::regenTargets) }
+                subCommand("regenWall") { execute(::regenWall) }
+                subCommand("endGame") { execute(::endGame) }
+                subCommand("selfTimer") { execute(::startTimer) }
+            }
+        )
+    }
+
+    private fun startTestRoundVote(
+        data: CommandData,
+        sender: Player,
+        pollId: String,
+        title: String,
+        question: String,
+        yesDescription: String,
+        noDescription: String,
+        notStartedMessage: String,
+        participants: List<Player>,
+        shouldCancelEarly: () -> Boolean,
+        onPass: (yesVotes: Int, noVotes: Int) -> Unit
+    ) {
+        val player = PlayerManager.instance.get(sender)
+        if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
+            sender.sendMessage(data.format("You are not in game to call a vote"))
+            return
+        }
+
+        if (GameManager.instance.activeMap.startedTime <= 0) {
+            sender.sendMessage(data.format(notStartedMessage))
+            return
+        }
+
+        // Solo bypass: if there's only 1 eligible participant, run immediately without a dialog or cooldown
+        if (participants.size <= 1) {
+            onPass(1, 0)
+            return
+        }
+
+        // If this exact poll is already running, re-open the dialog for the sender
+        PollManager.getPoll(pollId)?.let { active ->
+            active.openFor(sender)
+            return
+        }
+
+        if (PollManager.isVoting) {
+            sender.sendMessage(data.format("Another vote is already in progress!"))
+            return
+        }
+
+        val remainingCooldown = PollManager.remainingCooldownSeconds()
+        if (remainingCooldown > 0) {
+            sender.sendMessage(
+                data.format("You must wait &p${remainingCooldown}&r seconds before starting another vote.")
+            )
+            return
+        }
+
+        PollManager.startPoll(
+            id = pollId,
+            title = title,
+            question = question,
+            yesDescription = yesDescription,
+            noDescription = noDescription,
+            participants = participants,
+            durationSeconds = 15,
+            failCooldownSeconds = 60,
+            shouldCancelEarly = shouldCancelEarly,
+            onPass = onPass,
+            onFail = { yesVotes, noVotes ->
+                Bukkit.broadcast(
+                    Textial.bc.format("&c$title vote FAILED. (&a$yesVotes&r YES &r/ &c$noVotes&r NO)")
+                )
+            }
         )
     }
 
     private fun regenTargets(data: CommandData, sender: Player) {
-        val player = PlayerManager.instance.get(sender)
-        if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
-            sender.sendMessage(data.format("You are not in game to call a vote"))
-            return
-        }
+        val testers = Team.Red.usersInTeam().map { it.bukkitPlayer }
 
-        if (GameManager.instance.activeMap.startedTime <= 0) {
-            sender.sendMessage(data.format("The game either hasn't started or already ended"))
-            return
-        }
-
-        if (isVoting) {
-            RegenTargets.open(sender)
-            return
-        }
-
-        val remainingCooldown = (cooldownEndTime - System.currentTimeMillis()) / 1000
-        if (remainingCooldown > 0) {
-            sender.sendMessage(
-                    data.format(
-                            "You must wait &p${remainingCooldown}&r seconds before starting another vote."
+        startTestRoundVote(
+            data = data,
+            sender = sender,
+            pollId = "testround_regen_targets",
+            title = "Regenerating targets",
+            question = "&7Regenerate the test round targets?",
+            yesDescription = "&aRegenerate the targets now!",
+            noDescription = "&cKeep the current targets.",
+            notStartedMessage = "The game either hasn't started or already ended",
+            participants = testers,
+            shouldCancelEarly = { GameManager.instance.getTimeLeft() <= 0 },
+            onPass = { yesVotes, noVotes ->
+                Bukkit.broadcast(
+                    Textial.bc.format(
+                        "&aRegenerating targets vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
                     )
-            )
-            return
-        }
-
-        isVoting = true
-        RegenTargets.instance.votes.clear()
-
-        val activePlayers =
-                PlayerManager.instance.findUsersInTeam(Team.Red) +
-                        PlayerManager.instance.findUsersInTeam(Team.Blue)
-        activePlayers.forEach { user -> RegenTargets.open(user.bukkitPlayer) }
-
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        TNTWars.instance,
-                        Runnable {
-
-                            // Make sure grace period didn't naturally end during the vote
-                            if (GameManager.instance.getTimeLeft() <= 0) {
-                                isVoting = false
-                                RegenTargets.instance.votes.clear()
-                                return@Runnable
-                            }
-
-                            // Tally weighted votes from RegenTargets
-                            val skipVotes = RegenTargets.instance.votes.values
-
-                            val yesVotes =
-                                    skipVotes.filter { it.option == RTSkipOption.YES }.sumOf {
-                                        it.amount
-                                    }
-
-                            val noVotes =
-                                    skipVotes.filter { it.option == RTSkipOption.NO }.sumOf {
-                                        it.amount
-                                    }
-
-                            // Vote passes if YES votes strictly outnumber NO votes and there is at
-                            // least 1 YES vote
-                            val passed = yesVotes > noVotes && yesVotes > 0
-
-                            if (passed) {
-                                Bukkit.broadcast(
-                                        Textial.bc.format(
-                                                "&aRegenerating targets vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
-                                        )
-                                )
-                                // Skip remaining grace period
-                                TestRound.instance?.regenTargets()
-                            } else {
-                                Bukkit.broadcast(
-                                        Textial.bc.format(
-                                                "&cRegenerating targets vote FAILED. (&a$yesVotes&r YES &r/ &c$noVotes&r NO)"
-                                        )
-                                )
-                                // Set 60-second cooldown
-                                cooldownEndTime = System.currentTimeMillis() + (60 * 1000)
-                            }
-
-                            isVoting = false
-                            RegenTargets.instance.votes.clear()
-                        },
-                        15 * 20L
-                ) // Delay: 15 seconds (300 ticks)
+                )
+                TestRound.instance?.regenTargets()
+            }
+        )
     }
 
     private fun regenWall(data: CommandData, sender: Player) {
-        val player = PlayerManager.instance.get(sender)
-        if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
-            sender.sendMessage(data.format("You are not in game to call a vote"))
-            return
-        }
+        val testers = Team.Red.usersInTeam().map { it.bukkitPlayer }
 
-        if (GameManager.instance.activeMap.startedTime <= 0) {
-            sender.sendMessage(data.format("The game either hasn't started or already ended"))
-            return
-        }
-
-        if (isVoting) {
-            RegenWall.open(sender)
-            return
-        }
-
-        val remainingCooldown = (cooldownEndTime - System.currentTimeMillis()) / 1000
-        if (remainingCooldown > 0) {
-            sender.sendMessage(
-                    data.format(
-                            "You must wait &p${remainingCooldown}&r seconds before starting another vote."
+        startTestRoundVote(
+            data = data,
+            sender = sender,
+            pollId = "testround_regen_wall",
+            title = "Regenerating wall",
+            question = "&7Regenerate the test round wall?",
+            yesDescription = "&aRegenerate the wall now!",
+            noDescription = "&cKeep the current wall.",
+            notStartedMessage = "The game either hasn't started or already ended",
+            participants = testers,
+            shouldCancelEarly = { GameManager.instance.getTimeLeft() <= 0 },
+            onPass = { yesVotes, noVotes ->
+                Bukkit.broadcast(
+                    Textial.bc.format(
+                        "&aRegenerating wall vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
                     )
-            )
-            return
-        }
-
-        isVoting = true
-        RegenWall.instance.votes.clear()
-
-        val activePlayers =
-                PlayerManager.instance.findUsersInTeam(Team.Red) +
-                        PlayerManager.instance.findUsersInTeam(Team.Blue)
-        activePlayers.forEach { user -> RegenWall.open(user.bukkitPlayer) }
-
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        TNTWars.instance,
-                        Runnable {
-
-                            // Make sure grace period didn't naturally end during the vote
-                            if (GameManager.instance.getTimeLeft() <= 0) {
-                                isVoting = false
-                                RegenWall.instance.votes.clear()
-                                return@Runnable
-                            }
-
-                            // Tally weighted votes from RegenWall
-                            val skipVotes = RegenWall.instance.votes.values
-
-                            val yesVotes =
-                                    skipVotes.filter { it.option == RWSkipOption.YES }.sumOf {
-                                        it.amount
-                                    }
-
-                            val noVotes =
-                                    skipVotes.filter { it.option == RWSkipOption.NO }.sumOf {
-                                        it.amount
-                                    }
-
-                            // Vote passes if YES votes strictly outnumber NO votes and there is at
-                            // least 1 YES vote
-                            val passed = yesVotes > noVotes && yesVotes > 0
-
-                            if (passed) {
-                                Bukkit.broadcast(
-                                        Textial.bc.format(
-                                                "&aRegenerating targets vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
-                                        )
-                                )
-                                // Skip remaining grace period
-                                TestRound.instance?.regenWall()
-                            } else {
-                                Bukkit.broadcast(
-                                        Textial.bc.format(
-                                                "&cRegenerating targets vote FAILED. (&a$yesVotes&r YES &r/ &c$noVotes&r NO)"
-                                        )
-                                )
-                                // Set 60-second cooldown
-                                cooldownEndTime = System.currentTimeMillis() + (60 * 1000)
-                            }
-
-                            isVoting = false
-                            RegenWall.instance.votes.clear()
-                        },
-                        15 * 20L
-                ) // Delay: 15 seconds (300 ticks)
+                )
+                TestRound.instance?.regenWall()
+            }
+        )
     }
 
     private fun endGame(data: CommandData, sender: Player) {
-        val player = PlayerManager.instance.get(sender)
+        val testers = Team.Red.usersInTeam().map { it.bukkitPlayer }
 
-        if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
-            sender.sendMessage(data.format("You are not in game to call a vote"))
-            return
-        }
-
-        if (GameManager.instance.activeMap.startedTime <= 0) {
-            sender.sendMessage(data.format("There is either no test round or it already ended"))
-            return
-        }
-
-        if (isVoting) {
-            EndTestRound.open(sender)
-            return
-        }
-
-        val remainingCooldown = (cooldownEndTime - System.currentTimeMillis()) / 1000
-        if (remainingCooldown > 0) {
-            sender.sendMessage(
-                    data.format(
-                            "You must wait &p${remainingCooldown}&r seconds before starting another vote."
+        startTestRoundVote(
+            data = data,
+            sender = sender,
+            pollId = "testround_end_game",
+            title = "End test round",
+            question = "&7End the current test round early?",
+            yesDescription = "&aEnd the test round now!",
+            noDescription = "&cContinue the test round.",
+            notStartedMessage = "There is either no test round or it already ended",
+            participants = testers,
+            shouldCancelEarly = { GameManager.instance.activeMap.startedTime <= 0 },
+            onPass = { yesVotes, noVotes ->
+                Bukkit.broadcast(
+                    Textial.bc.format(
+                        "&aEnd test round vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
                     )
-            )
-            return
-        }
-
-        isVoting = true
-        EndTestRound.instance.votes.clear()
-
-        val activePlayers = PlayerManager.instance.findUsersInTeam(player.team)
-        activePlayers.forEach { user -> EndTestRound.open(user.bukkitPlayer) }
-
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        TNTWars.instance,
-                        Runnable {
-                            if (GameManager.instance.activeMap.startedTime <= 0) {
-                                isVoting = false
-                                EndTestRound.instance.votes.clear()
-                                return@Runnable
-                            }
-
-                            // Tally weighted votes from EndTestRound
-                            val skipVotes = EndTestRound.instance.votes.values
-
-                            val yesVotes =
-                                    skipVotes.filter { it.option == ETRSkipOption.YES }.sumOf {
-                                        it.amount
-                                    }
-
-                            val noVotes =
-                                    skipVotes.filter { it.option == ETRSkipOption.NO }.sumOf {
-                                        it.amount
-                                    }
-
-                            // Vote passes if YES votes strictly outnumber NO votes and there is at
-                            // least 1 YES vote
-                            val passed = yesVotes > noVotes && yesVotes > 0
-
-                            if (passed) {
-                                Bukkit.broadcast(
-                                        Textial.bc.format(
-                                                "&aEnd test round vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
-                                        )
-                                )
-
-                                GameManager.instance.endMatch(MatchEndReason.TestRoundOver)
-                            } else {
-                                Bukkit.broadcast(
-                                        Textial.bc.format(
-                                                "&cEnd test round vote FAILED. (&a$yesVotes YES &r/ &c$noVotes&r NO)"
-                                        )
-                                )
-                                // Set 60-second cooldown
-                                cooldownEndTime = System.currentTimeMillis() + (60 * 1000)
-                            }
-
-                            isVoting = false
-                            EndTestRound.instance.votes.clear()
-                        },
-                        15 * 20L
-                ) // Delay: 15 seconds (300 ticks)
+                )
+                GameManager.instance.endMatch(MatchEndReason.TestRoundOver)
+            }
+        )
     }
 
     private fun startTimer(data: CommandData, sender: Player) {

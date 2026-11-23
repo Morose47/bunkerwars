@@ -26,6 +26,9 @@ commands:
     description: Commands only used in Test Round
     usage: Type /testround
     aliases: [tr]
+  rules:
+    description: See server and gamemode rules
+    usage: Type /rules
   mapmanager:
     description: Edit maps
     usage: Type /mm

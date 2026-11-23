@@ -40,4 +40,16 @@ object GamemodeRegistry {
         modes.add(0, "TNTWars")
         return modes.sorted()
     }
+
+    fun find(nameOrId: String): Gamemode? {
+        val trimmed = nameOrId.trim()
+        if (trimmed.equals("TNTWars", ignoreCase = true)) {
+            return null // Standard TNTWars has no custom gamemode rules
+        }
+
+        val matchedKey = registry.keys.firstOrNull { it.equals(trimmed, ignoreCase = true) }
+            ?: return null
+
+        return registry[matchedKey]?.invoke()
+    }
 }

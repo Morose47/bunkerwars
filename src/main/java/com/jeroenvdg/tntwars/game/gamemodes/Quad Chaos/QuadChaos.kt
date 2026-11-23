@@ -4,6 +4,7 @@ import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import java.util.UUID
@@ -34,25 +35,16 @@ class QuadChaos : Gamemode {
     // Holds players waiting to be reassigned after their 3-second respawn timer completes
     val pendingReassignments = mutableMapOf<UUID, Team>()
 
-    private fun broadcastMatchRules() {
-        val lines =
-                arrayOf(
-                        "&b&m===================================================",
-                        "                  &c&l✦ QUAD CHAOS OBJECTIVES ✦",
-                        "",
-                        " &f&l 🏴 TEAM OBJECTIVES",
-                        " &7 - Be the last team standing in this chaotic 4 team TNTWars match",
-                        "",
-                        " &b&l GAMEPLAY CHANGES",
-                        " &7 - If a team gets eliminated, the remaining teams get the members of the eliminated team and extra lives",
-                        "",
-                        "&b&m==================================================="
-                )
-
-        for (line in lines) {
-            Bukkit.broadcast(Textial.bc.format(line))
-        }
-    }
+    override val rules: List<GamemodeRuleEntry> = listOf(
+        GamemodeRuleEntry(
+            header = "Team Objectives", 
+            description = "Be the last team standing in this chaotic 4 Team TNTWars mode"
+        ),
+        GamemodeRuleEntry(
+            header = "Gameplay Changes", 
+            description = "If a team gets eliminated, the remaining teams get the members of the eliminated team and extra lives"
+        )
+    )
 
     override fun onStart(map: TNTWarsMap, world: World) {
         if (instance != null && instance != this) {

@@ -187,18 +187,14 @@ class TeamSelector : IPlayerGUI {
                             when (GameManager.instance.teamSelectMode) {
                                 TeamSelectMode.Queue -> {
                                     user.team = Team.Queue
-                                    player.sendMessage(Textial.info("&eYou have joined the queue"))
+                                    sendQueueJoinedMessage(player, "&eYou have joined the queue")
                                     Soundial.play(player, Soundial.Success)
                                 }
                                 TeamSelectMode.Join -> {
                                     if (user.team.isSpectatorTeam) {
                                         GameManager.instance.addPlayerToRandomTeam(user)
                                         val role = getRoleName(user.team)
-                                        player.sendMessage(
-                                                Textial.info(
-                                                        "&eYou have joined the &${user.team.primaryColor.char}${role}&e team"
-                                                )
-                                        )
+                                        sendQueueJoinedMessage(player, "&eYou have joined the &${user.team.primaryColor.char}${role}&e team")
                                         Soundial.play(player, Soundial.Success)
                                     } else {
                                         val otherTeams = activeTeams.filter { it != user.team && !isTeamEliminated(it) }
@@ -256,6 +252,15 @@ class TeamSelector : IPlayerGUI {
                 }
     }
 
+    private fun sendQueueJoinedMessage(player: Player, baseMessage: String) {
+        player.sendMessage(Textial.info(baseMessage))
+
+        val activeMode = GameManager.instance.activeGamemode
+        if (activeMode != null && activeMode.hasCustomRules) {
+            player.sendMessage(Textial.info("&bThis gamemode has its own rules, type &e&l/rules &bto see them"))
+        }
+    }
+
     private fun teamButtonClickedHandler(event: InventoryClickEvent, targetTeam: Team) {
         val player = event.player
         val user = PlayerManager.instance.get(player) ?: return
@@ -272,10 +277,9 @@ class TeamSelector : IPlayerGUI {
             TeamSelectMode.Queue -> {
                 user.team = Team.Queue
                 teamSelectPreferences[user.identifier] = targetTeam
-                player.sendMessage(
-                        Textial.info(
-                                "&eYou have joined the queue with preference for the &${targetTeam.primaryColor.char}${role} &r&eteam"
-                        )
+                sendQueueJoinedMessage(
+                        player,
+                        "&eYou have joined the queue with preference for the &${targetTeam.primaryColor.char}${role} &r&eteam"
                 )
                 Soundial.play(player, Soundial.Success)
             }
@@ -307,11 +311,7 @@ class TeamSelector : IPlayerGUI {
 
                 val actionWord = if (isCurrentlyPlaying) "switched" else "joined"
                 user.team = targetTeam
-                player.sendMessage(
-                        Textial.info(
-                                "&eYou have $actionWord to the &${targetTeam.primaryColor.char}${role}&e team"
-                        )
-                )
+                sendQueueJoinedMessage(player, "&eYou have $actionWord to the &${targetTeam.primaryColor.char}${role}&e team")
                 Soundial.play(player, Soundial.Success)
             }
             TeamSelectMode.None, TeamSelectMode.TempDisable -> {

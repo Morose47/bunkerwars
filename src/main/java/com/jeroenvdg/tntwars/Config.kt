@@ -70,7 +70,7 @@ class RewardConfig(section: ConfigurationSection) {
 }
 
 class MessageConfig(val section: ConfigurationSection) {
-    val matchStartMessage = Textial.msg.parse(section.getStringList("matchStartMessage"))
+    val serverRules = Textial.msg.parse(section.getStringList("serverRules"))
     val matchStartTitle =
             Textial.msg.parse(section.getString("matchStartTitle", "Plz don't hack :(")!!)
     val matchStartSubtitle =

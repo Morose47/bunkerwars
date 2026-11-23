@@ -61,7 +61,7 @@ class PlayerSpectatorState(tntWarsPlayer: TNTWarsPlayer) : BasePlayerState(tntWa
         }
 
         if(!config.gameConfig.tournamentMode.enabled) {
-            if (SkipMap.instance.isVisible) {
+            if (SkipMap.isVisible) {
                 player.inventory.setItem(1, SkipMap.mapSkipItem)
             }
             

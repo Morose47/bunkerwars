@@ -10,6 +10,7 @@ import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
@@ -120,43 +121,36 @@ class Siege : DefenseGameMode(), PVPGameMode {
         return true
     }
 
-    private fun broadcastMatchRules() {
-        val lines =
-                listOf(
-                        "&b&m===================================================",
-                        "                  &c&l✦ SIEGE OBJECTIVES ✦",
-                        "",
-                        " &f&l 🏴 TEAM OBJECTIVES",
-                        " &7 - &c&lAttackers &7have to destroy the &9&lDefender's Core &7to win",
-                        " &7 - &9&lDefenders &7have to protect their core for 15 minutes to win",
-                        "",
-                        " &b&l MAP CHANGES",
-                        " &7 - &c&lANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates",
-                        " &7 - &c&lAttackers &7get &eResistance III &7and &eStrength III &7inside their base",
-                        " &7 - Defenders &7get &eSpeed I &7inside their base (paused in combat) and &eWeakness III &7in the &9&lAttacker &7base",
-                        "",
-                        " &9&l THE CORE",
-                        " &7 - The ultimate defense target inside the defender base",
-                        " &7 - The core has 24 HP and &c&lMUST BE MINED BY HAND &7explosions cannot damage the core!",
-                        "",
-                        " &c&l ⚔️ WEAPONS",
-                        " &7 - Both teams will have access to Stone Swords, &f&lPunch I Bow&7, 16 arrows, 4 golden apples, &f&lKnockback II Wooden Spears, and Flint & Steel",
-                        " &7 - Enemies don't drop weapons",
-                        "",
-                        " &6&l GLOW PERIODS",
-                        " &7 - Every &e2 minutes&7 everybody glows for 15 seconds, exposing their location through walls across the map",
-                        "",
-                        " &e&l ✍️ BLOCK CHANGES",
-                        " &7 - &eSponges &7have double the absorption radius, can unwaterlog blocks, and remove bubble columns",
-                        "",
-                        " &b&l ✍️ ITEM CHANGES",
-                        " &7 - Spear knockback is capped to &f&lKnockback II",
-                        " &7 - You regenerate golden apples and arrows when you respawn",
-                        "&b&m==================================================="
-                )
-
-        lines.forEach { Bukkit.broadcast(Textial.bc.format(it)) }
-    }
+    override val rules: List<GamemodeRuleEntry> = listOf(
+        GamemodeRuleEntry(
+            header = "&f&lTeam Objectives",
+            description = "&c&lAttackers &7have to destroy the &9&lDefender's Core &7to win\n&9&lDefenders &7have to protect their core till time runs out to win"
+        ),
+        GamemodeRuleEntry(
+            header = "&b&lMap Changes",
+            description = "&c&l&nANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates\n&c&lAttackers &7get &eResistance III &7and &eStrength III &7inside their base\n&9&lDefenders &7get &eSpeed I &7inside their base (paused in combat) and &eWeakness III &7in the &c&lAttacker &7base\n&n&cRespawn time is 6s instead of 3s"
+        ),
+        GamemodeRuleEntry(
+            header = "&9&lThe Core",
+            description = "The ultimate defense target inside the defender base\nThe core has 24 HP and &c&lMUST BE MINED BY HAND &7explosions cannot damage the core!"
+        ),
+        GamemodeRuleEntry(
+            header = "&c&lArsenal",
+            description = "Both teams will have access to &fStone Swords, Punch I Bow, 16 arrows, 4 golden apples, Knockback II Wooden Spears, and Fishing Rods&7\nGolden Apples and Arrows are replenished on respawn\nArmor points are made to match &f&lIron Armor&7 for increased durability"
+        ),
+        GamemodeRuleEntry(
+            header = "&6&lGlow Periods",
+            description = "Every &e2 minutes&7 everybody glows for 15 seconds, exposing their location through walls across the map"
+        ),
+        GamemodeRuleEntry(
+            header = "&e&lBlock Changes",
+            description = "&eSponges &7have double the absorption radius, can unwaterlog blocks, and remove bubble columns"
+        ),
+        GamemodeRuleEntry(
+            header = "&b&lItem Changes",
+            description = "Spear knockback is capped to &f&lKnockback II"
+        )
+    )
 
     override fun canAccessItem(team: Team?, item: Material): Boolean = item != Material.WOODEN_SPEAR
 
@@ -386,7 +380,6 @@ class Siege : DefenseGameMode(), PVPGameMode {
 
         setupBlueCore(world, map)
         setupScoreboardTeams()
-        broadcastMatchRules()
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
     }

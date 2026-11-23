@@ -3,6 +3,7 @@ package com.jeroenvdg.tntwars.listeners
 import com.jeroenvdg.minigame_utilities.gui.player
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
+import com.jeroenvdg.tntwars.interfaces.SkipMap
 import org.bukkit.NamespacedKey
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -55,6 +56,13 @@ class GenericItemListener : Listener{
 
         val item = event.item ?: return
         val guiName = item.itemMeta.persistentDataContainer.get(guiKey, PersistentDataType.STRING) ?: return
+
+        if (guiName == SkipMap.ACTION_KEY) {
+            event.isCancelled = true
+            SkipMap.handleItemClick(event.player)
+            return
+        }
+
         val gui = TNTWars.instance.guiManager.find(guiName) ?: return
         gui.open(event.player)
         event.isCancelled = true

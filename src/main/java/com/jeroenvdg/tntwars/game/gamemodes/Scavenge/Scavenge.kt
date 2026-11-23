@@ -8,6 +8,7 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.sk89q.worldedit.math.BlockVector3
@@ -58,39 +59,28 @@ class Scavenge : Gamemode, Listener {
 
     val shulkers = HashMap<BlockVector3, ShulkerData>()
 
-    private fun broadcastMatchRules() {
-        val lines =
-                arrayOf(
-                        "&b&m===================================================",
-                        "                  &c&l✦ SCAVENGE OBJECTIVES ✦",
-                        "",
-                        " &f&l 🏴 TEAM OBJECTIVES",
-                        " &7 - No longer having the item selector, both teams must scavenge for items on their islands to build cannons",
-                        " &7 - With limited resources, teams must work together to eliminate the enemy team",
-                        "",
-                        " &f&l 📦 SHULKER BOXES",
-                        " &7 - They are indestructible and carry loot with the color of the box representing it's rarity",
-                        " &7 - &fWhite &7shulker boxes are &fCommon&7, they have TNT, stone bricks, redstone dust, and redstone torches",
-                        " &7 - &aLime &7shulker boxes are &aUncommon&7, they have dispensers, water buckets, levers, and redstone repeaters",
-                        " &7 - &9Blue &7shulker boxes are &9Rare&7, they have fences, regular pistons, stone brick stairs, smooth stone slabs, iron chains, and ladders",
-                        " &7 - &5Purple &7shulker boxes are &5Epic&7, they have soul sand, slime blocks, sticky pistons, observers, redstone comparators, redstone block and, sponges",
-                        " &7 - &eYellow &7shulker boxes are &eLegendary&7, they have TNT Minecarts, rails, pre-filled dispensers, and knockback spear",
-                        "",
-                        " &6&l RESTOCK PERIODS",
-                        " &7 - Every &e2 minutes &7the shulker boxes restock with more items",
-                        "",
-                        " &e&l ✍️ BLOCK CHANGES",
-                        " &7 - &cDispensers no longer come pre-filled&7, you must manually load dispensers with TNT",
-                        "",
-                        " &b&l ✍️ ITEM CHANGES",
-                        " &7 - &cWater Buckets are no longer infinite&7, the data centers are using them so we can't provide you with more water",
-                        "&b&m==================================================="
-                )
-
-        for (line in lines) {
-            Bukkit.broadcast(Textial.bc.format(line))
-        }
-    }
+    override val rules: List<GamemodeRuleEntry> = listOf(
+        GamemodeRuleEntry(
+            header = "&f&lTeam Objectives",
+            description = "No longer having the item selector, both teams must scavenge for items on their islands to build cannons\nWith limited resources, teams must work together to eliminate the enemy team"
+        ),
+        GamemodeRuleEntry(
+            header = "&f&lShulker Boxes",
+            description = "They are indestructible and carry loot with the color of the box representing it's rarity\n&fWhite &7shulker boxes are &fCommon&7, they have TNT, stone bricks, redstone dust, and redstone torches\n&aLime &7shulker boxes are &aUncommon&7, they have dispensers, water buckets, levers, and redstone repeaters\n&9Blue &7shulker boxes are &9Rare&7, they have fences, regular pistons, stone brick stairs, smooth stone slabs, iron chains, and ladders\n&5Purple &7shulker boxes are &5Epic&7, they have soul sand, slime blocks, sticky pistons, observers, redstone comparators, redstone block and, sponges\n&eYellow &7shulker boxes are &eLegendary&7, they have TNT Minecarts, rails, pre-filled dispensers, and knockback spear"
+        ),
+        GamemodeRuleEntry(
+            header = "&6&lRestock Periods",
+            description = "Every &e2 minutes &7the shulker boxes restock with more items"
+        ),
+        GamemodeRuleEntry(
+            header = "&e&lBlock Changes",
+            description = "&cDispensers no longer come pre-filled&7, you must manually load dispensers with TNT"
+        ),
+        GamemodeRuleEntry(
+            header = "&b&lItem Changes",
+            description = "&cWater Buckets are no longer infinite&7, the data centers are using them so we can't provide you with more water"
+        )
+    )
 
     override fun onStart(map: TNTWarsMap, world: World) {
         println("Scavenge initiated! on ${map.worldName}")
@@ -106,7 +96,6 @@ class Scavenge : Gamemode, Listener {
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
 
-        broadcastMatchRules()
         spawn(30)
     }
 

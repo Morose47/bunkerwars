@@ -16,6 +16,11 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextDecoration
 import java.util.*
 
 class PlayerManager : Listener, HashMap<UUID, TNTWarsPlayer>() {
@@ -52,6 +57,14 @@ class PlayerManager : Listener, HashMap<UUID, TNTWarsPlayer>() {
 
             this[player.uniqueId] = user
             player.sendMessage(GameManager.instance.activeMap.mapMessage)
+            val discordUrl = "https://discord.com/invite/yXM7bJyrFG" // put your full invite code here
+            val discordMessage = Textial.msg.parse("Join the discord to get updated about changes to the server: ")
+                .append(
+                    Component.text(discordUrl, NamedTextColor.BLUE, TextDecoration.UNDERLINED)
+                        .clickEvent(ClickEvent.openUrl(discordUrl))
+                        .hoverEvent(HoverEvent.showText(Component.text("Click to join our Discord", NamedTextColor.GRAY)))
+                )
+            player.sendMessage(discordMessage)
             EventBus.onPlayerJoined.invoke(user)
         }
     }
