@@ -9,16 +9,19 @@ import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.SkipMap
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
 import com.jeroenvdg.tntwars.managers.PlayerStatsManager
+import com.jeroenvdg.tntwars.managers.PollManager
 import com.jeroenvdg.tntwars.managers.mapManager.ActiveMap
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
+import com.jeroenvdg.tntwars.services.discord.IDiscordBridge
 import com.jeroenvdg.tntwars.services.playerStats.RoundData
 import com.jeroenvdg.tntwars.services.webhookService.IWebhookService
 import java.time.Duration
@@ -29,8 +32,6 @@ import net.kyori.adventure.title.Title.Times
 import org.bukkit.Bukkit
 import org.bukkit.World
 import org.bukkit.plugin.Plugin
-import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
-import com.jeroenvdg.tntwars.managers.PollManager
 
 class GameManager(val mapManager: MapManager, val plugin: Plugin) {
 
@@ -80,14 +81,51 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun startMatch(): Boolean {
-        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState
-        ) {
+        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState) {
             return false
         }
 
         SkipMap.hide()
 
         stateMachine.gotoState(MatchState::class.java)
+
+        val map = currentMap
+        if (map != null && config.discordConfig.enabled) {
+            val mapData = map.getMapData()
+            val isDefense = activeGamemode is DefenseGameMode
+            val isTestRound = activeGamemode is TestRound || mapData.gamemodeName.equals("Test Round", ignoreCase = true)
+            val isQuad = mapData.gamemodeName.equals("Quad Chaos", ignoreCase = true) // or `activeGamemode is QuadChaosGameMode`
+
+            val teams = linkedMapOf<String, List<String>>()
+            if (isDefense) {
+                teams["Defender"] = Team.Blue.usersInTeam().map { it.bukkitPlayer.name }
+                teams["Attacker"] = Team.Red.usersInTeam().map { it.bukkitPlayer.name }
+            } else if (isQuad) {
+                teams["Blue"] = Team.Blue.usersInTeam().map { it.bukkitPlayer.name }
+                teams["Red"] = Team.Red.usersInTeam().map { it.bukkitPlayer.name }
+                teams["Yellow"] = Team.Yellow.usersInTeam().map { it.bukkitPlayer.name }
+                teams["Green"] = Team.Green.usersInTeam().map { it.bukkitPlayer.name }
+            } else {
+                teams["Blue"] = Team.Blue.usersInTeam().map { it.bukkitPlayer.name }
+                teams["Red"] = Team.Red.usersInTeam().map { it.bukkitPlayer.name }
+            }
+
+            val testers = PlayerManager.instance.players
+                .filter { !it.team.isSpectatorTeam }
+                .map { it.bukkitPlayer.name }
+
+            val mapCreator = mapData.creator.ifBlank { "Unknown" }
+
+            IDiscordBridge.current().announceMatchStart(
+                mapName = map.name,
+                mapCreator = mapCreator,
+                gamemodeName = mapData.gamemodeName,
+                isTestRound = isTestRound,
+                teams = teams,
+                testers = testers
+            )
+        }
+
         return true
     }
 
@@ -117,6 +155,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         val winningTeam = matchEndReason.teamThatWon
         val playerStatsManager = PlayerStatsManager.instance
         val mostValuablePlayer = playerStatsManager.getMostValuablePlayer(winningTeam)
+        val mvpName = mostValuablePlayer?.bukkitPlayer?.name
         if (mostValuablePlayer != null) {
             mostValuablePlayer.stats.mvpCount++
             playerStatsManager.applyRewards(
@@ -131,21 +170,38 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             }
         }
 
+        val mapName = activeMap.name
+        val gamemodeName = activeMap.getMapData().gamemodeName
+
         val roundData =
                 RoundData(
-                        activeMap.name,
+                        mapName,
                         winningTeam?.name,
-                        activeMap.getMapData().gamemodeName,
+                        gamemodeName,
                         mostValuablePlayer?.identifier,
                         activeMap.startedTime,
                         System.currentTimeMillis()
                 )
 
         // 1. Send summaries and save stats while activeGamemode is still valid!
-        playerStatsManager.sendRoundSummaries(winningTeam)
-        playerStatsManager.saveAllUsers()
-        playerStatsManager.saveRoundSummary(roundData)
+        if (activeGamemode !is TestRound) {
+            playerStatsManager.sendRoundSummaries(winningTeam)
+            playerStatsManager.saveAllUsers()
+            playerStatsManager.saveRoundSummary(roundData)
+        }
+        
         playerStatsManager.resetRoundStatistics()
+
+        if (config.discordConfig.enabled) {
+            val isTestRound = activeGamemode is TestRound
+            IDiscordBridge.current().announceMatchEnd(
+                winningTeamName = winningTeam?.name,
+                gamemodeName = gamemodeName,
+                mapName = mapName,
+                mvpName = mvpName,
+                isTestRound = isTestRound
+            )
+        }
 
         // 2. NOW do the teardown and clean up activeGamemode at the end
         TNTWars.instance.mapMechanicManager.handleMatchEnd()
@@ -240,15 +296,17 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun sendQueuedPlayersToTeams() {
+        val isTestRound = GameManager.instance.activeGamemode is TestRound
         val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
 
-        // Use survivingTeams if QuadChaos, otherwise default Red/Blue
+        // Force Red only in TestRound; use survivingTeams in QuadChaos; otherwise default Red/Blue
         val activeTeams =
-                if (isQuadChaos) {
-                    QuadChaos.instance?.survivingTeams
-                            ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
-                } else {
-                    listOf(Team.Red, Team.Blue)
+                when {
+                    isTestRound -> listOf(Team.Red)
+                    isQuadChaos ->
+                        QuadChaos.instance?.survivingTeams
+                                ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                    else -> listOf(Team.Red, Team.Blue)
                 }
 
         // Safety fallback if activeTeams is somehow empty
@@ -269,8 +327,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         }
         TeamSelector.instance.teamSelectPreferences.clear()
 
-        // 2. Distribute unselected queued players to the surviving team with the lowest projected
-        // count
+        // 2. Distribute unselected queued players to the surviving team with the lowest projected count
         unselectedPlayers.shuffle()
         for (unselectedPlayer in unselectedPlayers) {
             val targetTeam =
@@ -298,8 +355,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             val minCount = minTeam.usersInTeam().size + (pendingJoins[minTeam]?.size ?: 0)
             val maxCount = maxTeam.usersInTeam().size + (pendingJoins[maxTeam]?.size ?: 0)
 
-            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to
-            // shift
+            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to shift
             if (maxCount - minCount <= 1 || pendingJoins[maxTeam].isNullOrEmpty()) {
                 break
             }

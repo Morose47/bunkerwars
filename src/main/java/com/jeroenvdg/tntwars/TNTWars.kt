@@ -8,6 +8,7 @@ import com.jeroenvdg.minigame_utilities.gui.MenuListener
 import com.jeroenvdg.tntwars.commands.*
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.mechanics.*
+import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.interfaces.*
 import com.jeroenvdg.tntwars.listeners.*
 import com.jeroenvdg.tntwars.managers.*
@@ -143,6 +144,7 @@ class TNTWars : JavaPlugin() {
         addCommand(OvertimeCommand())
         addCommand(TestRoundCommand())
         addCommand(RulesCommand())
+        addCommand(ChangelogsCommand())
 
         Debug.log("Creating GUIs")
         recreateGuis()
@@ -160,23 +162,24 @@ class TNTWars : JavaPlugin() {
     }
 
     private fun showStatsActionbar() {
+        val testRound = TestRound.instance?.takeIf { it.isActive }
+
         playerManager.players.forEach {
             // Skip this player on this tick if their database data hasn't loaded yet
             if (!it.isLoaded) return@forEach
 
             val activePoll = PollManager.getActivePollFor(it.bukkitPlayer)
+            val timerSnapshot = testRound?.getTimerSnapshot(it.bukkitPlayer.uniqueId)
 
-            if (it.testRoundTimerOn) {
-                val start = it.testRoundStartTimestamp
-                if (start == null) {
+            if (timerSnapshot != null) {
+                if (!timerSnapshot.isRunning) {
                     // Armed, waiting for block placement
                     it.bukkitPlayer.sendActionBar(
                             deserialize("&e&lTIMER PRIMED, PLACE A BLOCK TO START")
                     )
                 } else {
                     // Running! Calculate elapsed time going up
-                    val elapsedMillis = System.currentTimeMillis() - start
-                    val seconds = elapsedMillis.toDouble() / 1000.0
+                    val seconds = timerSnapshot.elapsedMillis.toDouble() / 1000.0
                     it.bukkitPlayer.sendActionBar(
                             deserialize("&a&lTIMER: &f&l%.2f&a s".format(seconds))
                     )

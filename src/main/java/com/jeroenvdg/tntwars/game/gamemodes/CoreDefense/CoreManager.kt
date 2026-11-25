@@ -1,17 +1,19 @@
 package com.jeroenvdg.tntwars.game.gamemodes.CoreDefense
 
 import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
+import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
+import com.jeroenvdg.tntwars.managers.mapManager.CoreDefenseMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.managers.mapManager.GamemodeMapData
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
-import com.jeroenvdg.tntwars.EventBus
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.FluidCollisionMode
@@ -100,11 +102,13 @@ class CoreManager(val parent: CoreDefense) : Listener {
     private var trackingTask: BukkitTask? = null
 
     fun setup(map: TNTWarsMap, world: World) {
-        val redLoc = map.redCoreLocation?.toLocation(world)
+        val coreData = map.modeData<CoreDefenseMapData>()
+            ?: throw IllegalArgumentException("Map is missing CoreDefenseMapData!")
+        val redLoc = coreData.redCoreLocation?.toLocation(world)
             ?: throw IllegalArgumentException("Red Core location is missing from map config!")
-        val blueLoc = map.blueCoreLocation?.toLocation(world)
+        val blueLoc = coreData.blueCoreLocation?.toLocation(world)
             ?: throw IllegalArgumentException("Blue Core location is missing from map config!")
-        
+
         // Force core locations to align to block boundaries so there is no decimal drift
         val red = Core(CoreType.RED_CORE, Team.Red, redLoc.toBlockLocation())
         val blue = Core(CoreType.BLUE_CORE, Team.Blue, blueLoc.toBlockLocation())
@@ -363,10 +367,10 @@ class CoreManager(val parent: CoreDefense) : Listener {
         val tnt = event.entity
         val tntTeam = tnt.getTeam()
         if (tnt.getOwner() == null) return
-        
+
         // Protect core blocks from physical deletion by removing them from blockList
         event.blockList().removeIf { block -> hitCore(Vector(block.x, block.y, block.z)) }
-        
+
         if (!parent.overchargeManager.checkForPlatform(event.blockList())) {
             val player = tnt.getOwnerAsPlayer()
 

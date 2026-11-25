@@ -10,11 +10,16 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.commands.parameters.mapParam
 import com.jeroenvdg.tntwars.commands.parameters.teamParam
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.managers.mapManager.CTFMapData
+import com.jeroenvdg.tntwars.managers.mapManager.CoreDefenseMapData
 import com.jeroenvdg.tntwars.managers.mapManager.MapManager
 import com.jeroenvdg.tntwars.managers.mapManager.MapRegion
 import com.jeroenvdg.tntwars.managers.mapManager.MapStorage
+import com.jeroenvdg.tntwars.managers.mapManager.MapTeamData
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
+import com.jeroenvdg.tntwars.managers.mapManager.SiegeMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.managers.mapManager.GamemodeMapData
 import com.sk89q.worldedit.WorldEdit
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import com.sk89q.worldedit.regions.CuboidRegion
@@ -28,6 +33,22 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.entity.Player
+
+internal fun SingleCommandBuilder.hasMapValidator() {
+        validator { data, _ ->
+            if (!data.hasParam<TNTWarsMap>("Map")) {
+                throw CommandError("You are not standing in an editable map")
+            }
+        }
+    }
+
+internal fun CommandBuilder.hasMapValidator() {
+    validator { data, _ ->
+        if (!data.hasParam<TNTWarsMap>("Map")) {
+            throw CommandError("You are not standing in an editable map")
+        }
+    }
+}
 
 class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
@@ -56,7 +77,6 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                                 Regex("[a-zA-Z ]{3,24}"),
                                 "Please enter a name between 3 and 24 characters"
                         )
-                        enumParam<World.Environment>("Environment", true)
                         execute(::createMap)
                     }
 
@@ -216,82 +236,11 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                             execute(::removeSpawn)
                         }
                     }
-
-                    // ==========================================
-                    // 🛡️ CORE DEFENSE EXCLUSIVE COMMANDS
-                    // ==========================================
-                    commandGroup("coredefense") {
-                        hasMapValidator()
-                        validator { data, _ ->
-                            val map = data.getParam<TNTWarsMap>("Map")
-                            if (!map.isCoreDefense()) {
-                                throw CommandError(
-                                        "This map is not configured for the &pCore Defense&r gamemode!"
-                                )
-                            }
-                        }
-                        helpCommand()
-
-                        subCommand("setBlueCore") { execute(::setBlueCore) }
-                        subCommand("setRedCore") { execute(::setRedCore) }
-                        subCommand("setMinY") {
-                            intParam("MinY", true)
-                            execute(::setPlatformMinY)
-                        }
-                    }
-
-                    commandGroup("siege") {
-                        hasMapValidator()
-                        validator { data, _ ->
-                            val map = data.getParam<TNTWarsMap>("Map")
-                            if (!map.isSiege()) {
-                                throw CommandError(
-                                        "This map is not configured for the &pSiege&r gamemode!"
-                                )
-                            }
-                        }
-                        helpCommand()
-                        subCommand("setMatchTime") {
-                            intParam("Minutes", true)
-                            execute(::setSiegeMatchTime)
-                        }
-
-                        subCommand("setCoreHealth") {
-                            intParam("Health", true)
-                            execute(::setSiegeCoreHealth)
-                        }
-
-                        subCommand("setSiegeCore") { execute(::setSiegeCore) }
-
-                        subCommand("setTeamBase") {
-                            teamParam("Team", true, includeSpectatorTeam = false)
-                            execute(::setSiegeTeamRegion)
-                        }
-                    }
-
-                    commandGroup("ctf") {
-                        hasMapValidator()
-                        validator { data, _ ->
-                            val map = data.getParam<TNTWarsMap>("Map")
-                            if (!map.isCTF()) {
-                                throw CommandError(
-                                        "This map is not configured for the &pCapture the Flag&r gamemode!"
-                                )
-                            }
-                        }
-                        helpCommand()
-                        subCommand("addTeamFlag") {
-                            teamParam("Team", true, includeSpectatorTeam = false)
-                            execute(::addCtfFlag)
-                        }
-
-                        subCommand("setTeamPost") {
-                            teamParam("Team", true, includeSpectatorTeam = false)
-                            execute(::setCtfPost)
-                        }
-                    }
+                    
+                    GamemodeMapSubcommands.register(this)
                 }
         )
+        
     }
 
     private fun SingleCommandBuilder.spawnParam(name: String, required: Boolean) {
@@ -299,22 +248,6 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
             val map = data.getParam<TNTWarsMap>("Map")
             return@optionsParam map.teams.flatMap {
                 it.value.spawnLikeList.withIndex().map { spawn -> "${it.key}:${spawn.index}" }
-            }
-        }
-    }
-
-    private fun SingleCommandBuilder.hasMapValidator() {
-        validator { data, _ ->
-            if (!data.hasParam<TNTWarsMap>("Map")) {
-                throw CommandError("You are not standing in an editable map")
-            }
-        }
-    }
-
-    private fun CommandBuilder.hasMapValidator() {
-        validator { data, _ ->
-            if (!data.hasParam<TNTWarsMap>("Map")) {
-                throw CommandError("You are not standing in an editable map")
             }
         }
     }
@@ -341,8 +274,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
     private fun createMap(data: CommandData, sender: Player) {
         val name = data.getParam<String>("Name")
-        val environment = data.getParam<World.Environment>("Environment")
-        mapManager.create(name, environment)
+        mapManager.create(name, World.Environment.NORMAL)
         sender.sendMessage(data.format("Created &p${name}&r map"))
     }
 
@@ -448,97 +380,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         builder.append(data.format("anti grief: ${if (map.antiGrief) "&aOn" else "&cOff" }"))
                 .appendNewline()
 
-        // 🛡️ Dynamic Core Defense Information printout
-        if (map.isCoreDefense()) {
-
-            var blueCoreCoords = ""
-            var redCoreCoords = ""
-
-            if (map.blueCoreLocation == null) {
-                blueCoreCoords =
-                        "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
-            }
-
-            if (map.redCoreLocation == null) {
-                redCoreCoords =
-                        "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
-            }
-
-            builder.append(Textial.line).appendNewline()
-            builder.append(data.format("&6&lCore Defense Details:")).appendNewline()
-            builder.append(
-                            data.format(
-                                    "blue core: ${if (map.blueCoreLocation == null) "&cUnset" else "&aSet &8(&7${blueCoreCoords}&8)"}"
-                            )
-                    )
-                    .appendNewline()
-            builder.append(
-                            data.format(
-                                    "red core: ${if (map.redCoreLocation == null) "&cUnset" else "&aSet &8(&7${redCoreCoords}&8)"}"
-                            )
-                    )
-                    .appendNewline()
-            builder.append(
-                            data.format(
-                                    "platform boundaries: &bY ${map.platformMinY} &rto &bY ${map.platformMaxY}"
-                            )
-                    )
-                    .appendNewline()
-        }
-
-        if (map.isSiege()) {
-            var siegeCoreCoords = ""
-            if (map.siegeCoreLocation == null) {
-                siegeCoreCoords =
-                        "${map.siegeCoreLocation?.x}, ${map.siegeCoreLocation?.y}, ${map.siegeCoreLocation?.z}"
-            }
-
-            builder.append(Textial.line).appendNewline()
-            builder.append(data.format("&6&lSiege Details:")).appendNewline()
-            builder.append(data.format("map match time: ${map.siegeMatchTime}")).appendNewline()
-            builder.append(data.format("defender core health: ${map.siegeCoreHealth}"))
-                    .appendNewline()
-            builder.append(
-                            data.format(
-                                    "defender core location: ${if (map.siegeCoreLocation == null) "&cUnset" else "&a Set &8(&7${siegeCoreCoords}&8)"}"
-                            )
-                    )
-                    .appendNewline()
-            builder.append(
-                            data.format(
-                                    "defender base: ${if (map.siegeTeams[Team.Blue]!!.teamRegion == null) "&cUnset" else "&a Set"}"
-                            )
-                    )
-                    .appendNewline()
-            builder.append(
-                            data.format(
-                                    "attacker base: ${if (map.siegeTeams[Team.Red]!!.teamRegion == null) "&cUnset" else "&a Set"}"
-                            )
-                    )
-                    .appendNewline()
-        }
-
-        if (map.isCTF()) {
-            builder.append(Textial.line).appendNewline()
-            builder.append(data.format("&6&lCTF Details:")).appendNewline()
-            builder.append(data.format("blue flags: ${map.ctfFlags[Team.Blue]?.size ?: 0}"))
-                    .appendNewline()
-            builder.append(data.format("red flags: ${map.ctfFlags[Team.Red]?.size ?: 0}"))
-                    .appendNewline()
-
-            builder.append(
-                            data.format(
-                                    "blue post: ${if (map.ctfFlagPosts[Team.Blue]!!.teamRegion == null) "&cUnset" else "&a Set"}"
-                            )
-                    )
-                    .appendNewline()
-            builder.append(
-                            data.format(
-                                    "red post: ${if (map.ctfFlagPosts[Team.Red]!!.teamRegion == null) "&cUnset" else "&a Set"}"
-                            )
-                    )
-                    .appendNewline()
-        }
+        map.gamemodeData?.appendInfo(builder, data)
 
         builder.append(Textial.line)
         sender.sendMessage(builder)
@@ -567,8 +409,19 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         val newName = data.getParam<String>("Name")
 
         map.gamemodeName = newName
-        sender.sendMessage(data.format("Changed gamemode name to &p$newName"))
+        map.refreshGamemodeData()
+
+        val isPvpGriefMode = newName.equals("Siege") || newName.equals("Capture the Flag")
+
+        map.antiGrief = !isPvpGriefMode
+        map.managedWorld.load()
+        map.managedWorld.world?.setGameRule(GameRules.PVP, isPvpGriefMode)
+
         map.saveToConfig()
+        sender.sendMessage(data.format("Changed gamemode name to &p$newName"))
+        if (isPvpGriefMode) {
+            sender.sendMessage(data.format("PVP has been enabled and the anti grief has been turned off"))
+        }
     }
 
     private fun enableMap(data: CommandData, sender: Player) {
@@ -604,83 +457,39 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
         map.saveToConfig()
     }
 
-    private fun tpMap(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
+    private fun teleportAndSendSummary(map: TNTWarsMap, sender: Player) {
         map.managedWorld.load()
         val world = map.managedWorld.world ?: throw CommandError("Could not load map &p${map.id}")
         sender.teleport(world.spawnLocation)
-        var mapMessage =
-                Textial.summary.parse(
-                        buildList {
-                            add("&7&m                       &r")
-                            add(" &fMap: &p${map.name}")
-                            add(" &fMade By: &p${map.creator}")
-                            add(" &fGamemode: &p${map.gamemodeName}")
 
-                            if (map.gracePeriodTicks > -1) {
-                                add(
-                                        " &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes"
-                                )
-                            }
-
-                            if (!map.antiGrief) {
-                                add(" &fAnti-Grief: &cOff")
-                            }
-
-                            if (map.fuseTicks > -1) {
-                                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
-                            }
-
-                            if (map.enabled) {
-                                add(" &fEnabled: &aTrue")
-                            } else {
-                                add(" &fEnabled: &cFalse")
-                            }
-
-                            add("&7&m                       &r")
-                        }
-                )
-
+        val mapMessage = Textial.summary.parse(
+            buildList {
+                add("&7&m                       &r")
+                add(" &fMap: &p${map.name}")
+                add(" &fMade By: &p${map.creator}")
+                add(" &fGamemode: &p${map.gamemodeName}")
+                if (map.gracePeriodTicks > -1) {
+                    add(" &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes")
+                }
+                if (!map.antiGrief) {
+                    add(" &fAnti-Grief: &cOff")
+                }
+                if (map.fuseTicks > -1) {
+                    add(" &fFuse Time: &p${map.fuseTicks / 20}s")
+                }
+                add(if (map.enabled) " &fEnabled: &aTrue" else " &fEnabled: &cFalse")
+                add("&7&m                       &r")
+            }
+        )
         sender.sendMessage(mapMessage)
     }
 
+    private fun tpMap(data: CommandData, sender: Player) {
+        teleportAndSendSummary(data.getParam<TNTWarsMap>("Map"), sender)
+    }
+
     private fun randomTp(data: CommandData, sender: Player) {
-        val map = mapManager.random()
-        map.managedWorld.load()
-        sender.teleport(map.managedWorld.world!!.spawnLocation)
-        var mapMessage =
-                Textial.summary.parse(
-                        buildList {
-                            add("&7&m                       &r")
-                            add(" &fMap: &p${map.name}")
-                            add(" &fMade By: &p${map.creator}")
-                            add(" &fGamemode: &p${map.gamemodeName}")
-
-                            if (map.gracePeriodTicks > -1) {
-                                add(
-                                        " &fGrace Period: &p${map.gracePeriodTicks / (20 * 60)} minutes"
-                                )
-                            }
-
-                            if (!map.antiGrief) {
-                                add(" &fAnti-Grief: &cOff")
-                            }
-
-                            if (map.fuseTicks > -1) {
-                                add(" &fFuse Time: &p${map.fuseTicks / 20}s")
-                            }
-
-                            if (map.enabled) {
-                                add(" &fEnabled: &aTrue")
-                            } else {
-                                add(" &fEnabled: &cFalse")
-                            }
-
-                            add("&7&m                       &r")
-                        }
-                )
-
-        sender.sendMessage(mapMessage)
+        teleportAndSendSummary(mapManager.random(), sender)
     }
 
     private fun listSpawns(data: CommandData, sender: Player) {
@@ -948,194 +757,11 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
     private fun removeMapRegion(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val name = data.getParam<String>("Name")
-        map.saveToConfig()
         if (map.regions.removeIf { it.name == name }) {
             sender.sendMessage(data.format("Removed region &p$name"))
+            map.saveToConfig()
         } else {
             sender.sendMessage(data.format("Region &p$name&r not found"))
         }
-    }
-
-    // =========================================================================
-    // 🛡️ CORE DEFENSE EXECUTORS
-    // =========================================================================
-
-    private fun getTargetOrStandingBlock(player: Player): Location {
-        // Check if the player is looking directly at a block within 6 meters
-        val targetBlock = player.getTargetBlockExact(6)
-
-        return if (targetBlock != null) {
-            targetBlock.location.round()
-        } else {
-            // Fallback: The block the player is standing on
-            player.location.clone().subtract(0.0, 1.0, 0.0).round()
-        }
-    }
-
-    private fun setBlueCore(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val location = getTargetOrStandingBlock(sender)
-
-        if (location.world != map.managedWorld.world) {
-            throw CommandError("You must be in the same world as the map")
-        }
-
-        map.blueCoreLocation = LocationLike(location)
-        map.saveToConfig()
-        val coordinates =
-                "${map.blueCoreLocation?.x}, ${map.blueCoreLocation?.y}, ${map.blueCoreLocation?.z}"
-        sender.sendMessage(
-                data.format("Set blue core location to current coordinates &8(&7${coordinates}&8)")
-        )
-    }
-
-    private fun setRedCore(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val location = getTargetOrStandingBlock(sender)
-
-        if (location.world != map.managedWorld.world) {
-            throw CommandError("You must be in the same world as the map")
-        }
-
-        map.redCoreLocation = LocationLike(location)
-        map.saveToConfig()
-        val coordinates =
-                "${map.redCoreLocation?.x}, ${map.redCoreLocation?.y}, ${map.redCoreLocation?.z}"
-        sender.sendMessage(
-                data.format("Set red core location to current coordinates &8(&7${coordinates}&8)")
-        )
-    }
-
-    private fun setPlatformMinY(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val minY = data.getParam<Int>("MinY")
-
-        // 🎯 1. Retrieve the Blue team region
-        val blueRegion =
-                map.teams[Team.Blue]?.teamRegion
-                        ?: throw CommandError(
-                                "Blue team region must be set in the config before configuring platform boundaries!"
-                        )
-
-        // 🎯 2. Grab the max Y of the region and subtract 2
-        val calculatedMaxY = (blueRegion.maximumPoint.y - 2).toInt()
-
-        // 🛡️ Safety Check: Make sure min Y isn't higher than our calculated max Y
-        if (minY >= calculatedMaxY) {
-            throw CommandError(
-                    "Min Y ($minY) cannot be greater than or equal to the calculated Max Y ($calculatedMaxY)!"
-            )
-        }
-
-        // 🎯 3. Save the values
-        map.platformMinY = minY
-        map.platformMaxY = calculatedMaxY
-        map.saveToConfig()
-
-        sender.sendMessage(
-                data.format(
-                        "Successfully set platform min Y to &p$minY&r &8(Max Y dynamically capped at &s${map.platformMaxY}&8 based on Blue team region ceiling)"
-                )
-        )
-    }
-
-    // Siege
-    private fun setSiegeCore(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val location = getTargetOrStandingBlock(sender)
-
-        if (location.world != map.managedWorld.world) {
-            throw CommandError("You must be in the same world as the map")
-        }
-
-        map.siegeCoreLocation = LocationLike(location)
-        map.saveToConfig()
-        val coordinates =
-                "${map.siegeCoreLocation?.x}, ${map.siegeCoreLocation?.y}, ${map.siegeCoreLocation?.z}"
-        sender.sendMessage(
-                data.format("Set siege core location to current coordinates &8(&7${coordinates}&8)")
-        )
-    }
-
-    private fun setSiegeMatchTime(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val minutes = data.getParam<Int>("Minutes")
-
-        map.siegeMatchTime = minutes * 60
-        map.saveToConfig()
-        sender.sendMessage(data.format("Set siege map match time to &p$minutes&r minutes"))
-    }
-
-    private fun setSiegeCoreHealth(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val health = data.getParam<Int>("Health")
-
-        map.siegeCoreHealth = health
-        map.saveToConfig()
-        sender.sendMessage(data.format("Set siege core health to &p$health"))
-    }
-
-    private fun setSiegeTeamRegion(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val team = data.getParam<Team>("Team")
-
-        val wePlayer = BukkitAdapter.adapt(sender)
-        val region =
-                (WorldEdit.getInstance()
-                                .sessionManager
-                                .get(wePlayer)
-                                .getRegionSelector(wePlayer.world)
-                                .region as
-                                CuboidRegion)
-                        .clone()
-
-        map.siegeTeams[team]!!.teamRegion = region
-        map.saveToConfig()
-        sender.sendMessage(
-                data.format("Set team region for team &${team.primaryColor.char}${team.name}")
-        )
-    }
-
-    // CTF
-    private fun setCtfPost(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val team = data.getParam<Team>("Team")
-
-        val wePlayer = BukkitAdapter.adapt(sender)
-        val region =
-                (WorldEdit.getInstance()
-                                .sessionManager
-                                .get(wePlayer)
-                                .getRegionSelector(wePlayer.world)
-                                .region as
-                                CuboidRegion)
-                        .clone()
-
-        map.ctfFlagPosts[team]!!.teamRegion = region
-        map.saveToConfig()
-        sender.sendMessage(
-                data.format("Set flag post for team &${team.primaryColor.char}${team.name}")
-        )
-    }
-
-    private fun addCtfFlag(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val team = data.getParam<Team>("Team")
-        val location = getTargetOrStandingBlock(sender)
-
-        if (location.world != map.managedWorld.world) {
-            throw CommandError("You must be in the same world as the map")
-        }
-
-        // Safely initialize the list if it doesn't exist yet and add the flag
-        map.ctfFlags.getOrPut(team) { mutableListOf() }.add(LocationLike(location))
-        map.saveToConfig()
-
-        val coordinates = "${location.blockX}, ${location.blockY}, ${location.blockZ}"
-        sender.sendMessage(
-                data.format(
-                        "Added a CTF flag for &e${team.name} &7at coordinates &8(&7${coordinates}&8)"
-                )
-        )
     }
 }

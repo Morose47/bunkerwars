@@ -17,33 +17,34 @@ import org.bukkit.entity.Player
 class TestRoundCommand : CommandHandler() {
     init {
         builder(
-            CommandBuilder("testround") {
-                validator { _, _ ->
-                    if (GameManager.instance.activeGamemode !is TestRound) {
-                        throw CommandError("This command can only be used in a test round!")
+                CommandBuilder("testround") {
+                    validator { _, _ ->
+                        if (GameManager.instance.activeGamemode !is TestRound) {
+                            throw CommandError("This command can only be used in a test round!")
+                        }
                     }
+                    helpCommand()
+                    subCommand("regenTargets") { execute(::regenTargets) }
+                    subCommand("regenWall") { execute(::regenWall) }
+                    subCommand("endGame") { execute(::endGame) }
+                    subCommand("selfTimer") { execute(::startTimer) }
+                    subCommand("heal") { execute(::healPlayer) }
                 }
-                helpCommand()
-                subCommand("regenTargets") { execute(::regenTargets) }
-                subCommand("regenWall") { execute(::regenWall) }
-                subCommand("endGame") { execute(::endGame) }
-                subCommand("selfTimer") { execute(::startTimer) }
-            }
         )
     }
 
     private fun startTestRoundVote(
-        data: CommandData,
-        sender: Player,
-        pollId: String,
-        title: String,
-        question: String,
-        yesDescription: String,
-        noDescription: String,
-        notStartedMessage: String,
-        participants: List<Player>,
-        shouldCancelEarly: () -> Boolean,
-        onPass: (yesVotes: Int, noVotes: Int) -> Unit
+            data: CommandData,
+            sender: Player,
+            pollId: String,
+            title: String,
+            question: String,
+            yesDescription: String,
+            noDescription: String,
+            notStartedMessage: String,
+            participants: List<Player>,
+            shouldCancelEarly: () -> Boolean,
+            onPass: (yesVotes: Int, noVotes: Int) -> Unit
     ) {
         val player = PlayerManager.instance.get(sender)
         if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
@@ -56,7 +57,8 @@ class TestRoundCommand : CommandHandler() {
             return
         }
 
-        // Solo bypass: if there's only 1 eligible participant, run immediately without a dialog or cooldown
+        // Solo bypass: if there's only 1 eligible participant, run immediately without a dialog or
+        // cooldown
         if (participants.size <= 1) {
             onPass(1, 0)
             return
@@ -76,27 +78,31 @@ class TestRoundCommand : CommandHandler() {
         val remainingCooldown = PollManager.remainingCooldownSeconds()
         if (remainingCooldown > 0) {
             sender.sendMessage(
-                data.format("You must wait &p${remainingCooldown}&r seconds before starting another vote.")
+                    data.format(
+                            "You must wait &p${remainingCooldown}&r seconds before starting another vote."
+                    )
             )
             return
         }
 
         PollManager.startPoll(
-            id = pollId,
-            title = title,
-            question = question,
-            yesDescription = yesDescription,
-            noDescription = noDescription,
-            participants = participants,
-            durationSeconds = 15,
-            failCooldownSeconds = 60,
-            shouldCancelEarly = shouldCancelEarly,
-            onPass = onPass,
-            onFail = { yesVotes, noVotes ->
-                Bukkit.broadcast(
-                    Textial.bc.format("&c$title vote FAILED. (&a$yesVotes&r YES &r/ &c$noVotes&r NO)")
-                )
-            }
+                id = pollId,
+                title = title,
+                question = question,
+                yesDescription = yesDescription,
+                noDescription = noDescription,
+                participants = participants,
+                durationSeconds = 15,
+                failCooldownSeconds = 60,
+                shouldCancelEarly = shouldCancelEarly,
+                onPass = onPass,
+                onFail = { yesVotes, noVotes ->
+                    Bukkit.broadcast(
+                            Textial.bc.format(
+                                    "&c$title vote FAILED. (&a$yesVotes&r YES &r/ &c$noVotes&r NO)"
+                            )
+                    )
+                }
         )
     }
 
@@ -104,24 +110,24 @@ class TestRoundCommand : CommandHandler() {
         val testers = Team.Red.usersInTeam().map { it.bukkitPlayer }
 
         startTestRoundVote(
-            data = data,
-            sender = sender,
-            pollId = "testround_regen_targets",
-            title = "Regenerating targets",
-            question = "&7Regenerate the test round targets?",
-            yesDescription = "&aRegenerate the targets now!",
-            noDescription = "&cKeep the current targets.",
-            notStartedMessage = "The game either hasn't started or already ended",
-            participants = testers,
-            shouldCancelEarly = { GameManager.instance.getTimeLeft() <= 0 },
-            onPass = { yesVotes, noVotes ->
-                Bukkit.broadcast(
-                    Textial.bc.format(
-                        "&aRegenerating targets vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
+                data = data,
+                sender = sender,
+                pollId = "testround_regen_targets",
+                title = "Regenerating targets",
+                question = "&7Regenerate the test round targets?",
+                yesDescription = "&aRegenerate the targets now!",
+                noDescription = "&cKeep the current targets.",
+                notStartedMessage = "The game either hasn't started or already ended",
+                participants = testers,
+                shouldCancelEarly = { GameManager.instance.getTimeLeft() <= 0 },
+                onPass = { yesVotes, noVotes ->
+                    Bukkit.broadcast(
+                            Textial.bc.format(
+                                    "&aRegenerating targets vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
+                            )
                     )
-                )
-                TestRound.instance?.regenTargets()
-            }
+                    TestRound.instance?.regenTargets()
+                }
         )
     }
 
@@ -129,24 +135,24 @@ class TestRoundCommand : CommandHandler() {
         val testers = Team.Red.usersInTeam().map { it.bukkitPlayer }
 
         startTestRoundVote(
-            data = data,
-            sender = sender,
-            pollId = "testround_regen_wall",
-            title = "Regenerating wall",
-            question = "&7Regenerate the test round wall?",
-            yesDescription = "&aRegenerate the wall now!",
-            noDescription = "&cKeep the current wall.",
-            notStartedMessage = "The game either hasn't started or already ended",
-            participants = testers,
-            shouldCancelEarly = { GameManager.instance.getTimeLeft() <= 0 },
-            onPass = { yesVotes, noVotes ->
-                Bukkit.broadcast(
-                    Textial.bc.format(
-                        "&aRegenerating wall vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
+                data = data,
+                sender = sender,
+                pollId = "testround_regen_wall",
+                title = "Regenerating wall",
+                question = "&7Regenerate the test round wall?",
+                yesDescription = "&aRegenerate the wall now!",
+                noDescription = "&cKeep the current wall.",
+                notStartedMessage = "The game either hasn't started or already ended",
+                participants = testers,
+                shouldCancelEarly = { GameManager.instance.getTimeLeft() <= 0 },
+                onPass = { yesVotes, noVotes ->
+                    Bukkit.broadcast(
+                            Textial.bc.format(
+                                    "&aRegenerating wall vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
+                            )
                     )
-                )
-                TestRound.instance?.regenWall()
-            }
+                    TestRound.instance?.regenWall()
+                }
         )
     }
 
@@ -154,37 +160,51 @@ class TestRoundCommand : CommandHandler() {
         val testers = Team.Red.usersInTeam().map { it.bukkitPlayer }
 
         startTestRoundVote(
-            data = data,
-            sender = sender,
-            pollId = "testround_end_game",
-            title = "End test round",
-            question = "&7End the current test round early?",
-            yesDescription = "&aEnd the test round now!",
-            noDescription = "&cContinue the test round.",
-            notStartedMessage = "There is either no test round or it already ended",
-            participants = testers,
-            shouldCancelEarly = { GameManager.instance.activeMap.startedTime <= 0 },
-            onPass = { yesVotes, noVotes ->
-                Bukkit.broadcast(
-                    Textial.bc.format(
-                        "&aEnd test round vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
+                data = data,
+                sender = sender,
+                pollId = "testround_end_game",
+                title = "End test round",
+                question = "&7End the current test round early?",
+                yesDescription = "&aEnd the test round now!",
+                noDescription = "&cContinue the test round.",
+                notStartedMessage = "There is either no test round or it already ended",
+                participants = testers,
+                shouldCancelEarly = { GameManager.instance.activeMap.startedTime <= 0 },
+                onPass = { yesVotes, noVotes ->
+                    Bukkit.broadcast(
+                            Textial.bc.format(
+                                    "&aEnd test round vote PASSED! (&p$yesVotes&r YES / &p$noVotes&r NO)"
+                            )
                     )
-                )
-                GameManager.instance.endMatch(MatchEndReason.TestRoundOver)
-            }
+                    GameManager.instance.endMatch(MatchEndReason.TestRoundOver)
+                }
         )
     }
 
     private fun startTimer(data: CommandData, sender: Player) {
-        val user = PlayerManager.instance.get(sender)
-        val timerOn = user?.testRoundTimerOn ?: false
-        if (timerOn) {
-            user?.testRoundTimerOn = false
-            user?.testRoundTimerStarted = false
-            user?.testRoundStartTimestamp = null
+        val testRound = TestRound.instance
+        if (testRound == null || !testRound.isActive) {
+            sender.sendMessage(data.format("&cSelf timer is only available during a Test Round."))
+            return
+        }
+
+        val wasActive = testRound.isTimerActive(sender.uniqueId)
+        testRound.toggleSelfTimer(sender.uniqueId)
+
+        if (wasActive) {
             sender.sendMessage(data.format("&cCancelled timer!"))
         } else {
-            user?.testRoundTimerOn = true
+            sender.sendMessage(
+                    data.format(
+                            "&aPrimed timer! &7Place a block to start, and activate a lever, button, or powering redstone torch to finish."
+                    )
+            )
         }
+    }
+
+    private fun healPlayer(data: CommandData, sender: Player) {
+        val player = PlayerManager.instance.get(sender) ?: return
+        player.heal()
+        sender.sendMessage(data.format("You have now been fully healed"))
     }
 }

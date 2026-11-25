@@ -1,0 +1,288 @@
+package com.jeroenvdg.tntwars.commands
+
+import com.jeroenvdg.minigame_utilities.LocationLike
+import com.jeroenvdg.minigame_utilities.commands.*
+import com.jeroenvdg.minigame_utilities.commands.builders.CommandBuilder
+import com.jeroenvdg.minigame_utilities.round
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.managers.mapManager.CTFMapData
+import com.jeroenvdg.tntwars.managers.mapManager.CoreDefenseMapData
+import com.jeroenvdg.tntwars.managers.mapManager.MapTeamData
+import com.jeroenvdg.tntwars.managers.mapManager.SiegeMapData
+import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.managers.mapManager.GamemodeMapData
+import com.sk89q.worldedit.WorldEdit
+import com.sk89q.worldedit.bukkit.BukkitAdapter
+import com.sk89q.worldedit.regions.CuboidRegion
+import org.bukkit.Location
+import org.bukkit.entity.Player
+import com.jeroenvdg.tntwars.commands.parameters.mapParam
+import com.jeroenvdg.tntwars.commands.parameters.teamParam
+import net.kyori.adventure.text.Component
+import com.jeroenvdg.minigame_utilities.Textial
+
+object GamemodeMapSubcommands {
+
+    fun register(builder: CommandBuilder) {
+        builder.apply {
+            commandGroup("coredefense") {
+                hasMapValidator()
+                validator { data, _ ->
+                    val map = data.getParam<TNTWarsMap>("Map")
+                    if (map.modeData<CoreDefenseMapData>() == null) {
+                        throw CommandError(
+                            "This map is not configured for the &pCore Defense&r gamemode!"
+                        )
+                    }
+                }
+                helpCommand()
+
+                subCommand("setBlueCore") { execute(::setBlueCore) }
+                subCommand("setRedCore") { execute(::setRedCore) }
+                subCommand("setMinY") {
+                    intParam("MinY", true)
+                    execute(::setPlatformMinY)
+                }
+            }
+
+            commandGroup("siege") {
+                hasMapValidator()
+                validator { data, _ ->
+                    val map = data.getParam<TNTWarsMap>("Map")
+                    if (map.modeData<SiegeMapData>() == null) {
+                        throw CommandError(
+                            "This map is not configured for the &pSiege&r gamemode!"
+                        )
+                    }
+                }
+                helpCommand()
+
+                subCommand("setMatchTime") {
+                    intParam("Minutes", true)
+                    execute(::setSiegeMatchTime)
+                }
+                subCommand("setCoreHealth") {
+                    intParam("Health", true)
+                    execute(::setSiegeCoreHealth)
+                }
+                subCommand("setSiegeCore") { execute(::setSiegeCore) }
+                subCommand("setTeamBase") {
+                    teamParam("Team", true, includeSpectatorTeam = false)
+                    execute(::setSiegeTeamRegion)
+                }
+            }
+
+            commandGroup("ctf") {
+                hasMapValidator()
+                validator { data, _ ->
+                    val map = data.getParam<TNTWarsMap>("Map")
+                    if (map.modeData<CTFMapData>() == null) {
+                        throw CommandError(
+                            "This map is not configured for the &pCapture the Flag&r gamemode!"
+                        )
+                    }
+                }
+                helpCommand()
+
+                subCommand("addTeamFlag") {
+                    teamParam("Team", true, includeSpectatorTeam = false)
+                    execute(::addCtfFlag)
+                }
+                subCommand("setTeamPost") {
+                    teamParam("Team", true, includeSpectatorTeam = false)
+                    execute(::setCtfPost)
+                }
+            }
+        }
+    }
+
+    private fun getTargetOrStandingBlock(player: Player): Location {
+        val targetBlock = player.getTargetBlockExact(6)
+        return if (targetBlock != null) {
+            targetBlock.location.round()
+        } else {
+            player.location.clone().subtract(0.0, 1.0, 0.0).round()
+        }
+    }
+
+    private fun getSelectionRegion(player: Player): CuboidRegion {
+        val wePlayer = BukkitAdapter.adapt(player)
+        return (WorldEdit.getInstance()
+            .sessionManager
+            .get(wePlayer)
+            .getRegionSelector(wePlayer.world)
+            .region as CuboidRegion).clone()
+    }
+
+    // =========================================================================
+    // 🛡️ CORE DEFENSE EXECUTORS
+    // =========================================================================
+
+    private fun setBlueCore(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val core = map.modeData<CoreDefenseMapData>()
+            ?: throw CommandError("This map is not configured for &pCore Defense&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        core.blueCoreLocation = LocationLike(location)
+        map.saveToConfig()
+        val coordinates =
+            "${core.blueCoreLocation?.x}, ${core.blueCoreLocation?.y}, ${core.blueCoreLocation?.z}"
+        sender.sendMessage(
+            data.format("Set blue core location to current coordinates &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setRedCore(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val core = map.modeData<CoreDefenseMapData>()
+            ?: throw CommandError("This map is not configured for &pCore Defense&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        core.redCoreLocation = LocationLike(location)
+        map.saveToConfig()
+        val coordinates =
+            "${core.redCoreLocation?.x}, ${core.redCoreLocation?.y}, ${core.redCoreLocation?.z}"
+        sender.sendMessage(
+            data.format("Set red core location to current coordinates &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setPlatformMinY(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val core = map.modeData<CoreDefenseMapData>()
+            ?: throw CommandError("This map is not configured for &pCore Defense&r!")
+        val minY = data.getParam<Int>("MinY")
+
+        val blueRegion =
+            map.teams[Team.Blue]?.teamRegion
+                ?: throw CommandError(
+                    "Blue team region must be set in the config before configuring platform boundaries!"
+                )
+
+        val calculatedMaxY = (blueRegion.maximumPoint.y - 2).toInt()
+
+        if (minY >= calculatedMaxY) {
+            throw CommandError(
+                "Min Y ($minY) cannot be greater than or equal to the calculated Max Y ($calculatedMaxY)!"
+            )
+        }
+
+        core.platformMinY = minY
+        core.platformMaxY = calculatedMaxY
+        map.saveToConfig()
+
+        sender.sendMessage(
+            data.format(
+                "Successfully set platform min Y to &p$minY&r &8(Max Y dynamically capped at &s${core.platformMaxY}&8 based on Blue team region ceiling)"
+            )
+        )
+    }
+
+    // =========================================================================
+    // ⚔️ SIEGE EXECUTORS
+    // =========================================================================
+
+    private fun setSiegeCore(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val siege = map.modeData<SiegeMapData>()
+            ?: throw CommandError("This map is not configured for &pSiege&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        siege.siegeCoreLocation = LocationLike(location)
+        map.saveToConfig()
+        val coordinates =
+            "${siege.siegeCoreLocation?.x}, ${siege.siegeCoreLocation?.y}, ${siege.siegeCoreLocation?.z}"
+        sender.sendMessage(
+            data.format("Set siege core location to current coordinates &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setSiegeMatchTime(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val siege = map.modeData<SiegeMapData>()
+            ?: throw CommandError("This map is not configured for &pSiege&r!")
+        val minutes = data.getParam<Int>("Minutes")
+
+        siege.siegeMatchTime = minutes * 60
+        map.saveToConfig()
+        sender.sendMessage(data.format("Set siege map match time to &p$minutes&r minutes"))
+    }
+
+    private fun setSiegeCoreHealth(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val siege = map.modeData<SiegeMapData>()
+            ?: throw CommandError("This map is not configured for &pSiege&r!")
+        val health = data.getParam<Int>("Health")
+
+        siege.siegeCoreHealth = health
+        map.saveToConfig()
+        sender.sendMessage(data.format("Set siege core health to &p$health"))
+    }
+
+    private fun setSiegeTeamRegion(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val siege = map.modeData<SiegeMapData>()
+            ?: throw CommandError("This map is not configured for &pSiege&r!")
+        val team = data.getParam<Team>("Team")
+        val region = getSelectionRegion(sender)
+
+        siege.siegeTeams.getOrPut(team) { MapTeamData() }.teamRegion = region
+        map.saveToConfig()
+        sender.sendMessage(
+            data.format("Set team region for team &${team.primaryColor.char}${team.name}")
+        )
+    }
+
+    // =========================================================================
+    // 🚩 CTF EXECUTORS
+    // =========================================================================
+
+    private fun setCtfPost(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val ctf = map.modeData<CTFMapData>()
+            ?: throw CommandError("This map is not configured for &pCapture the Flag&r!")
+        val team = data.getParam<Team>("Team")
+        val region = getSelectionRegion(sender)
+
+        ctf.ctfFlagPosts.getOrPut(team) { MapTeamData() }.teamRegion = region
+        map.saveToConfig()
+        sender.sendMessage(
+            data.format("Set flag post for team &${team.primaryColor.char}${team.name}")
+        )
+    }
+
+    private fun addCtfFlag(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val ctf = map.modeData<CTFMapData>()
+            ?: throw CommandError("This map is not configured for &pCapture the Flag&r!")
+        val team = data.getParam<Team>("Team")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        ctf.ctfFlags.getOrPut(team) { mutableListOf() }.add(LocationLike(location))
+        map.saveToConfig()
+
+        val coordinates = "${location.blockX}, ${location.blockY}, ${location.blockZ}"
+        sender.sendMessage(
+            data.format(
+                "Added a CTF flag for &e${team.name} &7at coordinates &8(&7${coordinates}&8)"
+            )
+        )
+    }
+}

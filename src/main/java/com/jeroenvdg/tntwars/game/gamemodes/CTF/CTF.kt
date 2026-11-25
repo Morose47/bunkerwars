@@ -10,7 +10,9 @@ import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
+import com.jeroenvdg.tntwars.managers.mapManager.CTFMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.managers.mapManager.GamemodeMapData
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.gameContexts.FlagCapturedContext
 import com.jeroenvdg.tntwars.EventBus
@@ -172,7 +174,12 @@ class CTF : Gamemode, PVPGameMode {
         teamCaptures[Team.Red] = 0
         teamCaptures[Team.Blue] = 0
 
-        for ((team, locations) in map.ctfFlags) {
+        val ctfData = map.modeData<CTFMapData>() ?: run {
+            Bukkit.getLogger().warning("[CTF] Map is missing CTFMapData!")
+            return
+        }
+
+        for ((team, locations) in ctfData.ctfFlags) {
             totalFlags[team] = locations.size
             remainingFlags[team] = ArrayList()
 
@@ -272,6 +279,7 @@ class CTF : Gamemode, PVPGameMode {
 
     fun checkIfCaptured() {
         val map = activeMap ?: return
+        val ctfData = map.modeData<CTFMapData>() ?: return
 
         for ((uuid, flagTeam) in flagCarriers.entries.toList()) {
             val player = Bukkit.getPlayer(uuid) ?: continue
@@ -280,7 +288,7 @@ class CTF : Gamemode, PVPGameMode {
             val tntUser = PlayerManager.instance.get(player) ?: continue
             val playerTeam = tntUser.team ?: continue
 
-            val targetPost = map.ctfFlagPosts[playerTeam] ?: continue
+            val targetPost = ctfData.ctfFlagPosts[playerTeam] ?: continue
             val region = targetPost.teamRegion ?: continue
 
             if (region.intersects(player.location)) {

@@ -1,6 +1,8 @@
 package com.jeroenvdg.tntwars.services
 
 import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.services.discord.DiscordBridge
+import com.jeroenvdg.tntwars.services.discord.IDiscordBridge
 import com.jeroenvdg.tntwars.services.achievements.HikariPersistentAchievementService
 import com.jeroenvdg.tntwars.services.achievements.IAchievementsService
 import com.jeroenvdg.tntwars.services.achievements.SimpleAchievementService
@@ -33,7 +35,8 @@ class ServiceManager {
 
         setService(SimpleIdService(), IUserIdentifierService::class.java)
         setService(SimplePlayerVanishService(), IPlayerVanishService::class.java)
-        setService(DiscordWebhookService(), IWebhookService::class.java);
+        setService(DiscordWebhookService(), IWebhookService::class.java)
+        setService(DiscordBridge(), IDiscordBridge::class.java)
 
         if (plugin.config.mySQLConfig.enabled) {
             val databaseFile = File(plugin.dataFolder, "database.db")
@@ -48,7 +51,7 @@ class ServiceManager {
             hikari.jdbcUrl = "jdbc:sqlite:${databaseFile.absolutePath}"
 
             // 2. CRITICAL FOR SQLITE: Limit the pool size to 1
-            // SQLite only allows one write transaction at a time. 
+            // SQLite only allows one write transaction at a time.
             // A larger pool will cause frequent "database is locked" (SQLITE_BUSY) exceptions.
             hikari.maximumPoolSize = 1
             hikari.minimumIdle = 1

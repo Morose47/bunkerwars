@@ -43,6 +43,7 @@ import org.bukkit.scheduler.BukkitRunnable
 import org.bukkit.scheduler.BukkitTask
 import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.util.Vector
+import com.jeroenvdg.tntwars.managers.mapManager.CoreDefenseMapData
 
 class OverchargeManager(val parent: CoreDefense) : Listener {
     // Red Team Territory Boundaries
@@ -105,8 +106,11 @@ class OverchargeManager(val parent: CoreDefense) : Listener {
             this.blueMaxZ = max.z
         }
 
-        this.platformMinY = map.platformMinY
-        this.platformMaxY = map.platformMaxY
+        val coreData = map.modeData<CoreDefenseMapData>()
+        if (coreData != null) {
+            this.platformMinY = coreData.platformMinY
+            this.platformMaxY = coreData.platformMaxY
+        }
 
         platformBar = Bukkit.createBossBar("", BarColor.YELLOW, BarStyle.SOLID)
     }

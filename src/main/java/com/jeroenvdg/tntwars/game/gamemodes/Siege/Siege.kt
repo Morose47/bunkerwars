@@ -6,12 +6,14 @@ import com.jeroenvdg.minigame_utilities.intersects
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
-import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
+import com.jeroenvdg.tntwars.managers.mapManager.SiegeMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
+import com.jeroenvdg.tntwars.managers.mapManager.GamemodeMapData
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
@@ -252,8 +254,13 @@ class Siege : DefenseGameMode(), PVPGameMode {
     }
 
     private fun setupBlueCore(world: World, map: TNTWarsMap) {
+        val siegeData = map.modeData<SiegeMapData>() ?: run {
+            Bukkit.getLogger().warning("[Siege] Map is missing SiegeMapData!")
+            return
+        }
+
         val configLoc =
-                map.siegeCoreLocation?.toLocation(world)
+                siegeData.siegeCoreLocation?.toLocation(world)
                         ?: run {
                             Bukkit.getLogger()
                                     .warning(
@@ -302,7 +309,7 @@ class Siege : DefenseGameMode(), PVPGameMode {
                 )
 
         blueCore =
-                Core(Team.Blue, blockLoc, map.siegeCoreHealth).apply {
+                Core(Team.Blue, blockLoc, siegeData.siegeCoreHealth).apply {
                     glowEntity =
                             (world.spawnEntity(blockLoc, EntityType.BLOCK_DISPLAY) as BlockDisplay)
                                     .apply {
@@ -329,32 +336,31 @@ class Siege : DefenseGameMode(), PVPGameMode {
     }
 
     fun attackerBasePerks() {
+        val siegeData = activeMap?.modeData<SiegeMapData>() ?: return
+        val redRegion = siegeData.siegeTeams[Team.Red]?.teamRegion ?: return
+
         val attackers = Team.Red.usersInTeam()
         val defenders = Team.Blue.usersInTeam()
 
         attackers.forEach { user ->
-            if (activeMap!!.siegeTeams[Team.Red]!!.teamRegion!!.intersects(
-                            user.bukkitPlayer.location
-                    )
-            ) {
+            if (redRegion.intersects(user.bukkitPlayer.location)) {
                 applyPerk(user, PotionEffectType.RESISTANCE, 2)
                 applyPerk(user, PotionEffectType.STRENGTH, 2)
             }
         }
 
         defenders.forEach { user ->
-            if (activeMap!!.siegeTeams[Team.Red]!!.teamRegion!!.intersects(
-                            user.bukkitPlayer.location
-                    )
-            ) {
+            if (redRegion.intersects(user.bukkitPlayer.location)) {
                 applyPerk(user, PotionEffectType.WEAKNESS, 2)
             }
         }
     }
 
     fun defenderBasePerks() {
+        val siegeData = activeMap?.modeData<SiegeMapData>() ?: return
+        val blueRegion = siegeData.siegeTeams[Team.Blue]?.teamRegion ?: return
+
         val defenders = Team.Blue.usersInTeam()
-        val blueRegion = activeMap?.siegeTeams?.get(Team.Blue)?.teamRegion ?: return
 
         defenders.forEach { user ->
             val bukkitPlayer = user.bukkitPlayer
@@ -429,7 +435,7 @@ class Siege : DefenseGameMode(), PVPGameMode {
     }
 
     override fun getMatchTime(): Int {
-        return activeMap!!.siegeMatchTime
+        return activeMap?.modeData<SiegeMapData>()?.siegeMatchTime ?: 1800
     }
 
     override fun getRespawnTime(): Int {

@@ -298,7 +298,10 @@ class MatchState : BaseGameState() {
                                     Bukkit.broadcast(
                                             Textial.info.format("Game ends in &p10&r seconds")
                                     )
-                            5 -> Bukkit.broadcast(Textial.info.format("Game ends in &p5&r seconds"))
+                            5 -> {
+                                Bukkit.broadcast(Textial.info.format("Game ends in &p5&r seconds"))
+                                Bukkit.broadcast(Textial.info.format("&bNeed more time? You can vote for 10 more minutes by typing &e&l/overtime"))
+                            }
                             4 -> Bukkit.broadcast(Textial.info.format("Game ends in &p4&r seconds"))
                             3 -> Bukkit.broadcast(Textial.info.format("Game ends in &p3&r seconds"))
                             2 -> Bukkit.broadcast(Textial.info.format("Game ends in &p2&r seconds"))

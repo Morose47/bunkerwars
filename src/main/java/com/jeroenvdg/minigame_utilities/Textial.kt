@@ -40,7 +40,7 @@ enum class Textial {
         val colorMap = HashMap<String, Textial>()
 
         val summary = TextialParser("", Aqua, DarkGray, Red, White)
-        val cmd = TextialParser("&cTW &7&l» &r", White, Gold, Red, Gray)
+        val cmd = TextialParser("&cBW &7&l» &r", White, Gold, Red, Gray)
         val bc = TextialParser("", Aqua, Aqua, Red, Green)
         val msg = TextialParser("", Aqua, Yellow, Red, Gray)
         val info = TextialParser("&7ℹ ", Aqua, Aqua, Red, Green)

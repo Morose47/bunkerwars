@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 plugins {
     kotlin("jvm") version "2.3.21"
-    kotlin("plugin.serialization") version "1.9.10"
+    kotlin("plugin.serialization") version "2.3.21"
     id("com.gradleup.shadow") version "9.3.1"
     id("xyz.jpenilla.run-paper") version "2.3.1"
     `java-library`
@@ -38,6 +38,8 @@ repositories {
     maven("https://jitpack.io")
     maven { url = uri("https://repo.codemc.io/repository/maven-releases/") }
     maven { url = uri("https://repo.codemc.io/repository/maven-snapshots/") }
+
+    maven { url = uri("https://nexus.scarsz.me/content/groups/public/") }
 }
 
 dependencies {
@@ -47,8 +49,14 @@ dependencies {
     testImplementation(libs.org.jetbrains.kotlin.kotlin.test)
     compileOnly(libs.me.clip.placeholderapi)
     compileOnly("io.papermc.paper:paper-api:26.2.build.+")
+    compileOnly("org.yaml:snakeyaml:2.2")
     compileOnly(libs.com.fastasyncworldedit.fastasyncworldedit.bukkit)
     compileOnly(libs.com.fastasyncworldedit.fastasyncworldedit.core)
+
+    compileOnly("com.discordsrv:discordsrv:1.30.5") {
+        isTransitive = false
+    }
+
     compileOnly("org.jetbrains.kotlin:kotlin-stdlib")
 }
 

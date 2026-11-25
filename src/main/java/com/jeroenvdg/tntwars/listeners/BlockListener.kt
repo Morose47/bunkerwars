@@ -67,10 +67,6 @@ class BlockListener : Listener {
             return
         }
 
-        if (user.testRoundTimerOn && !user.testRoundTimerStarted) {
-            user.startSelfTimer()
-        }
-
         val block = event.blockPlaced
 
         if (isBlockInRegion(block.location, TNTWars.instance.gameManager.activeMap)) {
