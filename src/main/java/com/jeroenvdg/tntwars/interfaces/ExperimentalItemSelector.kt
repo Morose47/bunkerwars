@@ -64,6 +64,7 @@ class ExperimentalItemSelector : IPlayerGUI {
                                     line("Can be used for spear")
                                     line(" cannons in the game")
                                 }
+                                unbreakable()
                             }
                         }
                         Material.MACE -> {
@@ -73,6 +74,7 @@ class ExperimentalItemSelector : IPlayerGUI {
                                 setLore {
                                     line("Bonk the explosives")
                                 }
+                                unbreakable()
                             }
                         }
                         else -> ItemStack(material)

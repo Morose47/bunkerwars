@@ -3,6 +3,8 @@ package com.jeroenvdg.tntwars.services.discord
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.services.IService
 import com.jeroenvdg.tntwars.services.ServiceSingleton
+import com.jeroenvdg.tntwars.player.PlayerManager
+import github.scarsz.discordsrv.api.events.GameChatMessagePreProcessEvent
 import github.scarsz.discordsrv.DiscordSRV
 import github.scarsz.discordsrv.api.Subscribe
 import github.scarsz.discordsrv.api.events.DiscordGuildMessageReceivedEvent
@@ -156,7 +158,7 @@ class DiscordBridge : IDiscordBridge {
                     .addField("Testers", testers.joinToString("\n").ifEmpty { "None" }, false)
         } else {
             embed.setTitle("Match Started")
-                    .setDescription("Playing $gamemodeName on $mapName by $mapCreator")
+                    .setDescription("Playing **$gamemodeName** on $mapName by $mapCreator")
                     .setColor(Color(0x22, 0xC5, 0x5E))
 
             val entries = teams.entries.toList()
@@ -199,5 +201,14 @@ class DiscordBridge : IDiscordBridge {
                 }
 
         channel.sendMessageEmbeds(embed).queue()
+    }
+
+    @Subscribe(priority = github.scarsz.discordsrv.api.ListenerPriority.LOWEST)
+    fun onGameChatMessagePreProcess(event: GameChatMessagePreProcessEvent) {
+        val user = PlayerManager.instance.get(event.player) ?: return
+        if (user.teamChatEnabled && !user.team.isSpectatorTeam) {
+            event.isCancelled = true
+            event.message = ""
+        }
     }
 }

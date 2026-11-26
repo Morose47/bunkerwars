@@ -164,6 +164,7 @@ class Scavenge : Gamemode, Listener {
                         line("Can be used to quickly break")
                         line(" every block in the game")
                     }
+                    unbreakable()
                 }
 
         item.setData(

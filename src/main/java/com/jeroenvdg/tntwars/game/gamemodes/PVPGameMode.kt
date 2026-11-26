@@ -29,7 +29,7 @@ interface PVPGameMode {
                             PersistentDataType.BOOLEAN,
                             false
                     )
-                    meta.isUnbreakable = true
+                    unbreakable()
                 }
 
         val bow =
@@ -40,7 +40,7 @@ interface PVPGameMode {
                             false
                     )
                     enchant(Enchantment.PUNCH, 1)
-                    meta.isUnbreakable = true
+                    unbreakable()
                 }
 
         val spear =
@@ -51,7 +51,7 @@ interface PVPGameMode {
                             false
                     )
                     enchant(Enchantment.KNOCKBACK, 2)
-                    meta.isUnbreakable = true
+                    unbreakable()
                 }
 
         val rod =
@@ -61,7 +61,7 @@ interface PVPGameMode {
                             PersistentDataType.BOOLEAN,
                             false
                     )
-                    meta.isUnbreakable = true
+                    unbreakable()
                 }
 
         if (!player.inventory.contains(Material.STONE_SWORD)) player.inventory.addItem(sword)
@@ -132,7 +132,7 @@ interface PVPGameMode {
             withPersistentData(GenericItemListener.droppableKey, PersistentDataType.BOOLEAN, false)
 
             val meta = this.meta as LeatherArmorMeta
-            meta.isUnbreakable = true
+            unbreakable()
             meta.setColor(user.team.primaryColor.color.toColor())
 
             val (armorPoints, slotGroup, keyName) = when (material) {

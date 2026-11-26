@@ -105,6 +105,7 @@ class ItemSelector : IPlayerGUI {
                                 .damagePerBlock(0)
                                 .build())
 
+                            item.setData(DataComponentTypes.UNBREAKABLE)
                             item.setDisplayName("&fMultitool")
                         }
 
