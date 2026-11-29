@@ -9,6 +9,7 @@ import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.setOwner
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.setTeam
 import com.jeroenvdg.tntwars.managers.mapManager.ActiveMap
+import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import com.sk89q.worldedit.math.BlockVector3
 import com.sk89q.worldedit.regions.CuboidRegion
@@ -222,7 +223,8 @@ class BlockListener : Listener {
         val map = TNTWars.instance.gameManager.activeMap
         val entity = event.entity
 
-        // If it's a falling pointed dripstone landing, transfer ownership back to the resulting block
+        // If it's a falling pointed dripstone landing, transfer ownership back to the resulting
+        // block
         if (entity is FallingBlock && entity.blockData.material == Material.POINTED_DRIPSTONE) {
             val owner = entity.getOwner()
             val team = entity.getTeam()
@@ -319,7 +321,8 @@ class BlockListener : Listener {
         if (isProtected) {
             event.isCancelled = true
             player.sendMessage(
-                    Component.text("You cannot ignite TNT during grace period!").color(NamedTextColor.RED)
+                    Component.text("You cannot ignite TNT during grace period!")
+                            .color(NamedTextColor.RED)
             )
         }
     }
@@ -382,27 +385,59 @@ class BlockListener : Listener {
                 return false
             }
 
+            val wallRegions = map.getMapData().regions.filter { it.type == RegionType.Wall }
+
+            val teamRegionCache =
+                    map.teamRegions.entries.mapNotNull { entry ->
+                        val region = entry.value ?: return@mapNotNull null
+                        val min = region.minimumPoint
+                        val max = region.maximumPoint
+
+                        val volume =
+                                Math.abs(max.x - min.x).toLong() *
+                                        Math.abs(max.y - min.y).toLong() *
+                                        Math.abs(max.z - min.z).toLong()
+
+                        Triple(entry.key, region, volume)
+                    }
+
             blocklist.removeIf { block ->
+                val vector = BukkitAdapter.adapt(block.location).toBlockPoint()
+
+                val territoryTeam =
+                        teamRegionCache
+                                .filter { it.second.contains(vector) }
+                                .minByOrNull { it.third }
+                                ?.first
+
                 val pending = pendingTransitions[block.location]
                 val bTeam = block.getTeam() ?: pending?.first
                 val bOwner = block.getOwner() ?: pending?.second
 
-                // Unowned map blocks (such as walls after grace period) are not shielded by team territory
-                if (bTeam == null) {
+                if (bTeam != null && bTeam != team) {
                     return@removeIf false
                 }
 
-                if (bTeam != team) {
-                    return@removeIf false
+                if (bTeam == team) {
+                    if (bOwner == owner &&
+                                    (block.type == Material.TNT || block.type == Material.DISPENSER)
+                    ) {
+                        return@removeIf false
+                    }
+
+                    return@removeIf true
                 }
 
-                if (bOwner == owner &&
-                                (block.type == Material.TNT || block.type == Material.DISPENSER)
-                ) {
-                    return@removeIf false
+                val isWallBlock =
+                        wallRegions.any { wallRegion ->
+                            wallRegion.region?.contains(vector) == true
+                        }
+
+                if (!isWallBlock && territoryTeam == team) {
+                    return@removeIf true
                 }
 
-                return@removeIf true
+                return@removeIf false
             }
         }
 

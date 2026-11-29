@@ -6,10 +6,14 @@ import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.setOwner
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.setTeam
+import com.jeroenvdg.minigame_utilities.Debug
+import org.bukkit.event.vehicle.VehicleDamageEvent
+import java.util.UUID
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Block
+import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.EntityType.WIND_CHARGE
 import org.bukkit.entity.Player
@@ -24,12 +28,14 @@ import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.util.Vector
 
 class MissileListener : Listener {
 
     private val movingBlocks = HashMap<Location, Long>()
-    private val movingTimeout = 500L
+    private val movingTimeout = 650L
+    private val teammateTriggeredMinecarts = HashSet<UUID>()
 
     private val missileBlocks =
             setOf(
@@ -48,6 +54,77 @@ class MissileListener : Listener {
                     Material.FURNACE_MINECART,
             )
 
+    private fun blockKey(location: Location): Location {
+        return Location(
+                location.world,
+                location.blockX.toDouble(),
+                location.blockY.toDouble(),
+                location.blockZ.toDouble()
+        )
+    }
+
+    private fun resolveTeam(team: Team?, owner: String?): Team? {
+        if (team != null) return team
+        if (owner == null) return null
+
+        val onlinePlayer = Bukkit.getPlayerExact(owner)
+        if (onlinePlayer != null) {
+            TNTWars.instance.playerManager.get(onlinePlayer)?.team?.let {
+                return it
+            }
+        }
+
+        return TNTWars.instance.playerManager.players
+                .firstOrNull { it.bukkitPlayer.name.equals(owner, ignoreCase = true) }
+                ?.team
+    }
+
+    private fun resolveEntityOrigin(entity: Entity?): Pair<Team?, String?> {
+        if (entity == null) return null to null
+        val owner = entity.getOwner()
+        val team = resolveTeam(entity.getTeam(), owner)
+        return team to owner
+    }
+
+    private fun resolveBlockOrigin(block: Block): Pair<Team?, String?> {
+        val owner = block.getOwner()
+        val team = resolveTeam(block.getTeam(), owner)
+        return team to owner
+    }
+
+    private fun isInTeamBase(location: Location, team: Team): Boolean {
+        val map = TNTWars.instance.gameManager.activeMap ?: return false
+        val teamRegion = map.teamRegions[team] ?: return false
+        val x = location.blockX
+        val y = location.blockY
+        val z = location.blockZ
+        val min = teamRegion.minimumPoint
+        val max = teamRegion.maximumPoint
+
+        return x in min.blockX..max.blockX &&
+                y in min.blockY..max.blockY &&
+                z in min.blockZ..max.blockZ
+    }
+
+    private fun isInEnemyBase(location: Location, ownerTeam: Team): Boolean {
+        val enemyTeam =
+                when (ownerTeam) {
+                    Team.Red -> Team.Blue
+                    Team.Blue -> Team.Red
+                    else -> return false
+                }
+
+        return isInTeamBase(location, enemyTeam)
+    }
+
+    private fun isInAnyBase(location: Location): Boolean {
+        return isInTeamBase(location, Team.Red) || isInTeamBase(location, Team.Blue)
+    }
+
+    private fun isSameOwner(ownerA: String?, ownerB: String?): Boolean {
+        return ownerA != null && ownerB != null && ownerA.equals(ownerB, ignoreCase = true)
+    }
+
     @EventHandler
     private fun onMissileBlockPlaced(event: BlockPlaceEvent) {
         if (event.isCancelled) return
@@ -60,13 +137,24 @@ class MissileListener : Listener {
         event.blockPlaced.setTeam(user.team)
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.HIGHEST)
     private fun onMissileBlockBreak(event: BlockBreakEvent) {
         if (event.isCancelled) return
         if (event.block.type !in missileBlocks) return
 
-        // Players can break missile blocks directly; explosion protection is handled separately
-        event.isCancelled = false
+        val (blockTeam, blockOwner) = resolveBlockOrigin(event.block)
+        val playerTeam = TNTWars.instance.playerManager.get(event.player)?.team ?: return
+
+        if (blockTeam == null) return
+        if (isSameOwner(blockOwner, event.player.name)) return
+        if (playerTeam != blockTeam) return
+
+        val allowed =
+                !isMoving(event.block.location) && isInEnemyBase(event.block.location, blockTeam)
+
+        if (!allowed) {
+            event.isCancelled = true
+        }
     }
 
     @EventHandler
@@ -83,6 +171,7 @@ class MissileListener : Listener {
 
     private fun markMovingAndPropagate(blocks: List<Block>, direction: Vector) {
         val now = System.currentTimeMillis()
+
         val transitions =
                 blocks.mapNotNull { block ->
                     val isMissile = block.type in missileBlocks
@@ -93,8 +182,8 @@ class MissileListener : Listener {
                     val targetLoc = srcLoc.clone().add(direction)
 
                     if (isMissile || targetLoc.block.type in missileBlocks) {
-                        movingBlocks[srcLoc] = now
-                        movingBlocks[targetLoc] = now
+                        movingBlocks[blockKey(srcLoc)] = now
+                        movingBlocks[blockKey(targetLoc)] = now
                     }
 
                     if (bTeam == null && bOwner == null) {
@@ -112,9 +201,11 @@ class MissileListener : Listener {
                         Runnable {
                             for (trans in transitions) {
                                 val nextBlock = trans.second.block
+
                                 if (trans.third.first != null) {
                                     nextBlock.setTeam(trans.third.first!!)
                                 }
+
                                 if (trans.third.second != null) {
                                     nextBlock.setOwner(trans.third.second!!)
                                 }
@@ -124,90 +215,198 @@ class MissileListener : Listener {
                 )
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
-    private fun onMissileEntityExplode(event: EntityExplodeEvent) {
-        if (event.isCancelled || event.entityType == WIND_CHARGE) return
+    @EventHandler(priority = EventPriority.HIGHEST)
+    private fun onMinecartInteract(event: PlayerInteractEntityEvent) {
+        val target = event.rightClicked
+        if (target.type != EntityType.TNT_MINECART) return
 
-        val blastTeam = event.entity.getTeam()
-        val blastOwner = event.entity.getOwner()
-        filterProtectedMissileBlocks(blastTeam, blastOwner, event.blockList())
+        val owner = target.getOwner()
+        val team = resolveTeam(target.getTeam(), owner) ?: return
+        val playerTeam = TNTWars.instance.playerManager.get(event.player)?.team ?: return
+
+        if (playerTeam != team || isSameOwner(owner, event.player.name)) return
+
+        if (isInAnyBase(target.location)) {
+            event.isCancelled = true
+            return
+        }
+
+        teammateTriggeredMinecarts.add(target.uniqueId)
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
-    private fun onMissileBlockExplode(event: BlockExplodeEvent) {
-        if (event.isCancelled) return
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    private fun onMinecartVehicleDamage(event: VehicleDamageEvent) {
+        val minecart = event.vehicle
 
-        val blastTeam = event.block.getTeam()
-        val blastOwner = event.block.getOwner()
-        filterProtectedMissileBlocks(blastTeam, blastOwner, event.blockList())
-    }
+        if (minecart.type != EntityType.TNT_MINECART) return
 
-    private fun filterProtectedMissileBlocks(
-            blastTeam: Team?,
-            blastOwner: String?,
-            blocklist: MutableList<Block>
-    ) {
-        blocklist.removeIf { block ->
-            if (block.type !in missileBlocks) return@removeIf false
-            if (!isMoving(block.location)) return@removeIf false
+        val attacker = event.attacker ?: return
+        if (attacker.type != EntityType.TNT) return
 
-            val bTeam = block.getTeam() ?: return@removeIf false
-            if (blastTeam == null || blastTeam != bTeam) return@removeIf false
+        val minecartOwner = minecart.getOwner()
+        val minecartTeam = resolveTeam(minecart.getTeam(), minecartOwner) ?: return
 
-            // Allow explosions from the missile owner's cannon or the missile itself;
-            // block explosions from other teammates while the missile is in transit
-            val bOwner = block.getOwner()
-            val isOwnOrMissileSource = blastOwner != null && blastOwner == bOwner
-            !isOwnOrMissileSource
+        val (attackerTeam, attackerOwner) = resolveEntityOrigin(attacker)
+
+        // Teammates cannot ignite one another's TNT minecarts.
+        if (
+            attackerTeam == minecartTeam &&
+            !isSameOwner(minecartOwner, attackerOwner)
+        ) {
+            event.isCancelled = true
+            teammateTriggeredMinecarts.add(minecart.uniqueId)
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
-    private fun onMinecartFriendlyFire(event: EntityDamageByEntityEvent) {
-        if (event.isCancelled) return
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    private fun onMinecartDamage(event: EntityDamageEvent) {
         val victim = event.entity
         if (victim.type != EntityType.TNT_MINECART) return
 
-        val victimTeam = victim.getTeam() ?: return
+        val damageByEntity = event as? EntityDamageByEntityEvent
+        val debugDamager = damageByEntity?.damager
+
         val victimOwner = victim.getOwner()
+        val victimTeam = resolveTeam(victim.getTeam(), victimOwner) ?: return
+
+        if (event !is EntityDamageByEntityEvent) return
+
         val damager = event.damager
 
-        if (damager is Player) {
-            val damagerTeam = TNTWars.instance.playerManager.get(damager)?.team ?: return
-            if (victimOwner == damager.name || victimTeam != damagerTeam) {
-                event.isCancelled = false
-                return
-            }
-            event.isCancelled = isMoving(victim.location)
+        val (damagerTeam, damagerOwner) =
+                when (damager) {
+                    is Player -> {
+                        val team = TNTWars.instance.playerManager.get(damager)?.team
+                        team to damager.name
+                    }
+                    else -> resolveEntityOrigin(damager)
+                }
+
+        if (damagerTeam != victimTeam) return
+        
+        if (isSameOwner(victimOwner, damagerOwner)) return
+
+        if (isMoving(victim.location) || isInAnyBase(victim.location)) {
+            event.isCancelled = true
             return
         }
 
-        if (event.cause != EntityDamageEvent.DamageCause.ENTITY_EXPLOSION &&
-                        event.cause != EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
-        ) {
-            return
+        teammateTriggeredMinecarts.add(victim.uniqueId)
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    private fun onMissileEntityExplode(event: EntityExplodeEvent) {
+        if (event.entityType == WIND_CHARGE) return
+
+        val (blastTeam, blastOwner) = resolveEntityOrigin(event.entity)
+        val isMinecart = event.entityType == EntityType.TNT_MINECART
+        val wasTeammateTriggered =
+                isMinecart && teammateTriggeredMinecarts.remove(event.entity.uniqueId)
+
+        applyMissileExplosionRules(
+                event.location,
+                blastTeam,
+                blastOwner,
+                event.blockList(),
+                treatAsTeammateBlast = wasTeammateTriggered
+        )
+
+        if (isMinecart && blastTeam != null && blastOwner != null && isInAnyBase(event.location)) {
+            event.blockList().removeIf { block ->
+                if (block.type !in missileBlocks) return@removeIf false
+
+                val (blockTeam, blockOwner) = resolveBlockOrigin(block)
+
+                blockTeam == blastTeam && isSameOwner(blockOwner, blastOwner)
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    private fun onMissileBlockExplode(event: BlockExplodeEvent) {
+        val (blastTeam, blastOwner) = resolveBlockOrigin(event.block)
+
+        applyMissileExplosionRules(
+                event.block.location,
+                blastTeam,
+                blastOwner,
+                event.blockList(),
+                treatAsTeammateBlast = false
+        )
+    }
+
+    private fun applyMissileExplosionRules(
+            blastCenter: Location,
+            blastTeam: Team?,
+            blastOwner: String?,
+            blocklist: MutableList<Block>,
+            treatAsTeammateBlast: Boolean
+    ) {
+        fun isTeammateMissile(block: Block): Boolean {
+            val (blockTeam, blockOwner) = resolveBlockOrigin(block)
+
+            if (blockTeam == null || blastTeam == null) return false
+            if (blockTeam != blastTeam) return false
+
+            return treatAsTeammateBlast || !isSameOwner(blastOwner, blockOwner)
         }
 
-        val damagerTeam = damager.getTeam()
-        if (victimTeam == damagerTeam) {
-            val damagerOwner = damager.getOwner()
-            if (victimOwner != null && victimOwner == damagerOwner) {
-                event.isCancelled = false
-                return
+        fun canTeammateDestroy(block: Block): Boolean {
+            val (_, blockOwner) = resolveBlockOrigin(block)
+            val blockTeam = resolveTeam(block.getTeam(), blockOwner) ?: return false
+
+            return !isMoving(block.location) && isInEnemyBase(block.location, blockTeam)
+        }
+
+        blocklist.removeIf { block ->
+            if (block.type !in missileBlocks) return@removeIf false
+            if (!isTeammateMissile(block)) return@removeIf false
+
+            !canTeammateDestroy(block)
+        }
+
+        val world = blastCenter.world ?: return
+        val maxBlastRadius = 6
+        val maxRadiusSq = (maxBlastRadius * maxBlastRadius).toDouble()
+
+        for (x in (blastCenter.blockX - maxBlastRadius)..(blastCenter.blockX + maxBlastRadius)) {
+            for (y in
+                    (blastCenter.blockY - maxBlastRadius)..(blastCenter.blockY + maxBlastRadius)) {
+                for (z in
+                        (blastCenter.blockZ - maxBlastRadius)..(blastCenter.blockZ +
+                                        maxBlastRadius)) {
+                    val candidate = world.getBlockAt(x, y, z)
+
+                    if (candidate.type !in missileBlocks) continue
+                    if (candidate.location.distanceSquared(blastCenter) > maxRadiusSq) continue
+                    if (isMoving(candidate.location)) continue
+
+                    val hasOwnership = candidate.getTeam() != null || candidate.getOwner() != null
+
+                    if (!hasOwnership) continue
+
+                    if (isTeammateMissile(candidate) && !canTeammateDestroy(candidate)) {
+                        continue
+                    }
+
+                    if (candidate !in blocklist) {
+                        blocklist.add(candidate)
+                    }
+                }
             }
-            event.isCancelled = isMoving(victim.location)
         }
     }
 
     private fun isMoving(location: Location): Boolean {
+        val key = blockKey(location)
         val now = System.currentTimeMillis()
-        val lastMovement = movingBlocks[location] ?: return false
+        val lastMovement = movingBlocks[key] ?: return false
 
         if (now - lastMovement <= movingTimeout) {
             return true
         }
 
-        movingBlocks.remove(location)
+        movingBlocks.remove(key)
         return false
     }
 }

@@ -30,6 +30,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.block.SpongeAbsorbEvent
 import org.bukkit.event.entity.EntityExplodeEvent
@@ -50,11 +51,15 @@ abstract class DefenseGameMode : Gamemode, Listener {
     open var isGlowing = false
     open var glowingUntil = 0
 
+    private val wallBufferBlocks = 1.5
+    private val tntHalfWidth = 0.49
+
     private var cachedWallBoxes: List<BoundingBox> = emptyList()
     private var attackerBoxes: List<BoundingBox> = emptyList()
     private var defenderBoxes: List<BoundingBox> = emptyList()
 
     private val tntLastLocations = HashMap<UUID, Location>()
+    private val driedOnceLocations = HashSet<Location>()
 
     private val cartesianFaces =
             arrayOf(
@@ -67,12 +72,13 @@ abstract class DefenseGameMode : Gamemode, Listener {
             )
 
     override fun canAccessItem(team: Team?, item: Material): Boolean {
-        val forbiddenItems = listOf(
-            Material.TNT_MINECART,
-            Material.RED_CONCRETE, 
-            Material.SULFUR_CUBE_SPAWN_EGG,
-            Material.SULFUR
-        )
+        val forbiddenItems =
+                listOf(
+                        Material.TNT_MINECART,
+                        Material.RED_CONCRETE,
+                        Material.SULFUR_CUBE_SPAWN_EGG,
+                        Material.SULFUR
+                )
         if (item in forbiddenItems) {
             return team != Team.Blue
         }
@@ -151,41 +157,94 @@ abstract class DefenseGameMode : Gamemode, Listener {
         if (team != null) {
             return team == Team.Blue
         }
-        // Fallback: Check if TNT spawned inside Defender territory
         val pos = tnt.location.toVector()
         return defenderBoxes.any { it.contains(pos) }
     }
 
-    /** Determines if a location violates Defender TNT restrictions. */
-    private fun isInRestrictedZone(pos: Vector): Boolean {
-        // 1. Distance check to all wall regions (8-block buffer on X/Z plane)
-        for (wallBox in cachedWallBoxes) {
-            if (distanceToBoxXZ(pos, wallBox) <= 8.0) return true
-        }
-
-        // 2. Must remain inside Defender territory
-        if (defenderBoxes.isNotEmpty()) {
-            val insideDefender = defenderBoxes.any { it.contains(pos) }
-            if (!insideDefender) return true
-        }
-
-        // 3. Attacker territory check (Handles nested Boxing Ring map geometry)
-        // A position is in Attacker Territory ONLY if it is inside Red's box AND NOT in Blue's box
-        // or Wall
+    /** True if a position is inside Attacker territory (excluding Blue and Wall boxes). */
+    private fun isInAttackerTerritory(pos: Vector): Boolean {
         val inRed = attackerBoxes.any { it.contains(pos) }
         val inBlue = defenderBoxes.any { it.contains(pos) }
         val inWall = cachedWallBoxes.any { it.contains(pos) }
-        val isAttackerTerritory = inRed && !inBlue && !inWall
+        return inRed && !inBlue && !inWall
+    }
 
-        if (isAttackerTerritory) return true
-
-        return false
+    private fun isNearWallBuffer(pos: Vector): Boolean {
+        return cachedWallBoxes.any { box -> distanceToBoxXZ(pos, box) <= wallBufferBlocks }
     }
 
     private fun distanceToBoxXZ(pos: Vector, box: BoundingBox): Double {
         val dx = maxOf(box.minX - pos.x, 0.0, pos.x - box.maxX)
         val dz = maxOf(box.minZ - pos.z, 0.0, pos.z - box.maxZ)
         return sqrt(dx * dx + dz * dz)
+    }
+
+    /**
+     * Stops defender TNT at the Blue-facing side of any wall it hits or passes through,
+     * zeroing horizontal velocity on the blocked axis while keeping vertical motion.
+     */
+    private fun stopAtBlueSideOfWall(tnt: TNTPrimed, prevPos: Vector, nextPos: Vector): Boolean {
+        for (wallBox in cachedWallBoxes) {
+            val hitZone = wallBox.clone().expand(tntHalfWidth, 0.0, tntHalfWidth)
+            val crossedX =
+                    (prevPos.x < wallBox.minX && nextPos.x >= wallBox.minX) ||
+                            (prevPos.x > wallBox.maxX && nextPos.x <= wallBox.maxX)
+            val crossedZ =
+                    (prevPos.z < wallBox.minZ && nextPos.z >= wallBox.minZ) ||
+                            (prevPos.z > wallBox.maxZ && nextPos.z <= wallBox.maxZ)
+
+            if (!hitZone.contains(nextPos) && !crossedX && !crossedZ) continue
+
+            val vel = tnt.velocity.clone()
+            var targetX = nextPos.x
+            var targetZ = nextPos.z
+
+            // Clamp to the Blue-facing edge of the wall box
+            if (prevPos.x <= wallBox.minX && nextPos.x >= wallBox.minX - tntHalfWidth) {
+                targetX = wallBox.minX - tntHalfWidth - 0.02
+                vel.x = 0.0
+            } else if (prevPos.x >= wallBox.maxX && nextPos.x <= wallBox.maxX + tntHalfWidth) {
+                targetX = wallBox.maxX + tntHalfWidth + 0.02
+                vel.x = 0.0
+            }
+
+            if (prevPos.z <= wallBox.minZ && nextPos.z >= wallBox.minZ - tntHalfWidth) {
+                targetZ = wallBox.minZ - tntHalfWidth - 0.02
+                vel.z = 0.0
+            } else if (prevPos.z >= wallBox.maxZ && nextPos.z <= wallBox.maxZ + tntHalfWidth) {
+                targetZ = wallBox.maxZ + tntHalfWidth + 0.02
+                vel.z = 0.0
+            }
+
+            // Fallback if already inside or in attacker territory without a clear prior edge
+            if (targetX == nextPos.x && targetZ == nextPos.z) {
+                if (wallBox.contains(nextPos) || isInAttackerTerritory(nextPos)) {
+                    targetX =
+                            if (nextPos.x < wallBox.centerX) wallBox.minX - tntHalfWidth - 0.02
+                            else wallBox.maxX + tntHalfWidth + 0.02
+                    targetZ =
+                            if (nextPos.z < wallBox.centerZ) wallBox.minZ - tntHalfWidth - 0.02
+                            else wallBox.maxZ + tntHalfWidth + 0.02
+                    vel.x = 0.0
+                    vel.z = 0.0
+                }
+            }
+
+            tnt.teleport(
+                    Location(
+                            tnt.world,
+                            targetX,
+                            nextPos.y,
+                            targetZ,
+                            tnt.location.yaw,
+                            tnt.location.pitch
+                    )
+            )
+            tnt.velocity = vel
+            return true
+        }
+
+        return false
     }
 
     fun defenderShield() {
@@ -203,28 +262,34 @@ abstract class DefenseGameMode : Gamemode, Listener {
             val currentPos = currentLoc.toVector()
             val prevLoc = tntLastLocations[tnt.uniqueId] ?: currentLoc
             val prevPos = prevLoc.toVector()
-            tntLastLocations[tnt.uniqueId] = currentLoc.clone()
 
-            // Sub-tick trajectory interpolation to catch fast-moving TNT cannons
+            // Sub-tick trajectory interpolation so fast TNT never skips past a wall
             val delta = currentPos.clone().subtract(prevPos)
             val dist = delta.length()
-            val steps = maxOf(1, (dist * 2).toInt())
+            val steps = maxOf(1, (dist * 4).toInt())
             val stepVec = delta.multiply(1.0 / steps)
 
-            var shouldDelete = false
+            var hitWall = false
+            var lastSafePos = prevPos.clone()
             val checkPos = prevPos.clone()
-            for (i in 0..steps) {
-                if (isInRestrictedZone(checkPos)) {
-                    shouldDelete = true
+
+            for (i in 1..steps) {
+                checkPos.add(stepVec)
+                if (stopAtBlueSideOfWall(tnt, lastSafePos, checkPos)) {
+                    hitWall = true
                     break
                 }
-                checkPos.add(stepVec)
+                lastSafePos = checkPos.clone()
             }
 
-            if (shouldDelete) {
-                tnt.remove()
-                tntLastLocations.remove(tnt.uniqueId)
+            // Extra safeguard: if defender TNT ever ends up in attacker territory, snap back to Blue side
+            if (!hitWall && isInAttackerTerritory(currentPos)) {
+                stopAtBlueSideOfWall(tnt, prevPos, currentPos)
+                hitWall = true
             }
+
+            tntLastLocations[tnt.uniqueId] =
+                    if (hitWall) tnt.location.clone() else currentLoc.clone()
         }
     }
 
@@ -295,15 +360,15 @@ abstract class DefenseGameMode : Gamemode, Listener {
     @EventHandler(priority = EventPriority.HIGH)
     open fun onTntSpawn(event: EntitySpawnEvent) {
         val tnt = event.entity as? TNTPrimed ?: return
-        if (isDefenderTNT(tnt)) {
-            val loc = event.location.clone()
-            tntLastLocations[tnt.uniqueId] = loc
+        if (!isDefenderTNT(tnt)) return
 
-            // Instantly delete TNT if spawned inside wall buffer or restricted area
-            if (isInRestrictedZone(loc.toVector())) {
-                event.isCancelled = true
-                tnt.remove()
-            }
+        val loc = event.location.clone()
+        val pos = loc.toVector()
+        tntLastLocations[tnt.uniqueId] = loc
+
+        if (isInAttackerTerritory(pos)) {
+            event.isCancelled = true
+            tnt.remove()
         }
     }
 
@@ -313,14 +378,14 @@ abstract class DefenseGameMode : Gamemode, Listener {
         if (!isDefenderTNT(tnt)) return
 
         val pos = tnt.location.toVector()
-        if (isInRestrictedZone(pos)) {
+        if (isInAttackerTerritory(pos)) {
             event.isCancelled = true
             event.blockList().clear()
             tnt.remove()
             return
         }
 
-        // Failsafe: Remove any wall blocks within 8 blocks of an explosion
+        // Prevent defender explosions from breaking blocks inside the wall buffer
         event.blockList().removeIf { block ->
             val vec =
                     Vector(
@@ -328,7 +393,15 @@ abstract class DefenseGameMode : Gamemode, Listener {
                             block.y.toDouble() + 0.5,
                             block.z.toDouble() + 0.5
                     )
-            cachedWallBoxes.any { box -> distanceToBoxXZ(vec, box) <= 8.0 }
+            isNearWallBuffer(vec)
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onSpongeBroken(event: BlockBreakEvent) {
+        val type = event.block.type
+        if (type == Material.SPONGE || type == Material.WET_SPONGE) {
+            driedOnceLocations.remove(event.block.location.toBlockLocation())
         }
     }
 
@@ -346,14 +419,42 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     fun executeCustomAbsorb(sponge: Block) {
-        val maxRadius = activeMap!!.spongeRadius
+        val baseRadius = activeMap?.spongeRadius ?: return
+        val halfRadius = maxOf(1, baseRadius / 2)
         val maxBlocks = 4500
 
+        val totalDrained =
+                drainPass(sponge, baseRadius, maxBlocks) +
+                        drainPass(sponge, halfRadius, maxBlocks)
+
+        if (totalDrained > 0) {
+            val loc = sponge.location.toBlockLocation()
+            sponge.setType(Material.WET_SPONGE, true)
+
+            if (loc !in driedOnceLocations) {
+                scheduleDryOnce(loc, 40L)
+            }
+        }
+    }
+
+    private fun scheduleDryOnce(location: Location, delayTicks: Long) {
+        Bukkit.getScheduler().runTaskLater(
+                TNTWars.instance,
+                Runnable {
+                    val block = location.block
+                    if (block.type == Material.WET_SPONGE && driedOnceLocations.add(location)) {
+                        block.setType(Material.SPONGE, true)
+                    }
+                },
+                delayTicks
+        )
+    }
+
+    private fun drainPass(sponge: Block, maxRadius: Int, maxBlocks: Int): Int {
         val queue: Queue<Block> = LinkedList()
         val visited = HashSet<Block>()
         val blocksToDrain = ArrayList<Block>()
 
-    
         for (face in cartesianFaces) {
             queue.add(sponge.getRelative(face))
         }
@@ -389,22 +490,23 @@ abstract class DefenseGameMode : Gamemode, Listener {
             }
         }
 
-        if (blocksToDrain.isNotEmpty()) {
-            blocksToDrain.forEach { block ->
-                val data = block.blockData
+        if (blocksToDrain.isEmpty()) return 0
 
-                when {
-                    block.type == Material.WATER || block.type == Material.BUBBLE_COLUMN -> {
-                        block.setType(Material.AIR, true)
-                    }
-                    data is Waterlogged && data.isWaterlogged -> {
-                        data.isWaterlogged = false
-                        block.setBlockData(data, true)
-                    }
+        blocksToDrain.forEach { block ->
+            val data = block.blockData
+
+            when {
+                block.type == Material.WATER || block.type == Material.BUBBLE_COLUMN -> {
+                    block.setType(Material.AIR, true)
+                }
+                data is Waterlogged && data.isWaterlogged -> {
+                    data.isWaterlogged = false
+                    block.setBlockData(data, true)
                 }
             }
-            sponge.setType(Material.WET_SPONGE, true)
         }
+
+        return blocksToDrain.size
     }
 
     @EventHandler
@@ -437,6 +539,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
         matchWorld = null
         activeMap = null
         tntLastLocations.clear()
+        driedOnceLocations.clear()
     }
 
     override fun onTimeOut() {
