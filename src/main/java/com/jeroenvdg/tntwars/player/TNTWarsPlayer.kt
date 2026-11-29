@@ -64,6 +64,7 @@ class TNTWarsPlayer(player: Player) {
     var isGodMode = false
     var teamChatEnabled = false
     var ignoreTeamBounds = false
+    var respawnTime: Int? = null
 
     private val stateMachine =
             PlayerStateMachine(

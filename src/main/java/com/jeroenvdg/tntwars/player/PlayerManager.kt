@@ -132,7 +132,7 @@ class PlayerManager : Listener, HashMap<UUID, TNTWarsPlayer>() {
             Audience.audience(Bukkit.getOnlinePlayers().filter { it.hasPermission("cubedcraft.staff") })
                 .sendMessage(Textial.msg.parse("&c&lVanish &8${Textial.doubleArrowSymbol} &f[&a+&f] &7${user.bukkitPlayer.name}"))
         } else {
-            Bukkit.broadcast(Textial.msg.parse("&f[&a+&f] &7${user.bukkitPlayer.name}"))
+            Bukkit.broadcast(Textial.msg.parse("&7${user.bukkitPlayer.name} &a&ljoined the game"))
         }
     }
 
@@ -141,7 +141,7 @@ class PlayerManager : Listener, HashMap<UUID, TNTWarsPlayer>() {
             Audience.audience(Bukkit.getOnlinePlayers().filter { it.hasPermission("cubedcraft.staff") })
                 .sendMessage(Textial.msg.parse("&c&lVanish &8${Textial.doubleArrowSymbol} &f[&c-&f] &7${user.bukkitPlayer.name}"))
         } else {
-            Bukkit.broadcast(Textial.msg.parse("&f[&c-&f] &7${user.bukkitPlayer.name}"))
+            Bukkit.broadcast(Textial.msg.parse("&7${user.bukkitPlayer.name} &c&lleft the game"))
         }
     }
 

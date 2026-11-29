@@ -57,6 +57,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     var activeWorld: World? = null
         private set
 
+    var hasOvertime = false
+
     private val stateMachine: GameStateMachine = GameStateMachine(this)
 
     fun activate() {
@@ -130,8 +132,10 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun overtime() {
+        if (hasOvertime) return
         val state = stateMachine.activeState as? MatchState
         state?.overtime()
+        hasOvertime = true
     }
 
     fun endMatch(matchEndReason: MatchEndReason): Boolean {
@@ -207,6 +211,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         TNTWars.instance.mapMechanicManager.handleMatchEnd()
         activeGamemode?.onEnd()
         activeGamemode = null
+        hasOvertime = false
 
         TeamSelector.instance.create()
 
@@ -411,5 +416,9 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         // Filter to only teams that have the lowest player count and pick one randomly
         val targetTeams = eligibleTeams.filter { it.usersInTeam().size == minPlayerCount }
         user.team = targetTeams.random()
+    }
+
+    fun isGameWorld(world: World): Boolean {
+        return currentMap?.managedWorld?.world == world
     }
 }

@@ -3,6 +3,7 @@ package com.jeroenvdg.tntwars.game.gamemodes.BunkerWars
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
+import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import org.bukkit.Bukkit
 import org.bukkit.World
@@ -39,8 +40,17 @@ class BunkerWars : DefenseGameMode() {
         )
     )
 
+    override fun getMatchTime(): Int {
+        val playerCount = Team.Blue.usersInTeam().size + Team.Red.usersInTeam().size
+
+        return when {
+            playerCount <= 6 -> 15 * 60
+            playerCount <= 10 -> 20 * 60
+            else -> 30 * 60
+        }
+    }
+
     override fun onStart(map: TNTWarsMap, world: World) {
-        println("Bunker Wars initiated! on ${map.worldName}")
         if (instance != null && instance != this) {
             instance?.onEnd()
         }

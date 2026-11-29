@@ -385,7 +385,7 @@ class GameCommand : CommandHandler() {
     private fun setSiegeCoreHealth(data: CommandData, sender: Player) {
         val newHealth = data.getParam<Int>("Health")
         Siege.instance?.blueCore!!.setHealth(newHealth)
-        Siege.instance?.updateBossBar()
+        Siege.instance?.coreController?.updateBossBar()
         sender.sendMessage(data.format("The siege core health is now &p${newHealth}"))
     }
 

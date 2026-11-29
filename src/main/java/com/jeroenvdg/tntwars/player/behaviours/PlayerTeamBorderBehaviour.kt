@@ -11,7 +11,13 @@ import org.bukkit.event.player.PlayerMoveEvent
 
 class PlayerTeamBorderBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
 
+    private var lastBlockY: Int? = null
+    private var lastHeightWarningTime: Long = 0L
+    private val heightWarningCooldownMs: Long = 10_000L
+
     override fun onActivate() {
+        lastBlockY = null
+        lastHeightWarningTime = 0L
         user.onPlayerMoved += ::handlePlayerMoved
         user.onBlockPlaced += ::handleBlockPlaced
     }
@@ -19,6 +25,7 @@ class PlayerTeamBorderBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
     override fun onDeactivate() {
         user.onPlayerMoved -= ::handlePlayerMoved
         user.onBlockPlaced -= ::handleBlockPlaced
+        lastBlockY = null
     }
 
     private fun handlePlayerMoved(e: PlayerMoveEvent) {
@@ -51,6 +58,24 @@ class PlayerTeamBorderBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
             location.z = region.minimumZ.toDouble()
             changed = true
         }
+
+        val warnY = region.maximumY - 5
+        val currentBlockY = location.blockY
+        val prevBlockY = lastBlockY
+        lastBlockY = currentBlockY
+
+        if (prevBlockY != null && prevBlockY < warnY && currentBlockY >= warnY) {
+            val now = System.currentTimeMillis()
+            if (now - lastHeightWarningTime >= heightWarningCooldownMs) {
+                lastHeightWarningTime = now
+                player.sendMessage(
+                        Textial.info.format(
+                                "&6You are 5 blocks below the height limit (y = ${region.maximumY})"
+                        )
+                )
+            }
+        }
+
         if (location.y > (region.maximumY + 3)) {
             location.y = region.maximumY.toDouble()
             player.sendMessage(Textial.msg.format("&cYou have reached the height limit"))

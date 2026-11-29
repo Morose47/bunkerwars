@@ -29,6 +29,7 @@ enum class Soundial {
     SweepAttack("entity.player.attack.sweep"),
     LevelUp("entity.player.levelup"),
     PlayerDeath("entity.player.death"),
+    WardenEmerge("entity.warden.emerge"),
 
     Success(Pling),
     Fail(VillagerNo),
@@ -39,6 +40,7 @@ enum class Soundial {
     TookFlag(SweepAttack),
     CapturedFlag(LevelUp),
     DiedWithFlag(PlayerDeath),
+    LastStand(WardenEmerge),
     UIOpen(Harp),
     UIClick(Hat),
     UIFail(VillagerNo);

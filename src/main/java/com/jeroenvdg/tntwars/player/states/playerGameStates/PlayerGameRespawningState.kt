@@ -21,6 +21,10 @@ class PlayerGameRespawningState(user: TNTWarsPlayer) : BasePlayerGameState(user)
     }
     
     override fun onDeactivate() {
+        if (user.respawnTime != null) {
+            user.respawnTime = null
+        }
+
         super.onDeactivate()
     }
     
@@ -28,19 +32,35 @@ class PlayerGameRespawningState(user: TNTWarsPlayer) : BasePlayerGameState(user)
     }
     
     private suspend fun respawnRoutine() {
-        val respawnSeconds = GameManager.instance.activeGamemode?.getRespawnTime() ?: 3
         Scheduler.delay(1)
-        for (i in respawnSeconds downTo 1) {
+
+        var lastTotal = user.respawnTime ?: GameManager.instance.activeGamemode?.getRespawnTime() ?: 3
+        var remaining = lastTotal
+        var firstFrame = true
+
+        while (remaining > 0) {
+            val currentTotal = user.respawnTime ?: lastTotal
+            if (currentTotal > lastTotal) {
+                remaining += (currentTotal - lastTotal)
+                lastTotal = currentTotal
+            }
+
             val title = Title.title(
                 Component.text("YOU DIED").color(NamedTextColor.RED).decorate(TextDecoration.BOLD),
-                Textial.deserialize("&eRespawning in &b$i&e seconds"),
-                Title.Times.times(Duration.ofMillis(if (i == respawnSeconds) 250 else 0), Duration.ofMillis(1500), Duration.ofMillis(250))
+                Textial.deserialize("&eRespawning in &b$remaining&e seconds"),
+                Title.Times.times(
+                    Duration.ofMillis(if (firstFrame) 250 else 0),
+                    Duration.ofMillis(1500),
+                    Duration.ofMillis(250)
+                )
             )
 
             Audience.audience(player).showTitle(title)
+            firstFrame = false
+            remaining--
             Scheduler.delay(25)
-            
         }
+
         gameStateMachine.playerContext.onRespawn()
     }
 }

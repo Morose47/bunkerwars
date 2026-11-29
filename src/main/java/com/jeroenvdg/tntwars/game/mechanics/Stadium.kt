@@ -43,6 +43,8 @@ class Stadium: MapMechanic {
         // Only restrict the Red Team (Attackers)
         if (user.team != Team.Red) return
 
+        if (user.ignoreTeamBounds) return
+
         // Optimization: Skip if the player didn't actually cross into a new block
         if (event.from.blockX == event.to.blockX && 
             event.from.blockY == event.to.blockY && 

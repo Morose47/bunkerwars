@@ -27,6 +27,11 @@ class OvertimeCommand : CommandHandler() {
             sender.sendMessage(data.format("You are not in game to call a vote"))
             return
         }
+        
+        if (GameManager.instance.hasOvertime) {
+            sender.sendMessage(data.format("The match already called for overtime"))
+            return
+        }
 
         if (GameManager.instance.getTimeLeft() <= 0) {
             sender.sendMessage(data.format("There is either no game or it already ended"))

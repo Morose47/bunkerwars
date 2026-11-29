@@ -9,6 +9,7 @@ import com.jeroenvdg.tntwars.commands.*
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.mechanics.*
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.interfaces.*
 import com.jeroenvdg.tntwars.listeners.*
 import com.jeroenvdg.tntwars.managers.*
@@ -25,6 +26,7 @@ import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.scheduler.BukkitTask
+import com.jeroenvdg.tntwars.game.Team
 
 class TNTWars : JavaPlugin() {
 
@@ -123,6 +125,7 @@ class TNTWars : JavaPlugin() {
 
         addEventListener(playerManager)
         addEventListener(BlockListener())
+        addEventListener(MissileListener())
         addEventListener(BlockOwnershipManager(this))
         addEventListener(GenericItemListener())
         addEventListener(PlayerEventListener())
@@ -163,6 +166,7 @@ class TNTWars : JavaPlugin() {
 
     private fun showStatsActionbar() {
         val testRound = TestRound.instance?.takeIf { it.isActive }
+        val siegeContestActive = Siege.instance?.takeIf { it.isActive && it.isContestOvertimeActive } != null
 
         playerManager.players.forEach {
             // Skip this player on this tick if their database data hasn't loaded yet
@@ -184,6 +188,14 @@ class TNTWars : JavaPlugin() {
                             deserialize("&a&lTIMER: &f&l%.2f&a s".format(seconds))
                     )
                 }
+            } else if (siegeContestActive && (it.team == Team.Blue || it.team == Team.Red)) {
+                val message =
+                        if (it.team == Team.Blue) {
+                            "&c&lCORE CONTESTED — CLEAR THEM OUT"
+                        } else {
+                            "&6&lCONTESTING CORE — BREAK THE CORE"
+                        }
+                it.bukkitPlayer.sendActionBar(deserialize(message))
             } else if (activePoll != null) {
                 it.bukkitPlayer.sendActionBar(
                         deserialize(

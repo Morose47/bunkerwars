@@ -33,6 +33,8 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.entity.Player
+import org.bukkit.GameMode
+import com.jeroenvdg.tntwars.player.PlayerManager
 
 internal fun SingleCommandBuilder.hasMapValidator() {
         validator { data, _ ->
@@ -458,6 +460,13 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
     }
 
     private fun teleportAndSendSummary(map: TNTWarsMap, sender: Player) {
+        if (PlayerManager.instance.get(sender) != null) {
+            PlayerManager.instance.removePlayer(sender, false)
+            sender.gameMode = GameMode.CREATIVE
+            sender.inventory.clear()
+            sender.sendMessage(Textial.cmd.parse("You have been freed from the shackles of god"))
+        }
+        
         map.managedWorld.load()
         val world = map.managedWorld.world ?: throw CommandError("Could not load map &p${map.id}")
         sender.teleport(world.spawnLocation)

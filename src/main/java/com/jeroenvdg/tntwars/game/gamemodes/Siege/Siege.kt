@@ -3,88 +3,32 @@ package com.jeroenvdg.tntwars.game.gamemodes.Siege
 import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.intersects
-import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
-import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.managers.mapManager.SiegeMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
-import com.jeroenvdg.tntwars.managers.mapManager.GamemodeMapData
+import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
-import com.jeroenvdg.tntwars.player.gameContexts.CoreDamageContext
 import java.util.UUID
 import org.bukkit.Bukkit
-import org.bukkit.Color
-import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
-import org.bukkit.boss.BarColor
-import org.bukkit.boss.BarStyle
-import org.bukkit.boss.BossBar
-import org.bukkit.entity.BlockDisplay
-import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
-import org.bukkit.event.block.BlockBreakEvent
-import org.bukkit.event.block.BlockDamageEvent
+import org.bukkit.event.HandlerList
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BukkitTeam
-
-class Core(val team: Team, val location: Location, val core_health: Int) {
-    var health: Int = core_health
-        private set
-
-    var glowEntity: BlockDisplay? = null
-    var lastDamageTime: Long = 0L
-    var lastDirectHitTime: Long = 0L
-
-    var maxHealth: Int = core_health
-
-    val isDestroyed: Boolean
-        get() = health <= 0
-
-    fun takeDamage(amount: Int): Boolean {
-        if (isDestroyed) return false
-        health = (health - amount).coerceAtLeast(0)
-
-        if (isDestroyed) {
-            glowEntity?.remove()
-            glowEntity = null
-        }
-        return true
-    }
-
-    fun getStatus(): String {
-        if (isDestroyed) return "&4&lDESTROYED"
-
-        val percentage = (health.toDouble() / maxHealth.toDouble()) * 100.0
-
-        return when {
-            percentage <= 25.0 -> "&c&lCRITICAL" // 25% health or lower
-            percentage <= 60.0 -> "&e&lDAMAGED" // 60% health or lower
-            else -> "&a&lSECURE"
-        }
-    }
-
-    fun setHealth(amount: Int) {
-        if (amount > maxHealth) {
-            maxHealth = amount
-        }
-
-        health = amount
-    }
-}
 
 class Siege : DefenseGameMode(), PVPGameMode {
     companion object {
@@ -100,17 +44,39 @@ class Siege : DefenseGameMode(), PVPGameMode {
 
     override val glowingDuration = 15
 
-    var blueCore: Core? = null
-        private set
+    val coreController =
+            CoreController(isMatchActive = { isActive }, matchWorldProvider = { matchWorld })
 
-    private var coreBossBar: BossBar? = null
+    val blueCore: Core?
+        get() = coreController.blueCore
 
     // Tracks timestamp (ms) until which Speed I is suppressed after PvP combat
     private val combatSpeedSuppressUntil = mutableMapOf<UUID, Long>()
     private val combatSuppressDurationMs = 4000L // 4 seconds after dealing or taking PvP damage
 
+    private var isGracePeriodActive = true
+    private val corePenaltyRadiusSq = 14.0 * 14.0
+
+    private val respawnPenalty = SiegeRespawnPenalty(corePenaltyRadiusSq = corePenaltyRadiusSq)
+    private val lastStand = LastStand(radiusSq = corePenaltyRadiusSq)
+
+    val isContestOvertimeActive: Boolean
+        get() = lastStand.isContestOvertimeActive
+
+    private var activeSettings: SiegeSettings =
+            SiegeSettings(coreHealth = 18, matchSeconds = 30 * 60)
+
+    private fun resolveSiegeSettings(playerCount: Int): SiegeSettings {
+        return when {
+            playerCount <= 6 -> SiegeSettings(coreHealth = 10, matchSeconds = 15 * 60)
+            playerCount <= 10 -> SiegeSettings(coreHealth = 14, matchSeconds = 20 * 60)
+            else -> SiegeSettings(coreHealth = 18, matchSeconds = 30 * 60)
+        }
+    }
+
     private fun markCombatSuppressed(player: Player) {
-        combatSpeedSuppressUntil[player.uniqueId] = System.currentTimeMillis() + combatSuppressDurationMs
+        combatSpeedSuppressUntil[player.uniqueId] =
+                System.currentTimeMillis() + combatSuppressDurationMs
         player.removePotionEffect(PotionEffectType.SPEED)
     }
 
@@ -123,36 +89,69 @@ class Siege : DefenseGameMode(), PVPGameMode {
         return true
     }
 
-    override val rules: List<GamemodeRuleEntry> = listOf(
-        GamemodeRuleEntry(
-            header = "&f&lTeam Objectives",
-            description = "&c&lAttackers &7have to destroy the &9&lDefender's Core &7to win\n&9&lDefenders &7have to protect their core till time runs out to win"
-        ),
-        GamemodeRuleEntry(
-            header = "&b&lMap Changes",
-            description = "&c&l&nANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates\n&c&lAttackers &7get &eResistance III &7and &eStrength III &7inside their base\n&9&lDefenders &7get &eSpeed I &7inside their base (paused in combat) and &eWeakness III &7in the &c&lAttacker &7base\n&n&cRespawn time is 6s instead of 3s"
-        ),
-        GamemodeRuleEntry(
-            header = "&9&lThe Core",
-            description = "The ultimate defense target inside the defender base\nThe core has 24 HP and &c&lMUST BE MINED BY HAND &7explosions cannot damage the core!"
-        ),
-        GamemodeRuleEntry(
-            header = "&c&lArsenal",
-            description = "Both teams will have access to &fStone Swords, Punch I Bow, 16 arrows, 4 golden apples, Knockback II Wooden Spears, and Fishing Rods&7\nGolden Apples and Arrows are replenished on respawn\nArmor points are made to match &f&lIron Armor&7 for increased durability"
-        ),
-        GamemodeRuleEntry(
-            header = "&6&lGlow Periods",
-            description = "Every &e2 minutes&7 everybody glows for 15 seconds, exposing their location through walls across the map"
-        ),
-        GamemodeRuleEntry(
-            header = "&e&lBlock Changes",
-            description = "&eSponges &7have double the absorption radius, can unwaterlog blocks, and remove bubble columns"
-        ),
-        GamemodeRuleEntry(
-            header = "&b&lItem Changes",
-            description = "Spear knockback is capped to &f&lKnockback II"
+    fun onPlayerDeath(deathContext: PlayerDeathContext) {
+        respawnPenalty.handlePlayerDeath(
+                deathContext = deathContext,
+                activeMap = activeMap,
+                core = blueCore,
+                isGracePeriodActive = isGracePeriodActive,
+                baseRespawn = getRespawnTime()
         )
-    )
+    }
+
+    fun shouldHoldMatchTimerForContest(timeLeft: Int): Boolean {
+        return lastStand.shouldHoldMatchTimerForContest(
+                core = blueCore,
+                isGracePeriodActive = isGracePeriodActive,
+                timeLeft = timeLeft
+        )
+    }
+
+    override val rules: List<GamemodeRuleEntry> =
+            listOf(
+                    GamemodeRuleEntry(
+                            header = "&f&lTeam Objectives",
+                            description =
+                                    "&c&lAttackers &7have to destroy the &9&lDefender's Core &7to win\n&9&lDefenders &7have to protect their core till time runs out to win"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&b&lMap Changes",
+                            description =
+                                    "&c&l&nANTI-GRIEF IS TURNED OFF&7, be careful where you blow stuff up, you could kill your own teammates\n&c&lAttackers &7get &eResistance III &7and &eStrength III &7inside their base\n&9&lDefenders &7get &eSpeed I &7inside their base (paused in combat) and &eWeakness III &7in the &c&lAttacker &7base\n&n&cRespawn time is 6s instead of 3s"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&9&lThe Core",
+                            description =
+                                    "The ultimate defense target inside the defender base\nThe core &c&lMUST BE MINED BY HAND &7explosions cannot damage the core!"
+                    ),
+                    GamemodeRuleEntry(
+                        header = "&c&lRespawn Penalties",
+                        description = "&c&lAbandoning the Core: &7Committing suicide &e20+ blocks &7from base while the core is under attack increases respawn time to &e10s\n&c&lCore Friendly-Fire: &7Suicide bombing near the core adds &e+3s &7respawn time, plus &e+3s per teammate killed &7(up to &e15s&7, shared with caught teammates)"
+                    ),
+                    GamemodeRuleEntry(
+                        header = "&6&lLast Stand",
+                        description = "&c&lAttackers &7can trigger Last Stand &7by entering the core room in the final &e10 seconds&7, keeping the match alive until they win or are forced out"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&c&lArsenal",
+                            description =
+                                    "Both teams will have access to &fStone Swords, Punch I Bow, 16 arrows, 4 golden apples, Knockback II Wooden Spears, and Fishing Rods&7\nGolden Apples and Arrows are replenished on respawn\nArmor points are made to match &f&lIron Armor&7 for increased durability"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&6&lGlow Periods",
+                            description =
+                                    "Every &e2 minutes&7 everybody glows for 15 seconds, exposing their location through walls across the map"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&e&lBlock Changes",
+                            description =
+                                    "&eSponges &7have double the absorption radius, can unwaterlog blocks, and remove bubble columns"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&b&lItem Changes",
+                            description = "Spear knockback is capped to &f&lKnockback II"
+                    )
+            )
 
     override fun canAccessItem(team: Team?, item: Material): Boolean = item != Material.WOODEN_SPEAR
 
@@ -212,123 +211,6 @@ class Siege : DefenseGameMode(), PVPGameMode {
         }
     }
 
-    private fun setupBossBar() {
-        if (coreBossBar != null) return
-
-        coreBossBar =
-                Bukkit.createBossBar(
-                                org.bukkit.ChatColor.translateAlternateColorCodes(
-                                        '&',
-                                        "&9&lDefender Core HP: &e18/18"
-                                ),
-                                BarColor.BLUE,
-                                BarStyle.SEGMENTED_12
-                        )
-                        .apply {
-                            progress = 1.0
-                            isVisible = true
-                            Bukkit.getOnlinePlayers().forEach { addPlayer(it) }
-                        }
-        updateBossBar()
-    }
-
-    fun updateBossBar() {
-        val core = blueCore ?: return
-        val bar = coreBossBar ?: return
-
-        val healthRatio = (core.health.toDouble() / core.maxHealth.toDouble()).coerceIn(0.0, 1.0)
-        bar.progress = healthRatio
-        bar.setTitle(
-                org.bukkit.ChatColor.translateAlternateColorCodes(
-                        '&',
-                        "&9&lDefender Core HP: &e${core.health}/${core.maxHealth}"
-                )
-        )
-
-        bar.color =
-                when {
-                    core.health <= 8 -> BarColor.RED
-                    core.health <= 16 -> BarColor.YELLOW
-                    else -> BarColor.BLUE
-                }
-    }
-
-    private fun setupBlueCore(world: World, map: TNTWarsMap) {
-        val siegeData = map.modeData<SiegeMapData>() ?: run {
-            Bukkit.getLogger().warning("[Siege] Map is missing SiegeMapData!")
-            return
-        }
-
-        val configLoc =
-                siegeData.siegeCoreLocation?.toLocation(world)
-                        ?: run {
-                            Bukkit.getLogger()
-                                    .warning(
-                                            "[Siege] Blue team core location is not defined in map config!"
-                                    )
-                            return
-                        }
-
-        // Find the actual Crying Obsidian block at or directly around the configured location
-        var actualCoreLoc = configLoc
-        if (configLoc.block.type != Material.CRYING_OBSIDIAN) {
-            val radius = 2
-            var found = false
-            for (x in -radius..radius) {
-                for (y in -radius..radius) {
-                    for (z in -radius..radius) {
-                        val checkLoc =
-                                configLoc.clone().add(x.toDouble(), y.toDouble(), z.toDouble())
-                        if (checkLoc.block.type == Material.CRYING_OBSIDIAN) {
-                            actualCoreLoc = checkLoc
-                            found = true
-                            break
-                        }
-                    }
-                    if (found) break
-                }
-                if (found) break
-            }
-
-            if (!found) {
-                Bukkit.getLogger()
-                        .warning(
-                                "[Siege] Crying Obsidian not found near $configLoc, forcing placement."
-                        )
-                configLoc.block.type = Material.CRYING_OBSIDIAN
-                actualCoreLoc = configLoc
-            }
-        }
-
-        val blockLoc =
-                Location(
-                        world,
-                        actualCoreLoc.blockX.toDouble(),
-                        actualCoreLoc.blockY.toDouble(),
-                        actualCoreLoc.blockZ.toDouble()
-                )
-
-        blueCore =
-                Core(Team.Blue, blockLoc, siegeData.siegeCoreHealth).apply {
-                    glowEntity =
-                            (world.spawnEntity(blockLoc, EntityType.BLOCK_DISPLAY) as BlockDisplay)
-                                    .apply {
-                                        this.block =
-                                                Bukkit.createBlockData(
-                                                        Material.LIGHT_BLUE_STAINED_GLASS
-                                                )
-                                        isGlowing = true
-                                        viewRange = 20.0f
-                                        glowColorOverride = Color.BLUE
-                                        transformation =
-                                                transformation.apply {
-                                                    scale.set(1.02f, 1.02f, 1.02f)
-                                                    translation.set(-0.01f, -0.01f, -0.01f)
-                                                }
-                                    }
-                }
-    }
-
     fun applyPerk(user: TNTWarsPlayer, effect: PotionEffectType, strength: Int) {
         user.bukkitPlayer.addPotionEffect(
                 org.bukkit.potion.PotionEffect(effect, 1 * 20, strength, false, false)
@@ -382,9 +264,16 @@ class Siege : DefenseGameMode(), PVPGameMode {
         instance = this
         this.activeMap = map
         this.matchWorld = world
+        isGracePeriodActive = true
         combatSpeedSuppressUntil.clear()
+        respawnPenalty.reset()
+        lastStand.reset()
 
-        setupBlueCore(world, map)
+        val playerCount = Team.Red.usersInTeam().size + Team.Blue.usersInTeam().size
+        activeSettings = resolveSiegeSettings(playerCount)
+
+        coreController.register(TNTWars.instance)
+        coreController.setupBlueCore(world, map, activeSettings)
         setupScoreboardTeams()
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
@@ -392,7 +281,8 @@ class Siege : DefenseGameMode(), PVPGameMode {
 
     override fun onGracePeriodEnd() {
         super.onGracePeriodEnd()
-        setupBossBar()
+        isGracePeriodActive = false
+        coreController.setupBossBar(activeSettings)
     }
 
     override fun onTick() {
@@ -403,16 +293,14 @@ class Siege : DefenseGameMode(), PVPGameMode {
                 PlayerManager.instance.findUsersInTeam(Team.Blue) +
                         PlayerManager.instance.findUsersInTeam(Team.Red)
 
-        // Verify the Core block is Crying Obsidian while active
-        blueCore?.let { core ->
-            if (!core.isDestroyed && core.location.block.type != Material.CRYING_OBSIDIAN) {
-                core.location.block.type = Material.CRYING_OBSIDIAN
-            }
-        }
+        coreController.ensureCoreBlockIntact()
+
+        val activeUuids = activePlayers.map { it.bukkitPlayer.uniqueId }.toSet()
+        lastStand.updateZoneIndicator(blueCore, isGracePeriodActive, timeLeft, activeUuids)
 
         activePlayers.forEach { user ->
             addPlayerToScoreboardTeam(user.bukkitPlayer, user.team)
-            coreBossBar?.addPlayer(user.bukkitPlayer)
+            coreController.addPlayerToBossBar(user.bukkitPlayer)
         }
 
         if ((isFirstTick || (timeLeft >= 0 && timeLeft % glowingInterval == 0)) && canGlow) {
@@ -435,7 +323,7 @@ class Siege : DefenseGameMode(), PVPGameMode {
     }
 
     override fun getMatchTime(): Int {
-        return activeMap?.modeData<SiegeMapData>()?.siegeMatchTime ?: 1800
+        return activeSettings.matchSeconds
     }
 
     override fun getRespawnTime(): Int {
@@ -443,16 +331,18 @@ class Siege : DefenseGameMode(), PVPGameMode {
     }
 
     override fun onEnd() {
+        isGracePeriodActive = true
         combatSpeedSuppressUntil.clear()
+        respawnPenalty.reset()
+        lastStand.reset()
 
-        coreBossBar?.removeAll()
-        coreBossBar = null
+        PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { it.respawnTime = null }
+        PlayerManager.instance.findUsersInTeam(Team.Red).forEach { it.respawnTime = null }
 
-        blueCore?.glowEntity?.remove()
-        blueCore = null
+        coreController.cleanup()
 
         cleanupScoreboardTeams()
-        org.bukkit.event.HandlerList.unregisterAll(this)
+        HandlerList.unregisterAll(this)
         matchWorld = null
         activeMap = null
 
@@ -466,11 +356,13 @@ class Siege : DefenseGameMode(), PVPGameMode {
         if (!isActive || matchWorld == null || event.entity.world != matchWorld) return
 
         val victim = event.entity as? Player ?: return
-        val attacker = when (val damager = event.damager) {
-            is Player -> damager
-            is Projectile -> damager.shooter as? Player
-            else -> null
-        } ?: return
+        val attacker =
+                when (val damager = event.damager) {
+                    is Player -> damager
+                    is Projectile -> damager.shooter as? Player
+                    else -> null
+                }
+                        ?: return
 
         if (victim.uniqueId == attacker.uniqueId) return
 
@@ -482,92 +374,6 @@ class Siege : DefenseGameMode(), PVPGameMode {
         }
         if (attackerTntPlayer?.team == Team.Blue) {
             markCombatSuppressed(attacker)
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
-    fun onBlockBreak(event: BlockBreakEvent) {
-        if (!isActive || matchWorld == null || event.block.world != matchWorld) return
-
-        val core = blueCore ?: return
-        val loc = event.block.location
-
-        if (loc.blockX == core.location.blockX &&
-                        loc.blockY == core.location.blockY &&
-                        loc.blockZ == core.location.blockZ
-        ) {
-            // Cancel physical block removal
-            event.isCancelled = true
-
-            // Force the block back to Crying Obsidian to prevent client ghost block
-            event.block.type = Material.CRYING_OBSIDIAN
-
-            val tntPlayer = PlayerManager.instance.get(event.player)
-            if (tntPlayer?.team == Team.Blue) {
-                event.player.sendMessage(
-                        Textial.info.format("&cYou cannot damage your own team's core!")
-                )
-                return
-            }
-
-            if (core.isDestroyed) {
-                event.block.type = Material.AIR
-                return
-            }
-
-            // Debounce / Tick guard to prevent dual listener invocation taking 2 HP per tick
-            val now = System.currentTimeMillis()
-            if (now - core.lastDamageTime < 100L) {
-                return
-            }
-            core.lastDamageTime = now
-
-            // Deduct exactly 1 HP
-            core.takeDamage(1)
-            updateBossBar()
-            Soundial.playAll(Soundial.CoreBreak, 1f)
-
-            Bukkit.broadcast(
-                    Textial.info.format(
-                            "&c&l${event.player.name} &7damaged the &9Defender Core&7! (&e${core.health}/${core.maxHealth} HP&7)"
-                    )
-            )
-
-
-            EventBus.onPlayerDamageCore.invoke(
-                CoreDamageContext(
-                    attacker = tntPlayer!!,
-                    damage = 1
-                )
-            )
-
-            if (core.isDestroyed) {
-                event.block.type = Material.AIR
-                Bukkit.broadcast(
-                        Textial.bc.format(
-                                "&4&lThe Defender Core has been destroyed! Attackers win!"
-                        )
-                )
-                GameManager.instance.endMatch(MatchEndReason.AttackersWon)
-            }
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH)
-    fun onBlockDamage(event: BlockDamageEvent) {
-        if (!isActive || matchWorld == null || event.block.world != matchWorld) return
-        val core = blueCore ?: return
-        val loc = event.block.location
-
-        if (loc.blockX == core.location.blockX &&
-                        loc.blockY == core.location.blockY &&
-                        loc.blockZ == core.location.blockZ
-        ) {
-
-            val tntPlayer = PlayerManager.instance.get(event.player)
-            if (tntPlayer?.team == Team.Blue) {
-                event.isCancelled = true // Prevent defenders from starting mining animation
-            }
         }
     }
 
