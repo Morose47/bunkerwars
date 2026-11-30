@@ -186,6 +186,12 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
                         execute(::setAntiGrief)
                     }
 
+                    subCommand("addCreator") {
+                        hasMapValidator()
+                        stringParam("Creator", true)
+                        execute(::addCreator)
+                    }
+
                     commandGroup("regions") {
                         hasMapValidator()
                         helpCommand()
@@ -276,7 +282,7 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
     private fun createMap(data: CommandData, sender: Player) {
         val name = data.getParam<String>("Name")
-        mapManager.create(name, World.Environment.NORMAL)
+        mapManager.create(name, sender, World.Environment.NORMAL)
         sender.sendMessage(data.format("Created &p${name}&r map"))
     }
 
@@ -403,6 +409,15 @@ class MapManagerCommand(val mapManager: MapManager) : CommandHandler() {
 
         map.creator = newCreator
         sender.sendMessage(data.format("Changed creator to &p$newCreator"))
+        map.saveToConfig()
+    }
+
+    private fun addCreator(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val newCreator = data.getParam<String>("Creator")
+
+        map.creator = map.creator + ", $newCreator"
+        sender.sendMessage(data.format("Added $newCreator to list of creators"))
         map.saveToConfig()
     }
 

@@ -110,7 +110,11 @@ class TestRound : Gamemode, Listener {
     override val rules: List<GamemodeRuleEntry> = listOf(
         GamemodeRuleEntry(
             header = "&f&lTeams",
-            description = "Everyone is on &cRed Team &7and shares an island to build cannons on (no team griefing). Flight is enabled, fall damage is disabled."
+            description = "Everyone is on &cRed Team &7and shares an island to build cannons on (no team griefing)."
+        ),
+        GamemodeRuleEntry(
+            header = "&6&lFlight",
+            description = "Flight is &aenabled&r by default, if you wish to toggle flight you can use &f/testround fly"
         ),
         GamemodeRuleEntry(
             header = "&6&lSelf Timer",

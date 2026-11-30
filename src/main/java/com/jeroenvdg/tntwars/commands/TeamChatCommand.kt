@@ -116,7 +116,7 @@ class TeamChatCommand : CommandHandler() {
 
     private fun teamChatCommand(data: CommandData, sender: Player) {
         val user = PlayerManager.instance.get(sender)
-            ?: throw CommandError("You must be entangled in the system to use this command")
+            ?: throw CommandError("You must be shackled by god to use this command")
 
         if (data.hasParam<String>("message")) {
             if (user.team.isSpectatorTeam) {

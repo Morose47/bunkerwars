@@ -18,9 +18,14 @@ class TestRoundCommand : CommandHandler() {
     init {
         builder(
                 CommandBuilder("testround") {
-                    validator { _, _ ->
+                    validator { _, sender ->
                         if (GameManager.instance.activeGamemode !is TestRound) {
                             throw CommandError("This command can only be used in a test round!")
+                        }
+
+                        val player = PlayerManager.instance.get(sender) ?: throw CommandError("You need to be in game!")
+                        if (!player.team.isGameTeam) {
+                            throw CommandError("You cannot use these commands as a spectator")
                         }
                     }
                     helpCommand()
@@ -29,6 +34,7 @@ class TestRoundCommand : CommandHandler() {
                     subCommand("endGame") { execute(::endGame) }
                     subCommand("selfTimer") { execute(::startTimer) }
                     subCommand("heal") { execute(::healPlayer) }
+                    subCommand("fly") { execute(::toggleFlight) }
                 }
         )
     }
@@ -46,12 +52,6 @@ class TestRoundCommand : CommandHandler() {
             shouldCancelEarly: () -> Boolean,
             onPass: (yesVotes: Int, noVotes: Int) -> Unit
     ) {
-        val player = PlayerManager.instance.get(sender)
-        if (player?.team == Team.Spectator || player?.team == Team.Queue || player?.team == null) {
-            sender.sendMessage(data.format("You are not in game to call a vote"))
-            return
-        }
-
         if (GameManager.instance.activeMap.startedTime <= 0) {
             sender.sendMessage(data.format(notStartedMessage))
             return
@@ -206,5 +206,15 @@ class TestRoundCommand : CommandHandler() {
         val player = PlayerManager.instance.get(sender) ?: return
         player.heal()
         sender.sendMessage(data.format("You have now been fully healed"))
+    }
+
+    private fun toggleFlight(data: CommandData, sender: Player) {
+        sender.allowFlight = !sender.allowFlight
+
+        if (sender.allowFlight) {
+            sender.sendMessage(data.format("Flight has been &aenabled"))
+        } else {
+            sender.sendMessage(data.format("Flight has been &cdisabled"))
+        }
     }
 }

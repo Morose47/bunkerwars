@@ -108,6 +108,7 @@ class TNTWarsMap(
         section.set("gracePeriodTicks", gracePeriodTicks)
         section.set("material", itemMaterial.toString())
         section.set("creator", creator)
+        section.set("spongeRadius", spongeRadius)
 
         for ((team, teamData) in teams) {
             val teamSection = section.getConfigurationSection(team.name) ?: section.createSection(team.name)

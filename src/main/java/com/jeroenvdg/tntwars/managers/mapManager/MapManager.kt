@@ -6,6 +6,7 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.managers.WorldManager
 import java.util.*
 import org.bukkit.World
+import org.bukkit.entity.Player
 
 class MapManager(val worldManager: WorldManager, private val mapStorage: MapStorage) :
         Manager<TNTWarsMap>() {
@@ -32,12 +33,13 @@ class MapManager(val worldManager: WorldManager, private val mapStorage: MapStor
         }
     }
 
-    fun create(name: String, environment: World.Environment) {
+    fun create(name: String, user: Player, environment: World.Environment) {
         val id = MapStorage.mapId(name)
         if (exists(id)) throw IllegalStateException("Map $id already exists")
         val world = worldManager.create(name, environment)
         val document = mapStorage.create(name, environment)
         val map = TNTWarsMap(world, document, mapStorage)
+        map.creator = user.name
         map.saveToConfig()
         world.world?.save()
         add(map)

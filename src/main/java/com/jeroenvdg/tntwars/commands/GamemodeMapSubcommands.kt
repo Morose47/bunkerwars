@@ -93,7 +93,26 @@ object GamemodeMapSubcommands {
                     execute(::setCtfPost)
                 }
             }
+
+            commandGroup("defense") {
+                hasMapValidator()
+                validator { data, _ ->
+                    val map = data.getParam<TNTWarsMap>("Map")
+                    val defenseModes: List<String> = listOf("Bunker Wars", "Siege", "Attrition")
+                    if (map.gamemodeName !in defenseModes) {
+                        throw CommandError(
+                            "This map's gamemode is not a defense gamemode! (${defenseModes.joinToString()})"
+                        )
+                    }
+                }
+    
+                subCommand("spongeRadius") {
+                    intParam("Radius", true)
+                    execute(::changeSpongeRadius)
+                }
+            }
         }
+
     }
 
     private fun getTargetOrStandingBlock(player: Player): Location {
@@ -284,5 +303,13 @@ object GamemodeMapSubcommands {
                 "Added a CTF flag for &e${team.name} &7at coordinates &8(&7${coordinates}&8)"
             )
         )
+    }
+
+    private fun changeSpongeRadius(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val radius = data.getParam<Int>("Radius")
+        map.spongeRadius = radius
+        map.saveToConfig()
+        sender.sendMessage(data.format("Changed sponge radius to &e$radius blocks"))
     }
 }

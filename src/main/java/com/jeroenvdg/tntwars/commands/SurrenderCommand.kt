@@ -3,6 +3,7 @@ package com.jeroenvdg.tntwars.commands
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.commands.CommandData
 import com.jeroenvdg.minigame_utilities.commands.CommandHandler
+import com.jeroenvdg.minigame_utilities.commands.CommandError
 import com.jeroenvdg.minigame_utilities.commands.builders.SingleCommandBuilder
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
@@ -19,23 +20,24 @@ class SurrenderCommand : CommandHandler() {
     init {
         builder(
             SingleCommandBuilder("surrender") {
+                validator { _, sender ->
+                        if (GameManager.instance.activeGamemode is TestRound || GameManager.instance.activeGamemode is QuadChaos) {
+                            throw CommandError("This gamemode does not support team surrender")
+                        }
+
+                        val player = PlayerManager.instance.get(sender) ?: throw CommandError("You need to be in game!")
+                        if (!player.team.isGameTeam) {
+                            throw CommandError("You cannot use these commands as a spectator")
+                        }
+                    }
                 execute(::surrenderVote)
             }
         )
     }
 
     private fun surrenderVote(data: CommandData, sender: Player) {
-        if (GameManager.instance.activeGamemode is TestRound || GameManager.instance.activeGamemode is QuadChaos) {
-            sender.sendMessage(data.format("This gamemode does not support team surrender"))
-            return
-        }
-
-        val player = PlayerManager.instance.get(sender)
-        val senderTeam = player?.team
-        if (senderTeam == Team.Spectator || senderTeam == Team.Queue || senderTeam == null) {
-            sender.sendMessage(data.format("You are not in game to call a vote"))
-            return
-        }
+        val player = PlayerManager.instance.get(sender) ?: return
+        val senderTeam = player.team
 
         if (GameManager.instance.activeMap.startedTime <= 0) {
             sender.sendMessage(data.format("There is either no game or it already ended"))
