@@ -44,6 +44,10 @@ class Siege : DefenseGameMode(), PVPGameMode {
 
     override val glowingDuration = 15
 
+    private var nextGlowStartTime = -1
+    private var lastPreGlowWarningSec = -1
+    private var lastEndGlowWarningSec = -1
+
     val coreController =
             CoreController(isMatchActive = { isActive }, matchWorldProvider = { matchWorld })
 
@@ -125,12 +129,14 @@ class Siege : DefenseGameMode(), PVPGameMode {
                                     "The ultimate defense target inside the defender base\nThe core &c&lMUST BE MINED BY HAND &7explosions cannot damage the core!"
                     ),
                     GamemodeRuleEntry(
-                        header = "&c&lRespawn Penalties",
-                        description = "&c&lAbandoning the Core: &7Committing suicide &e20+ blocks &7from base while the core is under attack increases respawn time to &e10s\n&c&lCore Friendly-Fire: &7Suicide bombing near the core adds &e+3s &7respawn time, plus &e+3s per teammate killed &7(up to &e15s&7, shared with caught teammates)"
+                            header = "&c&lRespawn Penalties",
+                            description =
+                                    "&c&lAbandoning the Core: &7Committing suicide &e20+ blocks &7from base while the core is under attack increases respawn time to &e10s\n&c&lCore Friendly-Fire: &7Suicide bombing near the core adds &e+3s &7respawn time, plus &e+3s per teammate killed &7(up to &e15s&7, shared with caught teammates)"
                     ),
                     GamemodeRuleEntry(
-                        header = "&6&lLast Stand",
-                        description = "&c&lAttackers &7can trigger Last Stand &7by entering the core room in the final &e10 seconds&7, keeping the match alive until they win or are forced out"
+                            header = "&6&lLast Stand",
+                            description =
+                                    "&c&lAttackers &7can trigger Last Stand &7by entering the core room in the final &e10 seconds&7, keeping the match alive until they win or are forced out"
                     ),
                     GamemodeRuleEntry(
                             header = "&c&lArsenal",
@@ -265,6 +271,9 @@ class Siege : DefenseGameMode(), PVPGameMode {
         this.activeMap = map
         this.matchWorld = world
         isGracePeriodActive = true
+        nextGlowStartTime = -1
+        lastPreGlowWarningSec = -1
+        lastEndGlowWarningSec = -1
         combatSpeedSuppressUntil.clear()
         respawnPenalty.reset()
         lastStand.reset()
@@ -285,6 +294,11 @@ class Siege : DefenseGameMode(), PVPGameMode {
         coreController.setupBossBar(activeSettings)
     }
 
+    private fun computeNextSiegeGlowTime(currentGlowTime: Int): Int {
+        val next = currentGlowTime - glowingInterval
+        return if (next >= 0) next else -1
+    }
+
     override fun onTick() {
         attackerBasePerks()
         defenderBasePerks()
@@ -303,22 +317,65 @@ class Siege : DefenseGameMode(), PVPGameMode {
             coreController.addPlayerToBossBar(user.bukkitPlayer)
         }
 
-        if ((isFirstTick || (timeLeft >= 0 && timeLeft % glowingInterval == 0)) && canGlow) {
-            isFirstTick = false
+        if (canGlow && timeLeft >= 0) {
+            if (isFirstTick || (nextGlowStartTime >= 0 && timeLeft <= nextGlowStartTime)) {
+                val triggerTime = if (isFirstTick) timeLeft else nextGlowStartTime
+                isFirstTick = false
+                lastPreGlowWarningSec = -1
+                lastEndGlowWarningSec = -1
 
-            activePlayers.forEach { user -> applyGlowEffect(user, glowingDuration) }
+                val activeDuration = minOf(glowingDuration, triggerTime)
+                if (activeDuration > 0) {
+                    activePlayers.forEach { user -> applyGlowEffect(user, activeDuration) }
+                    isGlowing = true
+                    glowingUntil = triggerTime - activeDuration
+                } else {
+                    isGlowing = false
+                    glowingUntil = 0
+                }
 
-            isGlowing = true
-            glowingUntil = timeLeft - glowingDuration
+                nextGlowStartTime = computeNextSiegeGlowTime(triggerTime)
 
-            Bukkit.broadcast(
-                    Textial.info.format("&bEverybody is glowing for $glowingDuration seconds!")
-            )
-            Soundial.playAll(Soundial.Bit)
-        }
+                Bukkit.broadcast(
+                        Textial.info.format(
+                                "&bEverybody is glowing for $activeDuration seconds!"
+                        )
+                )
+                Soundial.playAll(Soundial.PlayersGlowing)
+            }
 
-        if (timeLeft <= glowingUntil) {
-            isGlowing = false
+            // 5-second countdown before glow starts
+            if (!isGlowing && nextGlowStartTime >= 0) {
+                val secondsUntilGlow = timeLeft - nextGlowStartTime
+                if (secondsUntilGlow in 1..5 && secondsUntilGlow != lastPreGlowWarningSec) {
+                    lastPreGlowWarningSec = secondsUntilGlow
+                    Bukkit.broadcast(
+                            Textial.info.format(
+                                    "&bGlow &7starts in &e&l${secondsUntilGlow}s&7!"
+                            )
+                    )
+                    Soundial.playAll(Soundial.Countdown)
+                }
+            }
+
+            // 5-second warning before glow ends
+            if (isGlowing) {
+                val secondsRemaining = timeLeft - glowingUntil
+                if (secondsRemaining in 1..5 && secondsRemaining != lastEndGlowWarningSec) {
+                    lastEndGlowWarningSec = secondsRemaining
+                    Bukkit.broadcast(
+                            Textial.info.format(
+                                    "&bGlow &7ends in &e&l${secondsRemaining}s&7!"
+                            )
+                    )
+                    Soundial.playAll(Soundial.Countdown)
+                }
+
+                if (timeLeft <= glowingUntil) {
+                    isGlowing = false
+                    lastEndGlowWarningSec = -1
+                }
+            }
         }
     }
 
@@ -332,6 +389,9 @@ class Siege : DefenseGameMode(), PVPGameMode {
 
     override fun onEnd() {
         isGracePeriodActive = true
+        nextGlowStartTime = -1
+        lastPreGlowWarningSec = -1
+        lastEndGlowWarningSec = -1
         combatSpeedSuppressUntil.clear()
         respawnPenalty.reset()
         lastStand.reset()

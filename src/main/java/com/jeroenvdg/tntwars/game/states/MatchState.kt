@@ -47,6 +47,7 @@ class MatchState : BaseGameState() {
     private val teamLives = hashMapOf<Team, Int>()
     private var bossbar: BossBar? = null
     private var timeLeft = 0
+    private var overtime = 0
     private var debugTickCounter = 0
 
     override fun onActivate() {
@@ -107,6 +108,12 @@ class MatchState : BaseGameState() {
                 gameManager.activeGamemode?.getMatchTime()
                         ?: TNTWars.instance.config.gameConfig.matchTime
 
+        overtime = when {
+            timeLeft <= 15 * 60 -> (2.5 * 60).toInt()
+            timeLeft == 20 * 60 -> 5 * 60
+            else -> 10 * 60
+        }
+        
         startCoroutine { countdownRoutine() }
     }
 
@@ -136,7 +143,7 @@ class MatchState : BaseGameState() {
     }
 
     fun overtime() {
-        timeLeft += 600
+        timeLeft += overtime
     }
 
     private suspend fun countdownRoutine() {
@@ -318,10 +325,16 @@ class MatchState : BaseGameState() {
             5 * 60 -> {
                 Bukkit.broadcast(Textial.info.format("Game ends in &p5&r minutes"))
                 if (!gameManager.hasOvertime) {
+                    val overtimeText = if (overtime % 60 == 0) {
+                        "${overtime / 60}"
+                    } else {
+                        "${overtime / 60.0}"
+                    }
+
                     Bukkit.broadcast(
-                            Textial.info.format(
-                                    "&bNeed more time? You can vote for 10 more minutes by typing &e&l/overtime"
-                            )
+                        Textial.info.format(
+                            "&bNeed more time? You can vote for $overtimeText more minutes by typing &e&l/overtime"
+                        )
                     )
                 }
                 true

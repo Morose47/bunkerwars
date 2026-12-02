@@ -31,6 +31,8 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockPistonExtendEvent
+import org.bukkit.event.block.BlockPistonRetractEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.block.SpongeAbsorbEvent
 import org.bukkit.event.entity.EntityExplodeEvent
@@ -50,6 +52,9 @@ abstract class DefenseGameMode : Gamemode, Listener {
     open var isFirstTick = true
     open var isGlowing = false
     open var glowingUntil = 0
+    private var nextGlowStartTime = -1
+    private var lastPreGlowWarningSec = -1
+    private var lastEndGlowWarningSec = -1
 
     private val wallBufferBlocks = 1.5
     private val tntHalfWidth = 0.49
@@ -60,6 +65,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
 
     private val tntLastLocations = HashMap<UUID, Location>()
     private val driedOnceLocations = HashSet<Location>()
+    private val pendingDryTasks = HashMap<Location, Int>()
 
     private val cartesianFaces =
             arrayOf(
@@ -146,6 +152,9 @@ abstract class DefenseGameMode : Gamemode, Listener {
     override fun onStart(map: TNTWarsMap, world: World) {
         this.activeMap = map
         this.matchWorld = world
+        this.nextGlowStartTime = -1
+        this.lastPreGlowWarningSec = -1
+        this.lastEndGlowWarningSec = -1
 
         buildWallCache()
         val pm = Bukkit.getPluginManager()
@@ -180,8 +189,8 @@ abstract class DefenseGameMode : Gamemode, Listener {
     }
 
     /**
-     * Stops defender TNT at the Blue-facing side of any wall it hits or passes through,
-     * zeroing horizontal velocity on the blocked axis while keeping vertical motion.
+     * Stops defender TNT at the Blue-facing side of any wall it hits or passes through, zeroing
+     * horizontal velocity on the blocked axis while keeping vertical motion.
      */
     private fun stopAtBlueSideOfWall(tnt: TNTPrimed, prevPos: Vector, nextPos: Vector): Boolean {
         for (wallBox in cachedWallBoxes) {
@@ -282,7 +291,8 @@ abstract class DefenseGameMode : Gamemode, Listener {
                 lastSafePos = checkPos.clone()
             }
 
-            // Extra safeguard: if defender TNT ever ends up in attacker territory, snap back to Blue side
+            // Extra safeguard: if defender TNT ever ends up in attacker territory, snap back to
+            // Blue side
             if (!hitWall && isInAttackerTerritory(currentPos)) {
                 stopAtBlueSideOfWall(tnt, prevPos, currentPos)
                 hitWall = true
@@ -293,31 +303,77 @@ abstract class DefenseGameMode : Gamemode, Listener {
         }
     }
 
+    private fun computeNextGlowTime(currentGlowTime: Int): Int {
+        val next = currentGlowTime - glowingInterval
+        return if (next >= 0) next else -1
+    }
+
     override fun onTick() {
         defenderShield()
 
         val timeLeft = GameManager.instance.getTimeLeft()
+        if (!canGlow || timeLeft < 0) return
 
-        if ((isFirstTick || (timeLeft >= 0 && timeLeft % glowingInterval == 0)) && canGlow) {
+        if (isFirstTick || (nextGlowStartTime >= 0 && timeLeft <= nextGlowStartTime)) {
+            val triggerTime = if (isFirstTick) timeLeft else nextGlowStartTime
             isFirstTick = false
+            lastPreGlowWarningSec = -1
+            lastEndGlowWarningSec = -1
 
-            PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user ->
-                applyGlowEffect(user, glowingDuration)
+            val activeDuration = minOf(glowingDuration, triggerTime)
+            if (activeDuration > 0) {
+                PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user ->
+                    applyGlowEffect(user, activeDuration)
+                }
+
+                isGlowing = true
+                glowingUntil = triggerTime - activeDuration
+            } else {
+                isGlowing = false
+                glowingUntil = 0
             }
 
-            isGlowing = true
-            glowingUntil = timeLeft - glowingDuration
+            nextGlowStartTime = computeNextGlowTime(triggerTime)
 
             Bukkit.broadcast(
                     Textial.info.format(
-                            "&9&lThe Defenders &n&bare glowing for $glowingDuration seconds!"
+                            "&9&lThe Defenders &n&bare glowing for $activeDuration seconds!"
                     )
             )
-            Soundial.playAll(Soundial.Bit)
+            Soundial.playAll(Soundial.PlayersGlowing)
         }
 
-        if (timeLeft <= glowingUntil) {
-            isGlowing = false
+        // 5-second countdown before glow starts
+        if (!isGlowing && nextGlowStartTime >= 0) {
+            val secondsUntilGlow = timeLeft - nextGlowStartTime
+            if (secondsUntilGlow in 1..5 && secondsUntilGlow != lastPreGlowWarningSec) {
+                lastPreGlowWarningSec = secondsUntilGlow
+                Bukkit.broadcast(
+                        Textial.info.format(
+                                "&9&lDefender Glow &7starts in &e&l${secondsUntilGlow}s&7!"
+                        )
+                )
+                Soundial.playAll(Soundial.Countdown)
+            }
+        }
+
+        // 5-second warning before glow ends
+        if (isGlowing) {
+            val secondsRemaining = timeLeft - glowingUntil
+            if (secondsRemaining in 1..5 && secondsRemaining != lastEndGlowWarningSec) {
+                lastEndGlowWarningSec = secondsRemaining
+                Bukkit.broadcast(
+                        Textial.info.format(
+                                "&9&lDefender Glow &7ends in &e&l${secondsRemaining}s&7!"
+                        )
+                )
+                Soundial.playAll(Soundial.Countdown)
+            }
+
+            if (timeLeft <= glowingUntil) {
+                isGlowing = false
+                lastEndGlowWarningSec = -1
+            }
         }
     }
 
@@ -354,6 +410,7 @@ abstract class DefenseGameMode : Gamemode, Listener {
 
     override fun onGracePeriodEnd() {
         canGlow = true
+        isFirstTick = true
         onTick()
     }
 
@@ -401,8 +458,55 @@ abstract class DefenseGameMode : Gamemode, Listener {
     fun onSpongeBroken(event: BlockBreakEvent) {
         val type = event.block.type
         if (type == Material.SPONGE || type == Material.WET_SPONGE) {
-            driedOnceLocations.remove(event.block.location.toBlockLocation())
+            val loc = event.block.location.toBlockLocation()
+            cancelDryTask(loc)
+            driedOnceLocations.remove(loc)
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onPistonExtend(event: BlockPistonExtendEvent) {
+        migrateMovingSponges(event.blocks.map { it.location.toBlockLocation() }, event.direction)
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onPistonRetract(event: BlockPistonRetractEvent) {
+        migrateMovingSponges(event.blocks.map { it.location.toBlockLocation() }, event.direction)
+    }
+
+    private fun migrateMovingSponges(oldLocations: List<Location>, direction: BlockFace) {
+        for (oldLoc in oldLocations) {
+            val block = oldLoc.block
+            if (block.type != Material.SPONGE && block.type != Material.WET_SPONGE) continue
+
+            val newLoc =
+                    oldLoc.clone()
+                            .add(
+                                    direction.modX.toDouble(),
+                                    direction.modY.toDouble(),
+                                    direction.modZ.toDouble()
+                            )
+                            .toBlockLocation()
+
+            val wasDriedOnce = driedOnceLocations.remove(oldLoc)
+            if (wasDriedOnce) {
+                driedOnceLocations.add(newLoc)
+            }
+
+            val existingTaskId = pendingDryTasks.remove(oldLoc)
+            if (existingTaskId != null) {
+                Bukkit.getScheduler().cancelTask(existingTaskId)
+                if (!wasDriedOnce) {
+                    scheduleDryOnce(newLoc, 40L)
+                }
+            } else if (block.type == Material.WET_SPONGE && !wasDriedOnce) {
+                scheduleDryOnce(newLoc, 40L)
+            }
+        }
+    }
+
+    private fun cancelDryTask(location: Location) {
+        pendingDryTasks.remove(location)?.let { taskId -> Bukkit.getScheduler().cancelTask(taskId) }
     }
 
     @EventHandler
@@ -424,30 +528,36 @@ abstract class DefenseGameMode : Gamemode, Listener {
         val maxBlocks = 4500
 
         val totalDrained =
-                drainPass(sponge, baseRadius, maxBlocks) +
-                        drainPass(sponge, halfRadius, maxBlocks)
+                drainPass(sponge, baseRadius, maxBlocks) + drainPass(sponge, halfRadius, maxBlocks)
 
         if (totalDrained > 0) {
             val loc = sponge.location.toBlockLocation()
             sponge.setType(Material.WET_SPONGE, true)
 
-            if (loc !in driedOnceLocations) {
+            if (loc !in driedOnceLocations && loc !in pendingDryTasks) {
                 scheduleDryOnce(loc, 40L)
             }
         }
     }
 
     private fun scheduleDryOnce(location: Location, delayTicks: Long) {
-        Bukkit.getScheduler().runTaskLater(
-                TNTWars.instance,
-                Runnable {
-                    val block = location.block
-                    if (block.type == Material.WET_SPONGE && driedOnceLocations.add(location)) {
-                        block.setType(Material.SPONGE, true)
-                    }
-                },
-                delayTicks
-        )
+        cancelDryTask(location)
+        val task =
+                Bukkit.getScheduler()
+                        .runTaskLater(
+                                TNTWars.instance,
+                                Runnable {
+                                    pendingDryTasks.remove(location)
+                                    val block = location.block
+                                    if (block.type == Material.WET_SPONGE &&
+                                                    driedOnceLocations.add(location)
+                                    ) {
+                                        block.setType(Material.SPONGE, true)
+                                    }
+                                },
+                                delayTicks
+                        )
+        pendingDryTasks[location] = task.taskId
     }
 
     private fun drainPass(sponge: Block, maxRadius: Int, maxBlocks: Int): Int {
@@ -540,6 +650,8 @@ abstract class DefenseGameMode : Gamemode, Listener {
         activeMap = null
         tntLastLocations.clear()
         driedOnceLocations.clear()
+        pendingDryTasks.values.forEach { taskId -> Bukkit.getScheduler().cancelTask(taskId) }
+        pendingDryTasks.clear()
     }
 
     override fun onTimeOut() {
