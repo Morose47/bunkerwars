@@ -11,6 +11,7 @@ import com.jeroenvdg.tntwars.managers.mapManager.MapTeamData
 import com.jeroenvdg.tntwars.managers.mapManager.SiegeMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.managers.mapManager.GamemodeMapData
+import com.jeroenvdg.tntwars.managers.mapManager.BWMapData
 import com.sk89q.worldedit.WorldEdit
 import com.sk89q.worldedit.bukkit.BukkitAdapter
 import com.sk89q.worldedit.regions.CuboidRegion
@@ -110,6 +111,20 @@ object GamemodeMapSubcommands {
                     intParam("Radius", true)
                     execute(::changeSpongeRadius)
                 }
+            }
+
+            commandGroup("bunkerwars") {
+                hasMapValidator()
+                validator { data, _ ->
+                    val map = data.getParam<TNTWarsMap>("Map")
+                    if (map.modeData<BWMapData>() == null) {
+                        throw CommandError(
+                            "This map is not configured for the &pBunker Wars&r gamemode!"
+                        )
+                    }
+                }
+
+                subCommand("setMapSurface") { execute(::setMapSurface) }
             }
         }
 
@@ -311,5 +326,14 @@ object GamemodeMapSubcommands {
         map.spongeRadius = radius
         map.saveToConfig()
         sender.sendMessage(data.format("Changed sponge radius to &e$radius blocks"))
+    }
+
+    private fun setMapSurface(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val bw = map.modeData<BWMapData>() ?: throw CommandError("This map is not configured for &pBunker Wars&r!")
+
+        bw.mapSurface = (sender.location.y - 1).toInt()
+        map.saveToConfig()
+        sender.sendMessage(data.format("Map surface is now &py = ${bw.mapSurface}"))
     }
 }

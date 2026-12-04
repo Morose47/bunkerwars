@@ -19,6 +19,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
+import com.jeroenvdg.tntwars.game.gamemodes.BunkerWars.BunkerWars
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -71,13 +72,14 @@ class MatchState : BaseGameState() {
                     }
                 }
 
+        teamLives[Team.Red] = maxLives
+        
         if (gameManager.activeMap.getMapData().gamemodeName == "Bunker Wars") {
-            teamLives[Team.Red] = maxLives * 2
+            teamLives[Team.Blue] = maxLives / 2
         } else {
-            teamLives[Team.Red] = maxLives
+            teamLives[Team.Blue] = maxLives
         }
 
-        teamLives[Team.Blue] = maxLives
 
         if (gameManager.activeGamemode is QuadChaos) {
             teamLives[Team.Red] = maxLives / 2
@@ -518,6 +520,8 @@ class MatchState : BaseGameState() {
                 user.bukkitPlayer,
                 user.team
         )
+
+        (gameManager.activeGamemode as? BunkerWars)?.graceSpeed(user.bukkitPlayer)
     }
 
     private fun handlePlayerLeft(user: TNTWarsPlayer) {
@@ -532,6 +536,7 @@ class MatchState : BaseGameState() {
                 Team.values().count { team -> team.isGameTeam && team.usersInTeam().isNotEmpty() }
 
         if (gameManager.activeGamemode is QuadChaos && user.team.usersInTeam().isEmpty()) {
+            teamLives[user.team] = 0
             QuadChaos.instance?.eliminateAndReassignTeam(user.team, teamLives)
         }
 
@@ -561,6 +566,13 @@ class MatchState : BaseGameState() {
             }
             InfluenceType.setGracePeriod -> {
                 gameManager.activeMap.gracePeriodTicks = (data[0] as Int) * 60 * 20
+                if (gameManager.activeGamemode is BunkerWars) {
+                    val activePlayers = Team.Blue.usersInTeam() + Team.Red.usersInTeam()
+
+                    activePlayers.forEach { user -> 
+                        BunkerWars.instance?.graceSpeed(user.bukkitPlayer)
+                    }
+                }
             }
             else -> {}
         }

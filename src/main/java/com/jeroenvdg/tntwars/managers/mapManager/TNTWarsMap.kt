@@ -46,6 +46,7 @@ class TNTWarsMap(
         modeName.equals("Core Defense") -> CoreDefenseMapData()
         modeName.equals("Siege") -> SiegeMapData()
         modeName.equals("Capture the Flag") -> CTFMapData()
+        modeName.equals("Bunker Wars") -> BWMapData()
         else -> null
     }
 
@@ -127,7 +128,7 @@ class TNTWarsMap(
         activeMode?.save(section, this)
 
         // Clear stale YAML sections from modes that aren't currently active
-        val knownModeKeys = listOf("coreDefense", "siege", "ctf")
+        val knownModeKeys = listOf("coreDefense", "siege", "ctf", "bw")
         for (key in knownModeKeys) {
             if (key != activeMode?.configKey) {
                 section.set(key, null)

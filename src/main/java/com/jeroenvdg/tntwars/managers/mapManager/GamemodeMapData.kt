@@ -257,3 +257,41 @@ class CTFMapData : GamemodeMapData {
         ).appendNewline()
     }
 }
+
+class BWMapData: GamemodeMapData {
+    override val configKey = "bw"
+
+    var mapSurface = 0
+
+    override fun load(section: ConfigurationSection, map: TNTWarsMap) {
+        val bwSection = section.getConfigurationSection(configKey)
+
+        val spawnYs = listOf(Team.Blue)
+            .mapNotNull { map.teams[it]?.spawnLikeList }
+            .flatten()
+            .map { it.y.toInt() }
+
+        if (spawnYs.isNotEmpty()) {
+            val lowestSpawnY = spawnYs.minOrNull() ?: 0
+            mapSurface = lowestSpawnY
+        } else {
+            mapSurface = 0
+        }
+
+        if (bwSection != null) {
+            mapSurface = section.getInt("mapSurface", mapSurface)
+        }
+    }
+
+    override fun save(section: ConfigurationSection, map: TNTWarsMap) {
+        val bwSection = section.getConfigurationSection(configKey) ?: section.createSection(configKey)
+
+        bwSection.set("mapSurface", mapSurface)
+    }
+
+    override fun appendInfo(builder: TextComponent.Builder, data: CommandData) {
+        builder.append(Textial.line).appendNewline()
+        builder.append(data.format("&6&lBunker Wars Details:")).appendNewline()
+        builder.append(data.format("map surface: $mapSurface")).appendNewline()
+    }
+}
