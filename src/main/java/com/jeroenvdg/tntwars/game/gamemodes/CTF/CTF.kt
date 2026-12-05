@@ -23,6 +23,9 @@ import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
+import org.bukkit.boss.BarColor
+import org.bukkit.boss.BarStyle
+import org.bukkit.boss.BossBar
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
@@ -32,6 +35,7 @@ import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockExplodeEvent
 import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.potion.PotionEffect
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.scoreboard.Scoreboard
@@ -67,6 +71,9 @@ class CTF : Gamemode, PVPGameMode {
     // Track which specific flag vector was stolen by which player UUID to restore it precisely on death
     val carrierFlagVectors = HashMap<UUID, BlockVector3>()
 
+    // Track active boss bars per flag carrier UUID
+    val flagBossBars = HashMap<UUID, BossBar>()
+
     // Track total successful captures per team
     val teamCaptures = HashMap<Team, Int>()
 
@@ -93,6 +100,10 @@ class CTF : Gamemode, PVPGameMode {
             description = "Two flags are at the back of each team island\nStop the enemy from getting a flag and returning to their flag post\nKilling the enemy with your flag returns it to your base\nThe enemy who has your flag will be glowing your &e&lTEAM &7color"
         ),
         GamemodeRuleEntry(
+            header = "&fFlag Passing",
+            description = "A flag carrier can pass the flag they are carrying to another teammate who isn't carrying a flag by right clicking them"
+        ),
+        GamemodeRuleEntry(
             header = "&c&lArsenal",
             description = "Both teams will have access to &fStone Swords, Punch I Bow, 16 arrows, 4 golden apples, Knockback II Wooden Spears, and Fishing Rods&7\nGolden Apples and Arrows are replenished on respawn\nArmor points are made to match &f&lIron Armor&7 for increased durability"
         ),
@@ -103,6 +114,46 @@ class CTF : Gamemode, PVPGameMode {
     )
 
     override fun canAccessItem(team: Team?, item: Material): Boolean = item != Material.WOODEN_SPEAR
+
+    private fun getFlagBarColor(flagTeam: Team): BarColor = when (flagTeam) {
+        Team.Red -> BarColor.RED
+        Team.Blue -> BarColor.BLUE
+        else -> BarColor.WHITE
+    }
+
+    private fun setFlagCarrierBossBar(carrier: Player, flagTeam: Team) {
+        removeFlagCarrierBossBar(carrier.uniqueId)
+
+        val title = org.bukkit.ChatColor.translateAlternateColorCodes(
+            '&',
+            "&${flagTeam.primaryColor.char}&l${flagTeam.name} Flag Carrier: &f${carrier.name}"
+        )
+
+        val bossBar = Bukkit.createBossBar(title, getFlagBarColor(flagTeam), BarStyle.SOLID).apply {
+            progress = 1.0
+            isVisible = true
+        }
+
+        val viewers = Team.Blue.usersInTeam() + Team.Red.usersInTeam()
+        viewers.forEach { bossBar.addPlayer(it.bukkitPlayer) }
+
+        flagBossBars[carrier.uniqueId] = bossBar
+    }
+
+    private fun removeFlagCarrierBossBar(carrierUuid: UUID) {
+        flagBossBars.remove(carrierUuid)?.let { bar ->
+            bar.isVisible = false
+            bar.removeAll()
+        }
+    }
+
+    private fun clearFlagBossBars() {
+        flagBossBars.values.forEach { bar ->
+            bar.isVisible = false
+            bar.removeAll()
+        }
+        flagBossBars.clear()
+    }
 
     private fun getOrCreateScoreboardTeam(sb: Scoreboard, team: Team): BukkitTeam {
         val teamName = "CTF_${team.name}"
@@ -168,6 +219,7 @@ class CTF : Gamemode, PVPGameMode {
         flagLocations.clear()
         remainingFlags.clear()
         clearFlagDisplays()
+        clearFlagBossBars()
         teamCaptures.clear()
         totalFlags.clear()
 
@@ -294,6 +346,7 @@ class CTF : Gamemode, PVPGameMode {
             if (region.intersects(player.location)) {
                 flagCarriers.remove(uuid)
                 val capturedVec = carrierFlagVectors.remove(uuid)
+                removeFlagCarrierBossBar(uuid)
                 player.removePotionEffect(PotionEffectType.GLOWING)
                 removePlayerFromScoreboardTeams(player)
 
@@ -380,6 +433,7 @@ class CTF : Gamemode, PVPGameMode {
     override fun onEnd() {
         cleanupScoreboardTeams()
         clearFlagDisplays()
+        clearFlagBossBars()
         flagLocations.clear()
         remainingFlags.clear()
         flagCarriers.clear()
@@ -427,19 +481,21 @@ class CTF : Gamemode, PVPGameMode {
         flagLocations.remove(vec)
         flagDisplays.remove(vec)?.remove()
 
-        flagCarriers[event.player.uniqueId] = flagTeam
-        carrierFlagVectors[event.player.uniqueId] = vec
-        assignPlayerToFlagTeam(event.player, flagTeam)
-        event.player.addPotionEffect(
+        val carryMessage = "&${tntPlayer?.team?.primaryColor?.char}&l${event.player.name} &7stole a &${flagTeam.primaryColor.char}&l${flagTeam.name} &7flag!"
+        carryFlag(event.player, flagTeam, vec, carryMessage)
+    }
+
+    fun carryFlag(player: Player, flagTeam: Team, flagLoc: BlockVector3, message: String) {
+        flagCarriers[player.uniqueId] = flagTeam
+        carrierFlagVectors[player.uniqueId] = flagLoc
+        assignPlayerToFlagTeam(player, flagTeam)
+        setFlagCarrierBossBar(player, flagTeam)
+
+        player.addPotionEffect(
             PotionEffect(PotionEffectType.GLOWING, 999999, 0, false, false, false)
         )
 
-        val player = PlayerManager.instance.get(event.player)
-        Bukkit.broadcast(
-            Textial.info.format(
-                "&${player?.team?.primaryColor?.char}&l${event.player.name} &7stole a &${flagTeam.primaryColor.char}&l${flagTeam.name} &7flag!"
-            )
-        )
+        Bukkit.broadcast(Textial.info.format(message))
         Soundial.playAll(Soundial.TookFlag, 1f)
     }
 
@@ -450,6 +506,7 @@ class CTF : Gamemode, PVPGameMode {
 
         val flagTeam = flagCarriers.remove(player.uniqueId)
         val originalVec = carrierFlagVectors.remove(player.uniqueId)
+        removeFlagCarrierBossBar(player.uniqueId)
 
         if (flagTeam != null && originalVec != null) {
             player.removePotionEffect(PotionEffectType.GLOWING)
@@ -504,6 +561,35 @@ class CTF : Gamemode, PVPGameMode {
         event.blockList().removeIf { block ->
             val vec = BlockVector3.at(block.x, block.y, block.z)
             ctf.flagLocations.containsKey(vec)
+        }
+    }
+
+    @EventHandler
+    fun onFlagPass(event: PlayerInteractEntityEvent) {
+        val player = event.player
+
+        if (flagCarriers[player.uniqueId] == null) return
+
+        val flagCarrier = PlayerManager.instance.get(player) ?: return
+
+        val target = event.rightClicked as? Player ?: return
+
+        val targetPlayer = PlayerManager.instance.get(target) ?: return
+
+        if (targetPlayer.team == flagCarrier.team && flagCarriers[target.uniqueId] != null) {
+            player.sendMessage(Textial.info.format("&${targetPlayer.team.primaryColor.char}&l${target.name} &c&lis already holding a flag!"))
+            return
+        }
+
+        if (targetPlayer.team == flagCarrier.team) {
+            val flagTeam = flagCarriers[player.uniqueId] ?: return
+            val flagPos = carrierFlagVectors[player.uniqueId] ?: return
+            val message = "&${flagCarrier.team.primaryColor.char}&l${player.name} &7passed a &${flagTeam.primaryColor.char}&l${flagTeam.name} &7flag to their teammate &${flagCarrier.team.primaryColor.char}&l${target.name}!"
+            flagCarriers.remove(player.uniqueId)
+            carrierFlagVectors.remove(player.uniqueId)
+            removeFlagCarrierBossBar(player.uniqueId)
+            player.removePotionEffect(PotionEffectType.GLOWING)
+            carryFlag(target, flagTeam, flagPos, message)
         }
     }
 }
