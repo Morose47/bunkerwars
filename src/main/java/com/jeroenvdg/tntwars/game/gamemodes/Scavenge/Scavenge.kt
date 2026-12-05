@@ -7,8 +7,9 @@ import com.jeroenvdg.minigame_utilities.setDisplayName
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Gamemode
-import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.sk89q.worldedit.math.BlockVector3
@@ -33,7 +34,9 @@ import org.bukkit.event.block.BlockExplodeEvent
 import org.bukkit.event.entity.EntityExplodeEvent
 import org.bukkit.event.inventory.InventoryOpenEvent
 import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.ItemStack
+import org.bukkit.persistence.PersistentDataType
 
 class Scavenge : Gamemode, Listener {
     companion object {
@@ -56,31 +59,38 @@ class Scavenge : Gamemode, Listener {
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
     var isFirstTick = true
+    private var lastRestockSecond: Int = -1
 
     val shulkers = HashMap<BlockVector3, ShulkerData>()
 
-    override val rules: List<GamemodeRuleEntry> = listOf(
-        GamemodeRuleEntry(
-            header = "&f&lTeam Objectives",
-            description = "No longer having the item selector, both teams must scavenge for items on their islands to build cannons\nWith limited resources, teams must work together to eliminate the enemy team"
-        ),
-        GamemodeRuleEntry(
-            header = "&f&lShulker Boxes",
-            description = "They are indestructible and carry loot with the color of the box representing it's rarity\n&fWhite &7shulker boxes are &fCommon&7, they have TNT, stone bricks, redstone dust, and redstone torches\n&aLime &7shulker boxes are &aUncommon&7, they have dispensers, water buckets, levers, and redstone repeaters\n&9Blue &7shulker boxes are &9Rare&7, they have fences, regular pistons, stone brick stairs, smooth stone slabs, iron chains, and ladders\n&5Purple &7shulker boxes are &5Epic&7, they have soul sand, slime blocks, sticky pistons, observers, redstone comparators, redstone block and, sponges\n&eYellow &7shulker boxes are &eLegendary&7, they have TNT Minecarts, rails, pre-filled dispensers, and knockback spear"
-        ),
-        GamemodeRuleEntry(
-            header = "&6&lRestock Periods",
-            description = "Every &e2 minutes &7the shulker boxes restock with more items"
-        ),
-        GamemodeRuleEntry(
-            header = "&e&lBlock Changes",
-            description = "&cDispensers no longer come pre-filled&7, you must manually load dispensers with TNT"
-        ),
-        GamemodeRuleEntry(
-            header = "&b&lItem Changes",
-            description = "&cWater Buckets are no longer infinite&7, the data centers are using them so we can't provide you with more water"
-        )
-    )
+    override val rules: List<GamemodeRuleEntry> =
+            listOf(
+                    GamemodeRuleEntry(
+                            header = "&f&lTeam Objectives",
+                            description =
+                                    "No longer having the item selector, both teams must scavenge for items on their islands to build cannons\nWith limited resources, teams must work together to eliminate the enemy team"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&f&lShulker Boxes",
+                            description =
+                                    "They are indestructible and carry loot with the color of the box representing it's rarity\n&fWhite &7shulker boxes are &fCommon&7, they have TNT, stone bricks, redstone dust, and redstone torches\n&aLime &7shulker boxes are &aUncommon&7, they have dispensers, water buckets, levers, and redstone repeaters\n&9Blue &7shulker boxes are &9Rare&7, they have fences, regular pistons, stone brick stairs, smooth stone slabs, iron chains, and ladders\n&5Purple &7shulker boxes are &5Epic&7, they have soul sand, slime blocks, sticky pistons, observers, redstone comparators, redstone block and, sponges\n&eYellow &7shulker boxes are &eLegendary&7, they have TNT Minecarts, rails, pre-filled dispensers, and knockback spear"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&6&lRestock Periods",
+                            description =
+                                    "Every &e2 minutes &7the shulker boxes restock with more items"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&e&lBlock Changes",
+                            description =
+                                    "&cDispensers no longer come pre-filled&7, you must manually load dispensers with TNT"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&b&lItem Changes",
+                            description =
+                                    "&cWater Buckets are no longer infinite&7, the data centers are using them so we can't provide you with more water"
+                    )
+            )
 
     override fun onStart(map: TNTWarsMap, world: World) {
         println("Scavenge initiated! on ${map.worldName}")
@@ -93,6 +103,7 @@ class Scavenge : Gamemode, Listener {
         this.activeMap = map
         this.matchWorld = world
         this.isFirstTick = true
+        this.lastRestockSecond = -1
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
 
@@ -107,10 +118,34 @@ class Scavenge : Gamemode, Listener {
         InventoryOpenEvent.getHandlerList().unregister(this as Listener)
 
         shulkers.clear()
+        lastRestockSecond = -1
         matchWorld = null
         activeMap = null
         if (instance == this) {
             instance = null
+        }
+    }
+
+    private fun fillInventoryRandomSlots(
+            inventory: Inventory,
+            rarity: ShulkerRarity,
+            clearFirst: Boolean
+    ) {
+        if (clearFirst) {
+            inventory.clear()
+        }
+
+        val itemsToInclude = generateLootItemsFor(rarity)
+        val chosenSlots = mutableSetOf<Int>()
+
+        for (item in itemsToInclude) {
+            var slot = Random.nextInt(0, inventory.size)
+            var attempts = 0
+            while (!chosenSlots.add(slot) && attempts < 15) {
+                slot = Random.nextInt(0, inventory.size)
+                attempts++
+            }
+            inventory.setItem(slot, item)
         }
     }
 
@@ -123,35 +158,42 @@ class Scavenge : Gamemode, Listener {
         val timeLeft = GameManager.instance.getTimeLeft()
 
         // Restock every 2 minutes (120 seconds)
-        if (timeLeft > 0 && timeLeft % 120 == 0) {
+        if (timeLeft > 0 && timeLeft % 120 == 0 && timeLeft != lastRestockSecond) {
+            lastRestockSecond = timeLeft
             val currentWorld = matchWorld ?: return
             var restockedAny = false
 
             for ((vec, data) in shulkers) {
-                val block = currentWorld.getBlockAt(vec.x, vec.y, vec.z)
-                val state = block.state as? ShulkerBox ?: continue
-                val inventory = state.inventory
+                if (!currentWorld.isChunkLoaded(vec.x shr 4, vec.z shr 4)) continue
 
-                // Check if the shulker box is completely full (has no empty/air slots)
-                val isFull = inventory.contents.all { it != null && it.type != Material.AIR && it.amount >= it.maxStackSize }
-                if (isFull) {
-                    continue // Skip restocking this box if it's full
+                val block = currentWorld.getBlockAt(vec.x, vec.y, vec.z)
+                val shulker = block.state as? ShulkerBox ?: continue
+                val inv = shulker.snapshotInventory
+
+                val before = inv.contents.map { it?.clone() }
+
+                // If never opened yet, generate initial loot first without clearing anything later
+                if (!data.isPopulated) {
+                    fillInventoryRandomSlots(inv, data.rarity, clearFirst = false)
+                    data.isPopulated = true
                 }
 
-                // Generate fresh loot items for this rarity
+                // Add restock items onto existing stacks and open slots
                 val newLoot = generateLootItemsFor(data.rarity)
+                inv.addItem(*newLoot.toTypedArray())
 
-                // Try adding the restock items to the existing inventory (stacks automatically)
-                // addItem() returns a map of items that didn't fit because the box filled up
-                val leftOvers = inventory.addItem(*newLoot.toTypedArray())
+                val changed = inv.contents.indices.any { idx -> before[idx] != inv.contents[idx] }
 
-                // If anything was successfully added or if it wasn't fully packed, update state
-                state.update(true, true)
-                restockedAny = true
+                if (changed) {
+                    shulker.update(true, false)
+                    restockedAny = true
+                }
             }
 
             if (restockedAny) {
-                Bukkit.broadcast(Textial.info.format("&e&l⚡ Shulker boxes have restocked with fresh loot!"))
+                Bukkit.broadcast(
+                        Textial.info.format("&e&l⚡ Shulker boxes have restocked with fresh loot!")
+                )
             }
         }
     }
@@ -159,6 +201,12 @@ class Scavenge : Gamemode, Listener {
     fun giveMultitool(player: Player) {
         val item =
                 makeItem(Material.NETHERITE_PICKAXE) {
+                    withPersistentData(
+                            GenericItemListener.droppableKey,
+                            PersistentDataType.BOOLEAN,
+                            false
+                    )
+
                     named("&fMultitool")
                     setLore {
                         line("Can be used to quickly break")
@@ -276,27 +324,15 @@ class Scavenge : Gamemode, Listener {
 
         if (data.isPopulated) return
 
-        val inventory = event.inventory
-        val itemsToInclude = generateLootItemsFor(data.rarity)
-        val chosenSlots = mutableSetOf<Int>()
-
-        for (item in itemsToInclude) {
-            var slot = Random.nextInt(0, inventory.size)
-            var attempts = 0
-            while (!chosenSlots.add(slot) && attempts < 15) {
-                slot = Random.nextInt(0, inventory.size)
-                attempts++
-            }
-            inventory.setItem(slot, item)
-        }
-
+        // Populate directly into the opened inventory so players see items immediately
+        fillInventoryRandomSlots(event.inventory, data.rarity, clearFirst = true)
         data.isPopulated = true
 
-        val block = location.block
-        val state = block.state as? ShulkerBox
-        if (state != null) {
-            state.inventory.contents = inventory.contents
-            state.update(true, true)
+        val blockShulker = location.block.state as? ShulkerBox
+        if (blockShulker != null) {
+            blockShulker.inventory.contents =
+                    event.inventory.contents.map { it?.clone() }.toTypedArray()
+            blockShulker.update(true, false)
         }
     }
 
@@ -330,12 +366,13 @@ class Scavenge : Gamemode, Listener {
                             ItemStack(Material.REDSTONE_TORCH, Random.nextInt(8, 25))
                     )
             ShulkerRarity.UNCOMMON -> {
-                val list = mutableListOf(
-                        ItemStack(Material.DISPENSER, Random.nextInt(4, 13)),
-                        ItemStack(Material.WATER_BUCKET, 1),
-                        ItemStack(Material.LEVER, Random.nextInt(4, 13)),
-                        ItemStack(Material.REPEATER, Random.nextInt(4, 13))
-                )
+                val list =
+                        mutableListOf(
+                                ItemStack(Material.DISPENSER, Random.nextInt(4, 13)),
+                                ItemStack(Material.WATER_BUCKET, 1),
+                                ItemStack(Material.LEVER, Random.nextInt(4, 13)),
+                                ItemStack(Material.REPEATER, Random.nextInt(4, 13))
+                        )
                 list
             }
             ShulkerRarity.RARE ->

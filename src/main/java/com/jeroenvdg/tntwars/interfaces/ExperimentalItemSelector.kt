@@ -91,7 +91,10 @@ class ExperimentalItemSelector : IPlayerGUI {
                             item.editMeta { it.addEnchant(Enchantment.WIND_BURST, 3, true) }
                             item.setDisplayName(Textial.deserialize("&x&C&6&3&6&3&6T&x&C&C&4&C&4&CN&x&D&3&6&3&6&3T &x&D&F&8&F&8&FB&x&E&6&A&6&A&6o&x&E&C&B&C&B&Cn&x&F&2&D&2&D&2k&x&F&9&E&9&E&9e&x&F&F&F&F&F&Fr"))
                         } else if (material == Material.WOODEN_SPEAR) {
-                            item.editMeta { it.addEnchant(Enchantment.KNOCKBACK, 1, true) }
+                            item.editMeta { 
+                                it.addEnchant(Enchantment.KNOCKBACK, 1, true) 
+                                it.setUnbreakable(true)
+                            }
                             item.setDisplayName(Textial.deserialize("&cTNT Spear &7(Sneak+Right-Click to adjust knockback)"))
                         } else if (material == Material.TNT_MINECART || material == Material.FURNACE_MINECART) {
                             item.editMeta { it.setMaxStackSize(16) }

@@ -57,6 +57,7 @@ class Siege : DefenseGameMode(), PVPGameMode {
     // Tracks timestamp (ms) until which Speed I is suppressed after PvP combat
     private val combatSpeedSuppressUntil = mutableMapOf<UUID, Long>()
     private val combatSuppressDurationMs = 4000L // 4 seconds after dealing or taking PvP damage
+    private val defendersInAttackerBase = HashSet<UUID>()
 
     private var isGracePeriodActive = true
     private val corePenaltyRadiusSq = 14.0 * 14.0
@@ -238,10 +239,26 @@ class Siege : DefenseGameMode(), PVPGameMode {
         }
 
         defenders.forEach { user ->
-            if (redRegion.intersects(user.bukkitPlayer.location)) {
+            val player = user.bukkitPlayer
+            val isInside = redRegion.intersects(player.location)
+
+            if (isInside) {
                 applyPerk(user, PotionEffectType.WEAKNESS, 2)
+
+                // Only fires on the tick they cross into the region
+                if (defendersInAttackerBase.add(player.uniqueId)) {
+                    player.sendMessage(
+                        Textial.info.format("&c&lWARNING! &7You have entered Attacker territory and are weakened!")
+                    )
+                }
+            } else {
+                defendersInAttackerBase.remove(player.uniqueId)
             }
         }
+
+        // Clean up disconnected or team-switched players
+        val activeDefenderIds = defenders.mapTo(HashSet()) { it.bukkitPlayer.uniqueId }
+        defendersInAttackerBase.retainAll(activeDefenderIds)
     }
 
     fun defenderBasePerks() {
@@ -395,6 +412,7 @@ class Siege : DefenseGameMode(), PVPGameMode {
         combatSpeedSuppressUntil.clear()
         respawnPenalty.reset()
         lastStand.reset()
+        defendersInAttackerBase.clear()
 
         PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { it.respawnTime = null }
         PlayerManager.instance.findUsersInTeam(Team.Red).forEach { it.respawnTime = null }
