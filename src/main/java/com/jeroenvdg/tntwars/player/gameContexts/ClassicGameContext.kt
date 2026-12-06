@@ -13,6 +13,8 @@ import com.jeroenvdg.tntwars.player.states.playerGameStates.PlayerGameRespawning
 import com.jeroenvdg.tntwars.player.states.playerGameStates.PlayerGameStateMachine
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
+import com.jeroenvdg.tntwars.services.discord.IDiscordBridge
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
 
 class ClassicGameContext(private val user: TNTWarsPlayer, private val stateMachine: PlayerGameStateMachine) : IPlayerGameContext {
@@ -38,6 +40,7 @@ class ClassicGameContext(private val user: TNTWarsPlayer, private val stateMachi
         stateMachine.gotoState(PlayerGameRespawningState::class.java)
         Bukkit.broadcast(deathContext.message)
         EventBus.onPlayerDeath.invoke(deathContext)
+        IDiscordBridge.current().announcePlayerKill(deathContext.user.bukkitPlayer, PlainTextComponentSerializer.plainText().serialize(deathContext.message))
     }
 
     override fun onRespawn() {

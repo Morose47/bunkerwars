@@ -373,6 +373,17 @@ class MissileListener : Listener {
             val inEnemyBase = isInEnemyBase(block.location, bTeam)
             val sameOwner = isSameOwner(blastOwner, bOwner)
 
+            // Allow an owner's TNT blocks to chain-detonate,
+            // even inside their own base.
+            // Teammate-triggered explosions retain their existing protection.
+            if (
+                block.type == Material.TNT &&
+                sameOwner &&
+                !treatAsTeammateBlast
+            ) {
+                return false
+            }
+
             val canDestroy =
                 if (treatAsTeammateBlast || !sameOwner) {
                     // Teammates can only destroy stopped missiles in the enemy base.
