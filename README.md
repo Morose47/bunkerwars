@@ -12,7 +12,7 @@ This fork is actively developed and is subject to major changes
 
 - [Setup](#Setup)
 - [Contribute](#Contribute)
-- [Liscence](#Liscence)
+- [License](#License)
 
 ## Setup
 
@@ -25,6 +25,8 @@ Dependencies:
 
 Soft Dependency: (Optional)
 - [Placeholder API](https://placeholderapi.com/)
+- [DiscordSRV](https://modrinth.com/plugin/discordsrv)
+- [LPC](https://modrinth.com/plugin/lpc-free)
 
 To start off, you want to make sure you have the permissions `tntwars.mapmanager`, `tntwars.game` and `tntwars.game.
 admin`
