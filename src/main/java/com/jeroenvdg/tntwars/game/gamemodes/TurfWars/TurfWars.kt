@@ -132,9 +132,9 @@ class TurfWars : Gamemode {
                         val minY = minOf(min.y, max.y).toDouble()
                         val maxY =
                                 if (spawnY != null) {
-                                        maxOf(minY + 0.2, spawnY + 0.2)
+                                        maxOf(minY + 0.05, spawnY + 0.05)
                                 } else {
-                                        maxOf(min.y, max.y).toDouble() + 0.2
+                                        maxOf(min.y, max.y).toDouble() + 0.05
                                 }
 
                         val minZ = minOf(min.z, max.z).toDouble()
