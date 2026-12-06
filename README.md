@@ -6,6 +6,8 @@ This is a modified version of the open source version of the [Cubedcraft](https:
 This is still a W.I.P. version and not made for generic minigame servers. It is designed to take **FULL CONTROL** 
 over the server's players & state. This might change in future versions but for the time being, it will not change.
 
+This fork is actively developed and is subject to major changes
+
 ## Table of Contents
 
 - [Setup](#Setup)
@@ -48,6 +50,6 @@ world and will only show when some kind of error has occurred, but is no issue f
 If you want to contribute, feel free! Take a look at one of the issues or the roadmap or suggest your own features 
 in the issues / discussions!
 
-## Liscence
+## License
 
-The code and repository has been liscenced under GNU GPL 3.0, see the LISCENCE file for details
+The code and repository has been licensed under GNU GPL 3.0, see the LICENSE file for details
