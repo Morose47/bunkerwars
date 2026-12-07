@@ -148,7 +148,8 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
 
         event.isCancelled = true
 
-        val sulfurCube = targetBlock.location.world.spawn(targetBlock.location, SulfurCube::class.java)
+        val spawnLocation = targetBlock.location.add(0.5, 0.0, 0.5)
+        val sulfurCube = spawnLocation.world.spawn(spawnLocation, SulfurCube::class.java)
         sulfurCube.setEquipped(ItemStack(Material.TNT, 1))
 
         sulfurCube.setOwner(player.bukkitPlayer.uniqueId.toString())
@@ -244,10 +245,10 @@ class TNTSpawnListener(val plugin: Plugin) : Listener {
 
         val newLoc =
                 event.block.location.clone().add(0.5, 0.0, 0.5).add(blockState.facing.direction)
-        val entity = newLoc.block.world.spawnEntity(newLoc, EntityType.TNT)
-
-        if (owner != null) entity.setOwner(owner)
-        if (team != null) entity.setTeam(team)
+        val entity = newLoc.block.world.spawn(newLoc, TNTPrimed::class.java) { primed ->
+            if (owner != null) primed.setOwner(owner)
+            if (team != null) primed.setTeam(team)
+        }
     }
 
     private fun handleSandDispense(event: BlockDispenseEvent) {

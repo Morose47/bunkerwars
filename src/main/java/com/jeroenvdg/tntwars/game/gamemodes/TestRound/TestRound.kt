@@ -35,6 +35,8 @@ import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
+import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 
 class TestRound : Gamemode, Listener {
     companion object {
@@ -105,6 +107,7 @@ class TestRound : Gamemode, Listener {
     var isFirstTick = true
     private var listenerRegistered = false
     private val playerTimers = ConcurrentHashMap<UUID, PlayerTimerState>()
+    private val playerFuseTimes = ConcurrentHashMap<UUID, Int>()
     private val blockOwners = ConcurrentHashMap<BlockKey, UUID>()
 
     override val rules: List<GamemodeRuleEntry> = listOf(
@@ -119,6 +122,10 @@ class TestRound : Gamemode, Listener {
         GamemodeRuleEntry(
             header = "&6&lSelf Timer",
             description = "Use &f/testround selfTimer &7to time cannon building from first block placed until TNT is activated."
+        ),
+        GamemodeRuleEntry(
+            header = "&6&lFuse Times",
+            description = "Use &f/testround fuseTime <seconds> &7to change the fuse time of &nyour &r&7TNT\nUse the command without the seconds to reset the fuse time back to normal"
         ),
         GamemodeRuleEntry(
             header = "&6&lSelf Healing",
@@ -189,6 +196,19 @@ class TestRound : Gamemode, Listener {
         }
 
         playerTimers[playerUuid] = PlayerTimerState(phase = TimerPhase.ARMED)
+    }
+
+    fun setFuseTime(playerUuid: UUID, fuseTime: Int) {
+        val player = Bukkit.getPlayer(playerUuid)
+        if (fuseTime <= 0) {
+            playerFuseTimes.remove(playerUuid)
+            player?.sendMessage(Textial.info.format("&eYour TNT fuse time has been reset"))
+            return
+        }
+
+        playerFuseTimes[playerUuid] = fuseTime * 20
+        
+        player?.sendMessage(Textial.info.format("&eYour TNT fuse time has been set to &6${fuseTime}s"))
     }
 
     fun isTimerActive(playerUuid: UUID): Boolean = playerTimers.containsKey(playerUuid)
@@ -273,6 +293,15 @@ class TestRound : Gamemode, Listener {
     @EventHandler
     fun onPlayerQuit(event: PlayerQuitEvent) {
         playerTimers.remove(event.player.uniqueId)
+        playerFuseTimes.remove(event.player.uniqueId)
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    private fun changeFuseTime(event: EntitySpawnEvent) {
+        val entity = event.entity as? TNTPrimed ?: return
+        val ownerUuid = entity.getOwnerAsPlayer()?.uniqueId ?: return
+        val fuseTime = playerFuseTimes[ownerUuid] ?: return
+        entity.fuseTicks = fuseTime
     }
 
     private fun resolveTntOwner(tnt: TNTPrimed): UUID? {

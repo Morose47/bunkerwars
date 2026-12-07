@@ -35,6 +35,10 @@ class TestRoundCommand : CommandHandler() {
                     subCommand("selfTimer") { execute(::startTimer) }
                     subCommand("heal") { execute(::healPlayer) }
                     subCommand("fly") { execute(::toggleFlight) }
+                    subCommand("setFuseTime") {
+                        intParam("Seconds", false, min = 1)
+                        execute(::setFuseTime)
+                    }
                 }
         )
     }
@@ -215,6 +219,17 @@ class TestRoundCommand : CommandHandler() {
             sender.sendMessage(data.format("Flight has been &aenabled"))
         } else {
             sender.sendMessage(data.format("Flight has been &cdisabled"))
+        }
+    }
+
+    private fun setFuseTime(data: CommandData, sender: Player) {
+        val rawParam = data.getParam<Any?>("Seconds")
+        val fuseTime = rawParam as? Int
+
+        if (fuseTime != null) {
+            TestRound.instance?.setFuseTime(sender.uniqueId, fuseTime)
+        } else {
+            TestRound.instance?.setFuseTime(sender.uniqueId, -1)
         }
     }
 }
