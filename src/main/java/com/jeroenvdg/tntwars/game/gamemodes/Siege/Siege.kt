@@ -250,6 +250,7 @@ class Siege : DefenseGameMode(), PVPGameMode {
                     player.sendMessage(
                         Textial.info.format("&c&lWARNING! &7You have entered Attacker territory and are weakened!")
                     )
+                    Soundial.play(player, Soundial.Bass)
                 }
             } else {
                 defendersInAttackerBase.remove(player.uniqueId)

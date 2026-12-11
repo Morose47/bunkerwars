@@ -5,6 +5,7 @@ import com.jeroenvdg.minigame_utilities.commands.CommandData
 import com.jeroenvdg.minigame_utilities.commands.CommandError
 import com.jeroenvdg.minigame_utilities.commands.CommandHandler
 import com.jeroenvdg.minigame_utilities.commands.builders.CommandBuilder
+import com.jeroenvdg.tntwars.commands.parameters.userParam
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
@@ -23,7 +24,9 @@ class TestRoundCommand : CommandHandler() {
                             throw CommandError("This command can only be used in a test round!")
                         }
 
-                        val player = PlayerManager.instance.get(sender) ?: throw CommandError("You need to be in game!")
+                        val player =
+                                PlayerManager.instance.get(sender)
+                                        ?: throw CommandError("You need to be in game!")
                         if (!player.team.isGameTeam) {
                             throw CommandError("You cannot use these commands as a spectator")
                         }
@@ -38,6 +41,10 @@ class TestRoundCommand : CommandHandler() {
                     subCommand("setFuseTime") {
                         intParam("Seconds", false, min = 1)
                         execute(::setFuseTime)
+                    }
+                    subCommand("tp") {
+                        userParam("Player", true)
+                        execute(::tpPlayer)
                     }
                 }
         )
@@ -231,5 +238,11 @@ class TestRoundCommand : CommandHandler() {
         } else {
             TestRound.instance?.setFuseTime(sender.uniqueId, -1)
         }
+    }
+
+    private fun tpPlayer(data: CommandData, sender: Player) {
+        val player = data.getParam<Player>("Player")
+        sender.teleport(player)
+        sender.sendMessage(data.format("You have been teleported to &c${player.name}"))
     }
 }

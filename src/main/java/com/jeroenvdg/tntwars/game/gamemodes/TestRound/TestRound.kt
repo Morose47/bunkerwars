@@ -105,7 +105,6 @@ class TestRound : Gamemode, Listener {
     var matchWorld: World? = null
 
     var isFirstTick = true
-    private var listenerRegistered = false
     private val playerTimers = ConcurrentHashMap<UUID, PlayerTimerState>()
     private val playerFuseTimes = ConcurrentHashMap<UUID, Int>()
     private val blockOwners = ConcurrentHashMap<BlockKey, UUID>()
@@ -130,6 +129,10 @@ class TestRound : Gamemode, Listener {
         GamemodeRuleEntry(
             header = "&6&lSelf Healing",
             description = "Use &f/testround heal &7to heal yourself"
+        ),
+        GamemodeRuleEntry(
+            header = "&6&lTeleporting",
+            description = "Use &f/testround tp <user> &7to teleport to another player"
         ),
         GamemodeRuleEntry(
             header = "&6&lStats",
@@ -162,10 +165,7 @@ class TestRound : Gamemode, Listener {
         playerTimers.clear()
         blockOwners.clear()
 
-        if (!listenerRegistered) {
-            Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
-            listenerRegistered = true
-        }
+        Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
 
         PlayerManager.instance.findUsersInTeam(Team.Queue).forEach { user -> user.team = Team.Red }
         PlayerManager.instance.findUsersInTeam(Team.Blue).forEach { user -> user.team = Team.Red }
@@ -472,10 +472,7 @@ class TestRound : Gamemode, Listener {
     override fun onEnd() {
         playerTimers.clear()
         blockOwners.clear()
-        if (listenerRegistered) {
-            HandlerList.unregisterAll(this)
-            listenerRegistered = false
-        }
+        HandlerList.unregisterAll(this)
 
         matchWorld = null
         activeMap = null
