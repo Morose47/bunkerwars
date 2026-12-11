@@ -12,6 +12,7 @@ import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.managers.PollManager
 import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 
@@ -43,7 +44,7 @@ class TestRoundCommand : CommandHandler() {
                         execute(::setFuseTime)
                     }
                     subCommand("tp") {
-                        userParam("Player", true)
+                        userParam("Player", true, allowAll = false)
                         execute(::tpPlayer)
                     }
                 }
@@ -241,8 +242,8 @@ class TestRoundCommand : CommandHandler() {
     }
 
     private fun tpPlayer(data: CommandData, sender: Player) {
-        val player = data.getParam<Player>("Player")
-        sender.teleport(player)
-        sender.sendMessage(data.format("You have been teleported to &c${player.name}"))
+        val player = data.getParam<TNTWarsPlayer>("Player")
+        sender.teleport(player.bukkitPlayer)
+        sender.sendMessage(data.format("You have been teleported to &c${player.bukkitPlayer.name}"))
     }
 }
