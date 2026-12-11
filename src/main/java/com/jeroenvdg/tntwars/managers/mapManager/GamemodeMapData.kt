@@ -279,7 +279,7 @@ class BWMapData: GamemodeMapData {
         }
 
         if (bwSection != null) {
-            mapSurface = section.getInt("mapSurface", mapSurface)
+            mapSurface = bwSection.getInt("mapSurface", mapSurface)
         }
     }
 
