@@ -34,7 +34,7 @@ class CTF : Gamemode, PVPGameMode {
     override val rules: List<GamemodeRuleEntry> = listOf(
         GamemodeRuleEntry(
             header = "&f&lTeam Objectives",
-            description = "Both teams have to steal the other's flags to win"
+            description = "The team with 4 flags controlled wins"
         ),
         GamemodeRuleEntry(
             header = "&b&lMap Changes",
@@ -42,11 +42,11 @@ class CTF : Gamemode, PVPGameMode {
         ),
         GamemodeRuleEntry(
             header = "&e&lThe Flags",
-            description = "Two flags are at the back of each team island\nStop the enemy from getting a flag and returning to their flag post\nKilling the enemy with your flag returns it to your base\nThe enemy who has your flag will be glowing your &e&lTEAM &7color"
+            description = "Two flags are at the back of each team island\nStop the enemy from getting a flag and returning to their flag post\nKilling the enemy with your flag returns it to your base\nThe enemy who has your flag will be glowing your &e&lTEAM &7color\nYou can recover captured team flags, however you have to bring it back to your team."
         ),
         GamemodeRuleEntry(
             header = "&fFlag Passing",
-            description = "A flag carrier can pass the flag they are carrying to another teammate who isn't carrying a flag by right clicking them"
+            description = "A flag carrier can pass the flag they are carrying to another teammate who isn't carrying a flag by right clicking them\nA flag carrier in bigger games (4+ players) gets slowness I"
         ),
         GamemodeRuleEntry(
             header = "&c&lArsenal",
@@ -80,19 +80,19 @@ class CTF : Gamemode, PVPGameMode {
     }
 
     override fun onTimeOut() {
-        val redCaptures = flagHandler.teamCaptures[Team.Red] ?: 0
-        val blueCaptures = flagHandler.teamCaptures[Team.Blue] ?: 0
+        val redCaptures = flagHandler.getControlledFlagCount(Team.Red) ?: 0
+        val blueCaptures = flagHandler.getControlledFlagCount(Team.Blue) ?: 0
 
         when {
             redCaptures > blueCaptures -> {
                 Bukkit.broadcast(
-                    Textial.bc.format("&c&lRED TEAM &7won on time limit with &c&l$redCaptures &7flags captured!")
+                    Textial.bc.format("&c&lRED TEAM &7won on time limit with &c&l$redCaptures &7flags in their control!")
                 )
                 GameManager.instance.endMatch(MatchEndReason.RedTeamWon)
             }
             blueCaptures > redCaptures -> {
                 Bukkit.broadcast(
-                    Textial.bc.format("&9&lBLUE TEAM &7won on time limit with &9&l$blueCaptures &7flags captured!")
+                    Textial.bc.format("&9&lBLUE TEAM &7won on time limit with &9&l$blueCaptures &7flags in their control!")
                 )
                 GameManager.instance.endMatch(MatchEndReason.BlueTeamWon)
             }
@@ -113,7 +113,7 @@ class CTF : Gamemode, PVPGameMode {
     }
 
     override fun onTick() {
-        flagHandler.checkIfCaptured(activeMap)
+        flagHandler.checkIfCaptured(activeMap, matchWorld)
         flagHandler.refreshCarrierGlow()
     }
 
