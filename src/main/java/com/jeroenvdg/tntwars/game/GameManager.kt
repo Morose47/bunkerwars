@@ -10,6 +10,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense.ArtilleryDefense
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.SkipMap
@@ -302,12 +303,14 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
 
     fun sendQueuedPlayersToTeams() {
         val isTestRound = GameManager.instance.activeGamemode is TestRound
+        val isArtilleryDefense = GameManager.instance.activeGamemode is ArtilleryDefense
         val isQuadChaos = GameManager.instance.activeGamemode is QuadChaos
 
         // Force Red only in TestRound; use survivingTeams in QuadChaos; otherwise default Red/Blue
         val activeTeams =
                 when {
                     isTestRound -> listOf(Team.Red)
+                    isArtilleryDefense -> listOf(Team.Blue)
                     isQuadChaos ->
                         QuadChaos.instance?.survivingTeams
                                 ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
