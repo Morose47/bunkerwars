@@ -1,13 +1,14 @@
 package com.jeroenvdg.tntwars.managers.mapManager
 
 import com.jeroenvdg.minigame_utilities.LocationLike
+import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.minigame_utilities.commands.CommandData
 import com.jeroenvdg.minigame_utilities.getLocationLike
 import com.jeroenvdg.minigame_utilities.setLocationLike
 import com.jeroenvdg.tntwars.game.Team
-import org.bukkit.configuration.ConfigurationSection
-import com.jeroenvdg.minigame_utilities.commands.CommandData
+import kotlin.collections.MutableList
 import net.kyori.adventure.text.TextComponent
-import com.jeroenvdg.minigame_utilities.Textial
+import org.bukkit.configuration.ConfigurationSection
 
 sealed interface GamemodeMapData {
     val configKey: String
@@ -29,10 +30,11 @@ class CoreDefenseMapData : GamemodeMapData {
         val coreSection = section.getConfigurationSection(configKey)
 
         // Base platform Y dynamically on lowest active spawn floor
-        val spawnYs = listOf(Team.Red, Team.Blue)
-            .mapNotNull { map.teams[it]?.spawnLikeList }
-            .flatten()
-            .map { it.y.toInt() }
+        val spawnYs =
+                listOf(Team.Red, Team.Blue)
+                        .mapNotNull { map.teams[it]?.spawnLikeList }
+                        .flatten()
+                        .map { it.y.toInt() }
 
         if (spawnYs.isNotEmpty()) {
             val lowestSpawnY = spawnYs.minOrNull() ?: 45
@@ -57,7 +59,8 @@ class CoreDefenseMapData : GamemodeMapData {
             return
         }
 
-        val coreSection = section.getConfigurationSection(configKey) ?: section.createSection(configKey)
+        val coreSection =
+                section.getConfigurationSection(configKey) ?: section.createSection(configKey)
         coreSection.setLocationLike("blueCore", blueCoreLocation)
         coreSection.setLocationLike("redCore", redCoreLocation)
         coreSection.set("platformMinY", platformMinY)
@@ -75,20 +78,23 @@ class CoreDefenseMapData : GamemodeMapData {
         builder.append(Textial.line).appendNewline()
         builder.append(data.format("&6&lCore Defense Details:")).appendNewline()
         builder.append(
-            data.format(
-                "blue core: ${if (blueCoreCoords == null) "&cUnset" else "&aSet &8(&7$blueCoreCoords&8)"}"
-            )
-        ).appendNewline()
+                        data.format(
+                                "blue core: ${if (blueCoreCoords == null) "&cUnset" else "&aSet &8(&7$blueCoreCoords&8)"}"
+                        )
+                )
+                .appendNewline()
         builder.append(
-            data.format(
-                "red core: ${if (redCoreCoords == null) "&cUnset" else "&aSet &8(&7$redCoreCoords&8)"}"
-            )
-        ).appendNewline()
+                        data.format(
+                                "red core: ${if (redCoreCoords == null) "&cUnset" else "&aSet &8(&7$redCoreCoords&8)"}"
+                        )
+                )
+                .appendNewline()
         builder.append(
-            data.format(
-                "platform boundaries: &bY ${platformMinY} &rto &bY ${platformMaxY}"
-            )
-        ).appendNewline()
+                        data.format(
+                                "platform boundaries: &bY ${platformMinY} &rto &bY ${platformMaxY}"
+                        )
+                )
+                .appendNewline()
     }
 }
 
@@ -111,7 +117,9 @@ class SiegeMapData : GamemodeMapData {
         for (team in map.validTeams) {
             if (!team.isGameTeam) continue
             val teamKey = "siege_${team.name}"
-            val teamSection = siegeSection.getConfigurationSection(teamKey) ?: siegeSection.createSection(teamKey)
+            val teamSection =
+                    siegeSection.getConfigurationSection(teamKey)
+                            ?: siegeSection.createSection(teamKey)
             siegeTeams[team] = MapTeamData().apply { loadFromConfig(teamSection) }
         }
     }
@@ -122,14 +130,17 @@ class SiegeMapData : GamemodeMapData {
             return
         }
 
-        val siegeSection = section.getConfigurationSection(configKey) ?: section.createSection(configKey)
+        val siegeSection =
+                section.getConfigurationSection(configKey) ?: section.createSection(configKey)
         siegeSection.setLocationLike("siegeCore", siegeCoreLocation)
         siegeSection.set("siegeCoreHealth", siegeCoreHealth)
         siegeSection.set("siegeMatchTime", siegeMatchTime)
 
         for ((team, teamData) in siegeTeams) {
             val teamKey = "siege_${team.name}"
-            val teamSection = siegeSection.getConfigurationSection(teamKey) ?: siegeSection.createSection(teamKey)
+            val teamSection =
+                    siegeSection.getConfigurationSection(teamKey)
+                            ?: siegeSection.createSection(teamKey)
             teamData.saveToConfig(teamSection)
         }
     }
@@ -154,20 +165,23 @@ class SiegeMapData : GamemodeMapData {
         builder.append(data.format("map match time: ${siegeMatchTime}")).appendNewline()
         builder.append(data.format("defender core health: ${siegeCoreHealth}")).appendNewline()
         builder.append(
-            data.format(
-                "defender core location: ${if (siegeCoreCoords == null) "&cUnset" else "&a Set &8(&7$siegeCoreCoords&8)"}"
-            )
-        ).appendNewline()
+                        data.format(
+                                "defender core location: ${if (siegeCoreCoords == null) "&cUnset" else "&a Set &8(&7$siegeCoreCoords&8)"}"
+                        )
+                )
+                .appendNewline()
         builder.append(
-            data.format(
-                "defender base: ${if (blueBase == null) "&cUnset" else "&a Set"}"
-            )
-        ).appendNewline()
+                        data.format(
+                                "defender base: ${if (blueBase == null) "&cUnset" else "&a Set"}"
+                        )
+                )
+                .appendNewline()
         builder.append(
-            data.format(
-                "attacker base: ${if (redBase == null) "&cUnset" else "&a Set"}"
-            )
-        ).appendNewline()
+                        data.format(
+                                "attacker base: ${if (redBase == null) "&cUnset" else "&a Set"}"
+                        )
+                )
+                .appendNewline()
     }
 }
 
@@ -185,7 +199,8 @@ class CTFMapData : GamemodeMapData {
         for (team in map.validTeams) {
             if (!team.isGameTeam) continue
             val teamKey = "ctf_${team.name}"
-            val teamSection = ctfSection.getConfigurationSection(teamKey) ?: ctfSection.createSection(teamKey)
+            val teamSection =
+                    ctfSection.getConfigurationSection(teamKey) ?: ctfSection.createSection(teamKey)
 
             ctfFlagPosts[team] = MapTeamData().apply { loadFromConfig(teamSection) }
 
@@ -200,7 +215,8 @@ class CTFMapData : GamemodeMapData {
     }
 
     override fun save(section: ConfigurationSection, map: TNTWarsMap) {
-        val ctfSection = section.getConfigurationSection(configKey) ?: section.createSection(configKey)
+        val ctfSection =
+                section.getConfigurationSection(configKey) ?: section.createSection(configKey)
 
         // Clear stale _Flag_ entries across all teams in ctfSection
         for (key in ctfSection.getKeys(false)) {
@@ -213,16 +229,18 @@ class CTFMapData : GamemodeMapData {
         }
 
         for ((team, flagLocations) in ctfFlags) {
-            val teamSection = ctfSection.getConfigurationSection("ctf_${team.name}")
-                ?: ctfSection.createSection("ctf_${team.name}")
+            val teamSection =
+                    ctfSection.getConfigurationSection("ctf_${team.name}")
+                            ?: ctfSection.createSection("ctf_${team.name}")
             for ((index, flagLocation) in flagLocations.withIndex()) {
                 teamSection.setLocationLike("${team.name}_Flag_$index", flagLocation)
             }
         }
 
         for ((team, postData) in ctfFlagPosts) {
-            val teamSection = ctfSection.getConfigurationSection("ctf_${team.name}")
-                ?: ctfSection.createSection("ctf_${team.name}")
+            val teamSection =
+                    ctfSection.getConfigurationSection("ctf_${team.name}")
+                            ?: ctfSection.createSection("ctf_${team.name}")
             postData.saveToConfig(teamSection)
         }
     }
@@ -245,20 +263,14 @@ class CTFMapData : GamemodeMapData {
         builder.append(data.format("&6&lCTF Details:")).appendNewline()
         builder.append(data.format("blue flags: ${ctfFlags[Team.Blue]?.size ?: 0}")).appendNewline()
         builder.append(data.format("red flags: ${ctfFlags[Team.Red]?.size ?: 0}")).appendNewline()
-        builder.append(
-            data.format(
-                "blue post: ${if (bluePost == null) "&cUnset" else "&a Set"}"
-            )
-        ).appendNewline()
-        builder.append(
-            data.format(
-                "red post: ${if (redPost == null) "&cUnset" else "&a Set"}"
-            )
-        ).appendNewline()
+        builder.append(data.format("blue post: ${if (bluePost == null) "&cUnset" else "&a Set"}"))
+                .appendNewline()
+        builder.append(data.format("red post: ${if (redPost == null) "&cUnset" else "&a Set"}"))
+                .appendNewline()
     }
 }
 
-class BWMapData: GamemodeMapData {
+class BWMapData : GamemodeMapData {
     override val configKey = "bw"
 
     var mapSurface = 0
@@ -266,10 +278,10 @@ class BWMapData: GamemodeMapData {
     override fun load(section: ConfigurationSection, map: TNTWarsMap) {
         val bwSection = section.getConfigurationSection(configKey)
 
-        val spawnYs = listOf(Team.Blue)
-            .mapNotNull { map.teams[it]?.spawnLikeList }
-            .flatten()
-            .map { it.y.toInt() }
+        val spawnYs =
+                listOf(Team.Blue).mapNotNull { map.teams[it]?.spawnLikeList }.flatten().map {
+                    it.y.toInt()
+                }
 
         if (spawnYs.isNotEmpty()) {
             val lowestSpawnY = spawnYs.minOrNull() ?: 0
@@ -284,7 +296,8 @@ class BWMapData: GamemodeMapData {
     }
 
     override fun save(section: ConfigurationSection, map: TNTWarsMap) {
-        val bwSection = section.getConfigurationSection(configKey) ?: section.createSection(configKey)
+        val bwSection =
+                section.getConfigurationSection(configKey) ?: section.createSection(configKey)
 
         bwSection.set("mapSurface", mapSurface)
     }
@@ -293,5 +306,86 @@ class BWMapData: GamemodeMapData {
         builder.append(Textial.line).appendNewline()
         builder.append(data.format("&6&lBunker Wars Details:")).appendNewline()
         builder.append(data.format("map surface: $mapSurface")).appendNewline()
+    }
+}
+
+class ADMapData : GamemodeMapData {
+    override val configKey = "artilleryDefense"
+
+    var trackWaypoints = mutableListOf<LocationLike>()
+    var entrance: LocationLike? = null
+    var exit: LocationLike? = null
+    var upgradeLocation: LocationLike? = null
+
+    override fun load(section: ConfigurationSection, map: TNTWarsMap) {
+        val adSection = section.getConfigurationSection(configKey) ?: return
+
+        entrance = adSection.getLocationLike("entrance")
+        exit = adSection.getLocationLike("exit")
+        upgradeLocation = adSection.getLocationLike("upgradeLocation")
+
+        trackWaypoints.clear()
+        val waypointsSection = adSection.getConfigurationSection("trackWaypoints")
+        if (waypointsSection != null) {
+            waypointsSection
+                    .getKeys(false)
+                    .mapNotNull { key ->
+                        key.toIntOrNull()?.let { idx ->
+                            idx to waypointsSection.getLocationLike(key)
+                        }
+                    }
+                    .sortedBy { (idx, _) -> idx }
+                    .mapNotNull { (_, loc) -> loc }
+                    .let { trackWaypoints.addAll(it) }
+        }
+    }
+
+    override fun save(section: ConfigurationSection, map: TNTWarsMap) {
+        val adSection =
+                section.getConfigurationSection(configKey) ?: section.createSection(configKey)
+
+        adSection.setLocationLike("entrance", entrance)
+        adSection.setLocationLike("exit", exit)
+        adSection.setLocationLike("upgradeLocation", upgradeLocation)
+
+        adSection.set(
+                "trackWaypoints",
+                null
+        ) // clear stale entries if waypoints were removed/reordered
+        val waypointsSection = adSection.createSection("trackWaypoints")
+        trackWaypoints.forEachIndexed { index, point ->
+            waypointsSection.setLocationLike(index.toString(), point)
+        }
+    }
+
+    override fun isReady(map: TNTWarsMap): Boolean {
+        if (entrance == null) return false
+        if (exit == null) return false
+        if (upgradeLocation == null) return false
+        if (trackWaypoints.isEmpty()) return false
+
+        return true
+    }
+
+    override fun appendInfo(builder: TextComponent.Builder, data: CommandData) {
+        val entranceCoords = entrance?.let { "${it.x}, ${it.y}, ${it.z}" }
+        val exitCoords = exit?.let { "${it.x}, ${it.y}, ${it.z}" }
+        val upgradeCoords = upgradeLocation?.let { "${it.x}, ${it.y}, ${it.z}" }
+
+        builder.append(Textial.line).appendNewline()
+        builder.append(data.format("&6&lArtillery Defense Details:")).appendNewline()
+        builder.append(
+                        data.format(
+                                "entrance: ${if (entranceCoords == null) "&cUnset" else "&a Set &8(&7$entranceCoords&8)"}"
+                        )
+                )
+                .appendNewline()
+        builder.append(
+                        data.format(
+                                "exit: ${if (entranceCoords == null) "&cUnset" else "&a Set &8(&7$entranceCoords&8)"}"
+                        )
+                )
+                .appendNewline()
+        builder.append(data.format("track waypoints: ${trackWaypoints.size}"))
     }
 }

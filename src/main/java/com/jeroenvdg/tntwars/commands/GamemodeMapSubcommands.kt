@@ -6,6 +6,7 @@ import com.jeroenvdg.minigame_utilities.commands.builders.CommandBuilder
 import com.jeroenvdg.minigame_utilities.round
 import com.jeroenvdg.tntwars.commands.parameters.teamParam
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.managers.mapManager.ADMapData
 import com.jeroenvdg.tntwars.managers.mapManager.BWMapData
 import com.jeroenvdg.tntwars.managers.mapManager.CTFMapData
 import com.jeroenvdg.tntwars.managers.mapManager.CoreDefenseMapData
@@ -136,6 +137,11 @@ object GamemodeMapSubcommands {
                     }
                 }
 
+                subCommand("setEntrance") { execute(::setAdEntrance) }
+                subCommand("setExit") { execute(::setAdExit) }
+                subCommand("setUpgradeLocation") { execute(::setAdUpgradeLocation) }
+                subCommand("addWaypoint") { execute(::addAdWaypoint) }
+                subCommand("clearWaypoints") { execute(::clearAdWaypoints) }
                 subCommand("addTrack") {
                     enumParam<Material>("Material", true)
                     stringParam("Name", true)
@@ -438,5 +444,97 @@ object GamemodeMapSubcommands {
         sender.sendMessage(
                 data.format("Added &p${cuboids.size}&7 protected track cuboids for &p$name&7.")
         )
+    }
+
+    private fun setAdEntrance(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val ad =
+                map.modeData<ADMapData>()
+                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        ad.entrance = LocationLike(location)
+        map.saveToConfig()
+        val coordinates = "${ad.entrance?.x}, ${ad.entrance?.y}, ${ad.entrance?.z}"
+        sender.sendMessage(
+                data.format("Set entrance location to &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setAdExit(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val ad =
+                map.modeData<ADMapData>()
+                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        ad.exit = LocationLike(location)
+        map.saveToConfig()
+        val coordinates = "${ad.exit?.x}, ${ad.exit?.y}, ${ad.exit?.z}"
+        sender.sendMessage(
+                data.format("Set exit location to &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setAdUpgradeLocation(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val ad =
+                map.modeData<ADMapData>()
+                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        ad.upgradeLocation = LocationLike(location)
+        map.saveToConfig()
+        val coordinates =
+                "${ad.upgradeLocation?.x}, ${ad.upgradeLocation?.y}, ${ad.upgradeLocation?.z}"
+        sender.sendMessage(
+                data.format("Set upgrade location to &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun addAdWaypoint(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val ad =
+                map.modeData<ADMapData>()
+                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        val point = LocationLike(location)
+        ad.trackWaypoints.add(point)
+        map.saveToConfig()
+
+        val coordinates = "${point.x}, ${point.y}, ${point.z}"
+        sender.sendMessage(
+                data.format(
+                        "Added track waypoint &p#${ad.trackWaypoints.size}&7 at &8(&7${coordinates}&8)"
+                )
+        )
+    }
+
+    private fun clearAdWaypoints(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val ad =
+                map.modeData<ADMapData>()
+                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+
+        ad.trackWaypoints.clear()
+        map.saveToConfig()
+        sender.sendMessage(data.format("Cleared all track waypoints for &p${map.name}&7."))
     }
 }
