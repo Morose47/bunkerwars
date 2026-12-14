@@ -14,6 +14,7 @@ import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense.ArtilleryDefense
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
@@ -135,8 +136,14 @@ class TeamSelector : IPlayerGUI {
     }
 
     override fun open(player: Player) {
-        if (GameManager.instance.activeGamemode is TestRound) {
-            selectRedForTestRound(player)
+        val forcedTeam = when (GameManager.instance.activeGamemode) {
+            is TestRound -> Team.Red
+            is ArtilleryDefense -> Team.Blue
+            else -> null
+        }
+
+        if (forcedTeam != null) {
+            selectTeam(player, forcedTeam)
             return
         }
 
@@ -145,39 +152,39 @@ class TeamSelector : IPlayerGUI {
         Soundial.play(player, Soundial.UIOpen)
     }
 
-    private fun selectRedForTestRound(player: Player) {
+    private fun selectTeam(player: Player, team: Team) {
         val user = PlayerManager.instance.get(player) ?: return
-        val role = getRoleName(Team.Red)
+        val role = getRoleName(team)
 
         when (GameManager.instance.teamSelectMode) {
             TeamSelectMode.Queue -> {
                 user.team = Team.Queue
-                teamSelectPreferences[user.identifier] = Team.Red
+                teamSelectPreferences[user.identifier] = team
                 sendQueueJoinedMessage(
                     player,
-                    "&eYou have joined the queue with preference for the &${Team.Red.primaryColor.char}${role} &r&eteam"
+                    "&eYou have joined the queue with preference for the &${team.primaryColor.char}${role} &r&eteam"
                 )
                 Soundial.play(player, Soundial.Success)
             }
             TeamSelectMode.Join -> {
-                if (user.team == Team.Red) {
+                if (user.team == team) {
                     player.sendMessage(Textial.msg.parse("&cYou are already in this team"))
                     Soundial.play(player, Soundial.UIFail)
                     return
                 }
 
                 val actionWord = if (user.team in activeTeams) "switched to the" else "joined the"
-                user.team = Team.Red
+                user.team = team
                 sendQueueJoinedMessage(
                     player,
-                    "&eYou have $actionWord &${Team.Red.primaryColor.char}${role}&e team"
+                    "&eYou have $actionWord &${team.primaryColor.char}${role}&e team"
                 )
                 Soundial.play(player, Soundial.Success)
             }
             TeamSelectMode.None, TeamSelectMode.TempDisable -> {
-                teamSelectPreferences[user.identifier] = Team.Red
+                teamSelectPreferences[user.identifier] = team
                 player.sendMessage(
-                    Textial.info.parse("&eTeam preference set to &${Team.Red.primaryColor.char}${role} &r&eteam")
+                    Textial.info.parse("&eTeam preference set to &${team.primaryColor.char}${role} &r&eteam")
                 )
                 Soundial.play(player, Soundial.Success)
             }

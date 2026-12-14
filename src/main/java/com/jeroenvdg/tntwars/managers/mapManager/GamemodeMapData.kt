@@ -382,10 +382,17 @@ class ADMapData : GamemodeMapData {
                 .appendNewline()
         builder.append(
                         data.format(
-                                "exit: ${if (entranceCoords == null) "&cUnset" else "&a Set &8(&7$entranceCoords&8)"}"
+                                "exit: ${if (exitCoords == null) "&cUnset" else "&a Set &8(&7$exitCoords&8)"}"
                         )
                 )
                 .appendNewline()
-        builder.append(data.format("track waypoints: ${trackWaypoints.size}"))
+
+        builder.append(
+                        data.format(
+                                "exit: ${if (upgradeCoords == null) "&cUnset" else "&a Set &8(&7$upgradeCoords&8)"}"
+                        )
+                )
+                .appendNewline()
+        builder.append(data.format("track waypoints: ${trackWaypoints.size}")).appendNewline()
     }
 }

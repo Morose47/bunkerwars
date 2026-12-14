@@ -31,6 +31,8 @@ enum class Soundial {
     PlayerDeath("entity.player.death"),
     WardenEmerge("entity.warden.emerge"),
     BeaconActivate("block.beacon.activate"),
+    ToastComplete("ui.toast.challenge_complete"),
+    RespawnAnchorDeplete("block.respawn_anchor.deplete"),
 
     Success(Pling),
     Fail(VillagerNo),
@@ -43,6 +45,8 @@ enum class Soundial {
     DiedWithFlag(PlayerDeath),
     LastStand(WardenEmerge),
     PlayersGlowing(BeaconActivate),
+    RoundOver(ToastComplete),
+    LostLife(RespawnAnchorDeplete),
     UIOpen(Harp),
     UIClick(Hat),
     UIFail(VillagerNo);

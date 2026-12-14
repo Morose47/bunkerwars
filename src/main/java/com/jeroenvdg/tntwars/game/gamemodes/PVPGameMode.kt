@@ -99,12 +99,12 @@ interface PVPGameMode {
     }
 
     fun meleeReward(player: Player) {
-    player.sendMessage(
-        Textial.info.format("&aYou have been given an extra golden apple and 4 arrows for this melee kill")
-    )
-    giveRewardItem(player, Material.GOLDEN_APPLE, 1)
-    giveRewardItem(player, Material.ARROW, 4)
-}
+        player.sendMessage(
+            Textial.info.format("&aYou have been given an extra golden apple and 4 arrows for this melee kill")
+        )
+        giveRewardItem(player, Material.GOLDEN_APPLE, 1)
+        giveRewardItem(player, Material.ARROW, 4)
+    }
 
     private fun giveRewardItem(player: Player, material: Material, amount: Int) {
         if (amount <= 0) return
