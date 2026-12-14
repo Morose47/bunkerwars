@@ -79,10 +79,18 @@ class BlockListener : Listener {
 
         if (isProtected) {
             event.isCancelled = true
-            event.player.sendMessage(
-                    Component.text("You cannot break this block during the grace period!")
-                            .color(NamedTextColor.RED)
-            )
+
+            if (map.gracePeriodActive) {
+                event.player.sendMessage(
+                        Component.text("You cannot break this block during the grace period!")
+                                .color(NamedTextColor.RED)
+                )
+            } else {
+                event.player.sendMessage(
+                        Component.text("You cannot break this protected block!")
+                                .color(NamedTextColor.RED)
+                )
+            }
             return
         }
 
@@ -320,6 +328,7 @@ class BlockListener : Listener {
 
         if (isProtected) {
             event.isCancelled = true
+            
             player.sendMessage(
                     Component.text("You cannot ignite TNT during grace period!")
                             .color(NamedTextColor.RED)
