@@ -1,4 +1,4 @@
-package com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense
+package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Textial
 import java.util.UUID
@@ -30,6 +30,7 @@ enum class MobArchetype(
     val hoverHeight: Double = 0.0,           // > 0.0 for flying units hovering above track Y
     val rangedCollateralIntervalTicks: Int = 0, // > 0 if mob fires ranged attacks at players/cannons
     val dodgesExplosions: Boolean = false,   // true for mid/late-game TNT blinkers
+    val explosionImmune: Boolean = false,    // true for mobs that must be fought in PvP/melee/bow
     val splitInto: MobArchetype? = null,
     val splitCount: Int = 0,
     val introDescription: String? = null
@@ -65,7 +66,7 @@ enum class MobArchetype(
                 itemMeta = itemMeta?.apply { isUnbreakable = true }
             }
             entity.equipment?.let { eq ->
-                eq.helmet = helmet
+                eq.setHelmet(helmet)
                 eq.helmetDropChance = 0f
             }
         }
@@ -137,6 +138,40 @@ enum class MobArchetype(
             fireball.setIsIncendiary(false)
         }
     },
+    BREACHER(
+        displayName = "Breacher",
+        entityType = EntityType.VINDICATOR,
+        baseHp = 65.0,
+        baseSpeed = 0.13,
+        leakCost = 6,
+        baseBounty = 30,
+        knockbackResistance = 0.5,
+        explosionImmune = true,
+        introDescription = "Blast-warded vindicators completely immune to TNT—engage them directly in combat!"
+    ) {
+        override fun applyGearAndAppearance(entity: LivingEntity) {
+            val axe = ItemStack(Material.IRON_AXE).apply {
+                itemMeta = itemMeta?.apply { isUnbreakable = true }
+            }
+            val chestplate = ItemStack(Material.IRON_CHESTPLATE).apply {
+                itemMeta = itemMeta?.apply { isUnbreakable = true }
+            }
+            entity.equipment?.let { eq ->
+                eq.setItemInMainHand(axe)
+                eq.itemInMainHandDropChance = 0f
+                eq.setChestplate(chestplate)
+                eq.chestplateDropChance = 0f
+            }
+        }
+
+        override fun onExplosionHit(tdMob: TDMob, route: List<Location>, bypassImmunity: Boolean): Boolean {
+            if (bypassImmunity) return false
+            val loc = tdMob.entity.location.clone().add(0.0, 1.1, 0.0)
+            tdMob.entity.world.spawnParticle(Particle.ENCHANTED_HIT, loc, 12, 0.35, 0.5, 0.35, 0.05)
+            tdMob.entity.world.playSound(loc, Sound.ITEM_SHIELD_BLOCK, 0.8f, 1.2f)
+            return true
+        }
+    },
     SHIFTER(
         displayName = "Shifter",
         entityType = EntityType.ENDERMAN,
@@ -147,26 +182,50 @@ enum class MobArchetype(
         dodgesExplosions = true,
         introDescription = "Phase-shifting stalkers that blink away from incoming TNT blasts!"
     ) {
+        override fun onExplosionHit(tdMob: TDMob, route: List<Location>, bypassImmunity: Boolean): Boolean {
+            if (bypassImmunity) return false
+            return onExplosionDodge(tdMob, route)
+        }
+
         override fun onExplosionDodge(tdMob: TDMob, route: List<Location>): Boolean {
-            if (!dodgesExplosions || tdMob.dodgeCooldownTicks > 0) return false
+            if (!dodgesExplosions || tdMob.dodgeCooldownTicks > 0 || route.isEmpty()) return false
             tdMob.dodgeCooldownTicks = 90 // 4.5s cooldown
 
             val entity = tdMob.entity
-            val targetWp = route.getOrNull(tdMob.pathState.waypointIndex) ?: return true
-            val oldLoc = entity.location.clone()
-            val toNext = targetWp.toVector().subtract(oldLoc.toVector())
-            val dist = toNext.length()
-            if (dist < 0.25) return true
+            val wpIdx = tdMob.pathState.waypointIndex.coerceIn(0, route.lastIndex)
+            val targetWp = route[wpIdx]
+            val prevWp = if (wpIdx > 0) route[wpIdx - 1] else targetWp
 
-            // Clamp blink within current waypoint segment so it never jumps across lanes or walks backward
-            val blinkDist = 2.5.coerceAtMost((dist - 0.5).coerceAtLeast(0.5))
-            val newLoc = oldLoc.clone().add(toNext.normalize().multiply(blinkDist))
-            newLoc.y = oldLoc.y
+            val oldLoc = entity.location.clone()
+            val segVec = targetWp.toVector().subtract(prevWp.toVector()).setY(0.0)
+            val laneDir = if (segVec.lengthSquared() > 1e-4) {
+                segVec.normalize()
+            } else {
+                targetWp.toVector().subtract(oldLoc.toVector()).setY(0.0).let {
+                    if (it.lengthSquared() > 1e-4) it.normalize() else return true
+                }
+            }
+
+            // Blink forward or backward along the current lane segment
+            val directionSign = if (Random.nextBoolean()) 1.0 else -1.0
+            val blinkDistance = Random.nextDouble(2.0, 4.5) * directionSign
+            val candidate = oldLoc.clone().add(laneDir.clone().multiply(blinkDistance))
+            candidate.y = targetWp.y
+
+            // Keep within 10 blocks of the current track waypoint/segment
+            val maxTrackRadiusSq = 10.0 * 10.0
+            val anchor = targetWp.toVector().setY(candidate.y)
+            val offsetFromTrack = candidate.toVector().subtract(anchor)
+            if (offsetFromTrack.lengthSquared() > maxTrackRadiusSq) {
+                candidate.x = anchor.x + offsetFromTrack.normalize().x * 10.0
+                candidate.z = anchor.z + offsetFromTrack.normalize().z * 10.0
+            }
 
             entity.world.spawnParticle(Particle.PORTAL, oldLoc.add(0.0, 1.0, 0.0), 25, 0.4, 0.8, 0.4, 0.1)
             entity.world.playSound(oldLoc, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.1f)
-            entity.teleport(newLoc)
-            entity.world.spawnParticle(Particle.PORTAL, newLoc.clone().add(0.0, 1.0, 0.0), 25, 0.4, 0.8, 0.4, 0.1)
+            entity.teleport(candidate)
+            entity.world.spawnParticle(Particle.PORTAL, candidate.clone().add(0.0, 1.0, 0.0), 25, 0.4, 0.8, 0.4, 0.1)
+
             if (entity is Enderman) {
                 entity.isScreaming = false
             }
@@ -205,6 +264,13 @@ enum class MobArchetype(
     open fun applyGearAndAppearance(entity: LivingEntity) = Unit
 
     open fun performRangedAttack(entity: LivingEntity, target: Player) = Unit
+
+    /**
+     * Handles explosion resistance/reactions (e.g., Breacher blast immunity or Shifter blink).
+     * Returns true if the explosion damage should be cancelled.
+     */
+    open fun onExplosionHit(tdMob: TDMob, route: List<Location>, bypassImmunity: Boolean = false): Boolean =
+        if (!bypassImmunity) onExplosionDodge(tdMob, route) else false
 
     /** Returns true if the explosion damage should be cancelled. */
     open fun onExplosionDodge(tdMob: TDMob, route: List<Location>): Boolean = false
@@ -249,7 +315,7 @@ data class TDMob(
     }
 
     fun qualifiesForMeleeReward(): Boolean {
-        val maxHp = entity.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH)?.value ?: archetype.baseHp
+        val maxHp = entity.getAttribute(Attribute.MAX_HEALTH)?.value ?: archetype.baseHp
         return meleeDamageDealt >= (maxHp * 0.35).coerceAtMost(10.0)
     }
 }

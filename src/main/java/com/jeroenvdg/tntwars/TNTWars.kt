@@ -246,6 +246,7 @@ class TNTWars : JavaPlugin() {
         guiManager.add(ProfileInterface())
         guiManager.add(AchievementsInterface())
         guiManager.add(BoosterInterface())
+        guiManager.add(ADUpgradeInterface())
     }
 
     fun addEventListener(listener: Listener) = server.pluginManager.registerEvents(listener, this)

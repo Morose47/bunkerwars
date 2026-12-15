@@ -1,4 +1,4 @@
-package com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense
+package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Team
@@ -7,9 +7,11 @@ import com.jeroenvdg.tntwars.player.PlayerManager
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.World
+import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Fireball
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
@@ -28,7 +30,7 @@ import org.bukkit.event.entity.EntityTargetLivingEntityEvent
 import org.bukkit.util.Vector
 
 class MobHandler(
-    private val gamemode: ArtilleryDefense,
+    private val gamemode: Bastion,
     private val gearManager: PlayerGearManager,
     private val routeProvider: () -> List<Location>,
     private val worldProvider: () -> World?,
@@ -77,6 +79,18 @@ class MobHandler(
         spawnLoc.y += 1.0
         val spawned = world.spawnEntity(spawnLoc, archetype.entityType) as? LivingEntity ?: return null
         archetype.configureBaseStats(spawned)
+
+        val currentRound = gamemode.roundManager?.currentRound ?: 1
+        val powerMult = RoundSchedule.getPowerMultiplier(archetype, currentRound)
+        if (powerMult > 1.0) {
+            spawned.getAttribute(Attribute.MAX_HEALTH)?.let { attr ->
+                attr.baseValue *= powerMult
+                spawned.health = attr.baseValue
+            }
+            spawned.getAttribute(Attribute.ATTACK_DAMAGE)?.let { attr ->
+                attr.baseValue *= powerMult
+            }
+        }
 
         val clampedIndex = startWaypointIndex.coerceIn(0, route.lastIndex)
         val tdMob = TDMob(spawned.uniqueId, spawned, archetype, clampedIndex)
@@ -210,7 +224,7 @@ class MobHandler(
         val isExplosion = event.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION ||
             event.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
 
-        if (isExplosion && tdMob.archetype.onExplosionDodge(tdMob, routeProvider())) {
+        if (isExplosion && tdMob.archetype.onExplosionHit(tdMob, routeProvider())) {
             event.isCancelled = true
             return
         }
@@ -241,6 +255,11 @@ class MobHandler(
         val tdMob = activeMobs.remove(event.entity.uniqueId) ?: return
         event.drops.clear()
         event.droppedExp = 0
+
+        val bounty = (tdMob.archetype.baseBounty * difficultyProvider().bountyMultiplier)
+            .roundToInt()
+            .coerceAtLeast(1)
+        gamemode.upgradeManager.addGold(bounty)
 
         val killer = event.entity.killer
         if (killer != null && tdMob.qualifiesForMeleeReward()) {

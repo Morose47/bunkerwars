@@ -1,4 +1,4 @@
-package com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense
+package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
@@ -6,9 +6,10 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.managers.mapManager.ADMapData
+import com.jeroenvdg.tntwars.managers.mapManager.BastionMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.World
 import org.bukkit.entity.Player
@@ -19,14 +20,14 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.scheduler.BukkitRunnable
 import org.bukkit.scheduler.BukkitTask
 
-class ArtilleryDefense : Gamemode, Listener {
+class Bastion : Gamemode, Listener {
     companion object {
-        var instance: ArtilleryDefense? = null
+        var instance: Bastion? = null
             private set
     }
 
-    override val id = "Artillery Defense"
-    override val displayName = "§9§lArtillery Defense"
+    override val id = "Bastion"
+    override val displayName = "§9§lBastion"
     override val isActive: Boolean
         get() = instance == this
 
@@ -39,34 +40,51 @@ class ArtilleryDefense : Gamemode, Listener {
         private set
 
     val gearManager = PlayerGearManager()
-    val mobHandler = MobHandler(
-        gamemode = this,
-        gearManager = gearManager,
-        routeProvider = { resolveRoute() },
-        worldProvider = { matchWorld },
-        difficultyProvider = { difficulty }
-    )
+    val upgradeManager = UpgradeManager(this, gearManager)
+
+    val fancyNpcsBridge = FancyUpgradeNpcBridge(this)
+
+    val mobHandler =
+            MobHandler(
+                    gamemode = this,
+                    gearManager = gearManager,
+                    routeProvider = { resolveRoute() },
+                    worldProvider = { matchWorld },
+                    difficultyProvider = { difficulty }
+            )
     var roundManager: RoundManager? = null
         private set
 
     private var fastTickTask: BukkitTask? = null
 
-    override val rules: List<GamemodeRuleEntry> = listOf(
-        GamemodeRuleEntry(
-            header = "&f&lTeams",
-            description = "Everyone is on &9Blue Team &7and has to stop the mobs from getting to the exit"
-        ),
-        GamemodeRuleEntry(
-            header = "&6Mobs",
-            description = "The mobs move along the track towards the exit, if you get near them they will start to attack you, as the rounds progress they will try to break your cannons regardless\nSpecial mobs will be described before the start of the round they appear in"
-        )
-    )
+    override val rules: List<GamemodeRuleEntry> =
+            listOf(
+                    GamemodeRuleEntry(
+                            header = "&f&lTeams",
+                            description =
+                                    "Everyone is on &9Blue Team &7and has to stop the mobs from getting to the exit"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&6Mobs",
+                            description =
+                                    "The mobs move along the track towards the exit, if you get near them they will start to attack you, as the rounds progress they will try to break your cannons regardless\nSpecial mobs will be described before the start of the round they appear in"
+                    )
+            )
 
     override fun getMatchTime(): Int = Int.MAX_VALUE
 
     fun setDifficulty(newDifficulty: HoldoutDifficulty) {
         difficulty = newDifficulty
         lives = newDifficulty.startingLives
+    }
+
+    fun getCurrentDifficulty(): String {
+        return when (difficulty) {
+            HoldoutDifficulty.EASY -> "Easy"
+            HoldoutDifficulty.MEDIUM -> "Normal"
+            HoldoutDifficulty.HARD -> "Hard"
+            else -> "Extreme"
+        }
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
@@ -79,32 +97,43 @@ class ArtilleryDefense : Gamemode, Listener {
         matchWorld = world
         lives = difficulty.startingLives
 
+        Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
+
         gearManager.resetToDefaults()
+        upgradeManager.reset()
         mobHandler.register()
 
-        roundManager = RoundManager(
-            gearManager = gearManager,
-            onSpawnMob = { archetype -> mobHandler.spawnMob(archetype) },
-            onRoundCleared = { _, _ -> },
-            onAllRoundsCleared = {
-                broadcast("&a&lPrototype run complete! &7All test waves defeated with &c$lives &7lives left.")
-            },
-            activeMobCount = { mobHandler.activeMobCount },
-            difficulty = difficulty
-        ).also { it.start() }
+        roundManager =
+                RoundManager(
+                                gearManager = gearManager,
+                                onSpawnMob = { archetype -> mobHandler.spawnMob(archetype) },
+                                onRoundCleared = { _, bonus -> upgradeManager.addGold(bonus) },
+                                onAllRoundsCleared = {
+                                    broadcast(
+                                            "&a&lVictory! &7All waves defeated with &c$lives &7lives left."
+                                    )
+                                },
+                                activeMobCount = { mobHandler.activeMobCount },
+                                difficulty = difficulty
+                        )
+                        .also { it.start() }
 
         syncBlueTeam(giveGear = true)
 
+        map.modeData<BastionMapData>()?.let { mapData -> fancyNpcsBridge.spawn(mapData, world) }
+
         fastTickTask?.cancel()
-        fastTickTask = object : BukkitRunnable() {
-            override fun run() {
-                if (!isActive) {
-                    cancel()
-                    return
-                }
-                onGameTick()
-            }
-        }.runTaskTimer(TNTWars.instance, 1L, 1L)
+        fastTickTask =
+                object : BukkitRunnable() {
+                            override fun run() {
+                                if (!isActive) {
+                                    cancel()
+                                    return
+                                }
+                                onGameTick()
+                            }
+                        }
+                        .runTaskTimer(TNTWars.instance, 1L, 1L)
     }
 
     /** Called every 1 second by the minigame framework */
@@ -128,7 +157,9 @@ class ArtilleryDefense : Gamemode, Listener {
         fastTickTask = null
 
         HandlerList.unregisterAll(this)
+        fancyNpcsBridge.remove()
         mobHandler.unregister()
+        upgradeManager.reset()
 
         roundManager?.stop()
         roundManager = null
@@ -145,7 +176,9 @@ class ArtilleryDefense : Gamemode, Listener {
     fun handleMobLeak(tdMob: TDMob) {
         lives = (lives - tdMob.archetype.leakCost).coerceAtLeast(0)
         Soundial.playAll(Soundial.LostLife, 0.8f)
-        broadcast("&c${tdMob.archetype.displayName} &7reached the exit! &c-${tdMob.archetype.leakCost} &7lives (&c$lives &7remaining)")
+        broadcast(
+                "&c${tdMob.archetype.displayName} &7reached the exit! &c-${tdMob.archetype.leakCost} &7lives (&c$lives &7remaining)"
+        )
 
         if (lives <= 0) {
             broadcast("&4&lDEFEAT! &cThe mobs breached your defenses!")
@@ -159,17 +192,16 @@ class ArtilleryDefense : Gamemode, Listener {
         val user = PlayerManager.instance.get(event.player) ?: return
         user.team = Team.Blue
         gearManager.refreshPlayer(event.player)
+        upgradeManager.applyUpgradesToPlayer(event.player)
     }
 
     private fun resolveRoute(): List<Location> {
         val world = matchWorld ?: return emptyList()
-        val adData = activeMap?.modeData<ADMapData>() ?: return emptyList()
+        val adData = activeMap?.modeData<BastionMapData>() ?: return emptyList()
 
         return buildList {
             adData.entrance?.let { add(Location(world, it.x, it.y, it.z)) }
-            adData.trackWaypoints.forEach { wp ->
-                add(Location(world, wp.x, wp.y, wp.z))
-            }
+            adData.trackWaypoints.forEach { wp -> add(Location(world, wp.x, wp.y, wp.z)) }
             adData.exit?.let { add(Location(world, it.x, it.y, it.z)) }
         }
     }
@@ -183,14 +215,16 @@ class ArtilleryDefense : Gamemode, Listener {
                 user.team = Team.Blue
             }
             if (giveGear) {
-                gearManager.refreshPlayer(user.bukkitPlayer)
+                user.bukkitPlayer?.let { p ->
+                    gearManager.refreshPlayer(p)
+                    upgradeManager.applyUpgradesToPlayer(p)
+                }
             }
         }
     }
 
     private fun onlineBluePlayers(): List<Player> =
-        PlayerManager.instance.findUsersInTeam(Team.Blue)
-            .mapNotNull { it.bukkitPlayer }
+            PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
 
     private fun broadcast(message: String) {
         onlineBluePlayers().forEach { it.sendMessage(Textial.info.format(message)) }

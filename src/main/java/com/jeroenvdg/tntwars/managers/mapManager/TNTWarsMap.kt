@@ -47,7 +47,7 @@ class TNTWarsMap(
         modeName.equals("Siege") -> SiegeMapData()
         modeName.equals("Capture the Flag") -> CTFMapData()
         modeName.equals("Bunker Wars") -> BWMapData()
-        modeName.equals("Artillery Defense") -> ADMapData()
+        modeName.equals("Bastion") -> BastionMapData()
         else -> null
     }
 
@@ -158,7 +158,7 @@ class TNTWarsMap(
     fun isCoreDefense(): Boolean = gamemodeData is CoreDefenseMapData
     fun isSiege(): Boolean = gamemodeData is SiegeMapData
     fun isCTF(): Boolean = gamemodeData is CTFMapData
-    fun isArtilleryDefense(): Boolean = gamemodeData is ADMapData
+    fun isBastion(): Boolean = gamemodeData is BastionMapData
 }
 
 class MapTeamData {

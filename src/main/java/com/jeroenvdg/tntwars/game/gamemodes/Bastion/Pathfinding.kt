@@ -1,4 +1,4 @@
-package com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense
+package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import org.bukkit.Location
 import org.bukkit.entity.LivingEntity

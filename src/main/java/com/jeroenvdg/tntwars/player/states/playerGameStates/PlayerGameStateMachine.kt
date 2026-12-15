@@ -26,6 +26,7 @@ import org.bukkit.persistence.PersistentDataType
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 
 class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
 
@@ -43,6 +44,11 @@ class PlayerGameStateMachine(user: TNTWarsPlayer) : BasePlayerState(user) {
     fun applyArmor() {
         if (GameManager.instance.activeGamemode is PVPGameMode) {
             (GameManager.instance.activeGamemode as? PVPGameMode)?.giveArmor(player)
+            return
+        }
+
+        if (GameManager.instance.activeGamemode is Bastion) {
+            Bastion.instance?.gearManager?.refreshPlayer(player)
             return
         }
 

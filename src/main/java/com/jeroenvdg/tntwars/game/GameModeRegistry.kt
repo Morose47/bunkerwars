@@ -9,7 +9,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.Attrition.Attrition
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
-import com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense.ArtilleryDefense
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 
 object GamemodeRegistry {
     private val registry = mutableMapOf<String, () -> Gamemode>()
@@ -25,7 +25,7 @@ object GamemodeRegistry {
         register("Turf Wars") { TurfWars() }
         register("Scavenge") { Scavenge() }
         register("Capture the Flag") { CTF() }
-        register("Artillery Defense") { ArtilleryDefense() }
+        register("Bastion") { Bastion() }
     }
 
     fun register(id: String, factory: () -> Gamemode) {

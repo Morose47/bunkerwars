@@ -6,7 +6,7 @@ import com.jeroenvdg.minigame_utilities.commands.builders.CommandBuilder
 import com.jeroenvdg.minigame_utilities.round
 import com.jeroenvdg.tntwars.commands.parameters.teamParam
 import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.managers.mapManager.ADMapData
+import com.jeroenvdg.tntwars.managers.mapManager.BastionMapData
 import com.jeroenvdg.tntwars.managers.mapManager.BWMapData
 import com.jeroenvdg.tntwars.managers.mapManager.CTFMapData
 import com.jeroenvdg.tntwars.managers.mapManager.CoreDefenseMapData
@@ -126,13 +126,13 @@ object GamemodeMapSubcommands {
                 subCommand("setMapSurface") { execute(::setMapSurface) }
             }
 
-            commandGroup("artillerydefense") {
+            commandGroup("Bastion") {
                 hasMapValidator()
                 validator { data, _ ->
                     val map = data.getParam<TNTWarsMap>("Map")
-                    if (!map.gamemodeName.equals("Artillery Defense")) {
+                    if (!map.gamemodeName.equals("Bastion")) {
                         throw CommandError(
-                                "This map's gamemode is not a &pArtillery Defense &rgamemode!"
+                                "This map's gamemode is not a &pBastion &rgamemode!"
                         )
                     }
                 }
@@ -449,8 +449,8 @@ object GamemodeMapSubcommands {
     private fun setAdEntrance(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val ad =
-                map.modeData<ADMapData>()
-                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
         val location = getTargetOrStandingBlock(sender)
 
         if (location.world != map.managedWorld.world) {
@@ -468,8 +468,8 @@ object GamemodeMapSubcommands {
     private fun setAdExit(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val ad =
-                map.modeData<ADMapData>()
-                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
         val location = getTargetOrStandingBlock(sender)
 
         if (location.world != map.managedWorld.world) {
@@ -487,8 +487,8 @@ object GamemodeMapSubcommands {
     private fun setAdUpgradeLocation(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val ad =
-                map.modeData<ADMapData>()
-                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
         val location = getTargetOrStandingBlock(sender)
 
         if (location.world != map.managedWorld.world) {
@@ -507,8 +507,8 @@ object GamemodeMapSubcommands {
     private fun addAdWaypoint(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val ad =
-                map.modeData<ADMapData>()
-                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
         val location = getTargetOrStandingBlock(sender)
 
         if (location.world != map.managedWorld.world) {
@@ -530,8 +530,8 @@ object GamemodeMapSubcommands {
     private fun clearAdWaypoints(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val ad =
-                map.modeData<ADMapData>()
-                        ?: throw CommandError("This map is not configured for &pArtillery Defense&r!")
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
 
         ad.trackWaypoints.clear()
         map.saveToConfig()

@@ -8,7 +8,7 @@ import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.CTF.CTF
-import com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense.ArtilleryDefense
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.gameContexts.SpectatorPlayerContext
@@ -34,7 +34,7 @@ class WaitingState : BaseGameState() {
 
         val canStart = when (activeGamemode) {
             is TestRound -> queueSize >= 1
-            is ArtilleryDefense -> queueSize >= 1
+            is Bastion -> queueSize >= 1
             is QuadChaos -> queueSize >= 4
             is CTF -> queueSize == 2 || queueSize >= 4
             else -> queueSize >= 2

@@ -40,6 +40,7 @@ repositories {
     maven { url = uri("https://repo.codemc.io/repository/maven-snapshots/") }
 
     maven { url = uri("https://nexus.scarsz.me/content/groups/public/") }
+    maven { url = uri("https://repo.fancyinnovations.com/releases") }
 }
 
 dependencies {
@@ -56,6 +57,8 @@ dependencies {
     compileOnly("com.discordsrv:discordsrv:1.30.5") {
         isTransitive = false
     }
+
+    compileOnly("de.oliver:FancyNpcs:2.9.2")
 
     compileOnly("org.jetbrains.kotlin:kotlin-stdlib")
 }

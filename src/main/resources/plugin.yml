@@ -5,7 +5,7 @@ description: The Minecraft Bunker Wars Plugin
 main: com.jeroenvdg.tntwars.TNTWars
 api-version: '1.21'
 depend: [FastAsyncWorldEdit]
-softdepend: [PlaceholderAPI, DiscordSRV]
+softdepend: [PlaceholderAPI, DiscordSRV, FancyNpcs]
 commands:
   game:
     description: Admin commands

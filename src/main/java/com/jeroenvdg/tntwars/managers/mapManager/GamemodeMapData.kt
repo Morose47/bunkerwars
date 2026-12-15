@@ -309,8 +309,8 @@ class BWMapData : GamemodeMapData {
     }
 }
 
-class ADMapData : GamemodeMapData {
-    override val configKey = "artilleryDefense"
+class BastionMapData : GamemodeMapData {
+    override val configKey = "Bastion"
 
     var trackWaypoints = mutableListOf<LocationLike>()
     var entrance: LocationLike? = null
@@ -373,7 +373,7 @@ class ADMapData : GamemodeMapData {
         val upgradeCoords = upgradeLocation?.let { "${it.x}, ${it.y}, ${it.z}" }
 
         builder.append(Textial.line).appendNewline()
-        builder.append(data.format("&6&lArtillery Defense Details:")).appendNewline()
+        builder.append(data.format("&6&lBastion Details:")).appendNewline()
         builder.append(
                         data.format(
                                 "entrance: ${if (entranceCoords == null) "&cUnset" else "&a Set &8(&7$entranceCoords&8)"}"

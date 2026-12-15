@@ -1,4 +1,4 @@
-package com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense
+package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.makeItem
@@ -14,6 +14,7 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.persistence.PersistentDataType
+import com.jeroenvdg.tntwars.game.Team
 
 enum class WeaponType {
     SWORD,
@@ -314,5 +315,60 @@ class PlayerGearManager(
     private fun isManagedWeapon(item: ItemStack?): Boolean {
         if (item == null || item.type.isAir) return false
         return item.itemMeta?.persistentDataContainer?.has(gearTagKey, PersistentDataType.BYTE) == true
+    }
+
+    fun getNextWeaponCost(player: Player): Int? {
+        val next = WeaponTier.entries.getOrNull(weaponTier.ordinal + 1) ?: return null
+        return when (next) {
+            WeaponTier.WOOD -> 0
+            WeaponTier.STONE -> 40
+            WeaponTier.IRON -> 85
+            WeaponTier.DIAMOND -> 150
+            WeaponTier.NETHERITE -> 250
+        }
+    }
+
+    fun upgradeWeapon(player: Player) {
+        val next = WeaponTier.entries.getOrNull(weaponTier.ordinal + 1) ?: return
+        val bluePlayers = PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
+        setWeaponTier(next, bluePlayers)
+    }
+
+    fun upgradeArmor(player: Player) {
+        val next = ArmorTier.entries.getOrNull(armorTier.ordinal + 1) ?: return
+        val bluePlayers = PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
+        setArmorTier(next, bluePlayers)
+    }
+
+    fun hasBow(player: Player): Boolean = hasWeapon(WeaponType.BOW)
+
+    fun unlockBow(player: Player) {
+        unlockBowForAll(PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer })
+    }
+
+    fun unlockBowForAll(players: Iterable<Player>) {
+        if (unlockedWeapons.add(WeaponType.BOW)) {
+            players.forEach { p ->
+                refreshWeapons(p)
+                topUpToMinimum(p, Material.ARROW, WAVE_START_ARROW_MIN)
+            }
+        }
+    }
+
+    fun getNextArmorTier(): ArmorTier? =
+        ArmorTier.entries.getOrNull(armorTier.ordinal + 1)
+
+    fun getNextArmorName(player: Player): String? =
+        getNextArmorTier()?.name?.lowercase()?.replaceFirstChar { it.uppercase() }
+
+    fun getNextArmorCost(player: Player): Int? {
+        val next = getNextArmorTier() ?: return null
+        return when (next) {
+            ArmorTier.LEATHER -> 0
+            ArmorTier.COPPER -> 45
+            ArmorTier.IRON -> 95
+            ArmorTier.DIAMOND -> 165
+            ArmorTier.NETHERITE -> 275
+        }
     }
 }

@@ -14,7 +14,7 @@ import com.jeroenvdg.tntwars.game.TeamSelectMode
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
-import com.jeroenvdg.tntwars.game.gamemodes.ArtilleryDefense.ArtilleryDefense
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.services.userIdentifier.UserIdentifier
@@ -138,7 +138,7 @@ class TeamSelector : IPlayerGUI {
     override fun open(player: Player) {
         val forcedTeam = when (GameManager.instance.activeGamemode) {
             is TestRound -> Team.Red
-            is ArtilleryDefense -> Team.Blue
+            is Bastion -> Team.Blue
             else -> null
         }
 
