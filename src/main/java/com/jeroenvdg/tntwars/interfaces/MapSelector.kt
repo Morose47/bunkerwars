@@ -67,6 +67,7 @@ class MapSelector : IPlayerGUI {
             "Turf Wars" to Material.GLASS,
             "Scavenge" to Material.CHEST,
             "Capture the Flag" to Material.RED_BANNER,
+            "Bastion" to Material.SPAWNER,
             "Test Round" to null
         )
 

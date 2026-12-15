@@ -3,7 +3,9 @@ package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.player.PlayerManager
+import com.jeroenvdg.tntwars.game.GameManager
 import kotlin.math.roundToInt
 import org.bukkit.Bukkit
 import org.bukkit.boss.BarColor
@@ -20,7 +22,7 @@ enum class HoldoutDifficulty(
     val spawnIntervalMultiplier: Double = 1.0
 ) {
     EASY("Easy", 200, 40, 1.2, 0.95, 1.1),
-    MEDIUM("Medium", 150, 60, 1.0, 1.0, 1.0),
+    NORMAL("Normal", 150, 60, 1.0, 1.0, 1.0),
     HARD("Hard", 100, 80, 0.85, 1.05, 0.9),
     EXTREME("Extreme", 1, 80, 0.8, 1.08, 0.85)
 }
@@ -39,7 +41,7 @@ class RoundManager(
     private val onRoundCleared: (round: Int, bonus: Int) -> Unit,
     private val onAllRoundsCleared: () -> Unit,
     private val activeMobCount: () -> Int,
-    private val difficulty: HoldoutDifficulty = HoldoutDifficulty.MEDIUM,
+    private val difficulty: HoldoutDifficulty = HoldoutDifficulty.NORMAL,
     private val livesProvider: () -> Int = { Bastion.instance?.lives ?: 0 },
 ) {
     companion object {
@@ -194,6 +196,7 @@ class RoundManager(
                 if (phaseSecondsRemaining > 0) {
                     if (phaseSecondsRemaining <= CHAT_COUNTDOWN_THRESHOLD) {
                         broadcast("&eRound &6${currentRound + 1} &estarts in &c${phaseSecondsRemaining}s&e!")
+                        Soundial.playAll(Soundial.Countdown, 1f)
                     }
                     phaseSecondsRemaining--
                 } else {
@@ -295,6 +298,7 @@ class RoundManager(
             roundTotalSpawns = 0
             updateBossBar()
             broadcast("&6&lVICTORY! &eAll ${RoundSchedule.totalRounds} rounds cleared!")
+            GameManager.instance.endMatch(MatchEndReason.BastionWin)
             onAllRoundsCleared()
         } else {
             enterIntermission(INTERMISSION_SECONDS)

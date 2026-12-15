@@ -4,6 +4,7 @@ import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.minigame_utilities.makeItem
 import com.jeroenvdg.minigame_utilities.toColor
 import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
@@ -14,12 +15,12 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.persistence.PersistentDataType
-import com.jeroenvdg.tntwars.game.Team
 
 enum class WeaponType {
     SWORD,
     AXE,
     BOW,
+    CROSSBOW,
     SHIELD
 }
 
@@ -37,6 +38,7 @@ enum class WeaponTier(
         WeaponType.SWORD -> sword
         WeaponType.AXE -> axe
         WeaponType.BOW -> Material.BOW
+        WeaponType.CROSSBOW -> Material.CROSSBOW
         WeaponType.SHIELD -> Material.SHIELD
     }
 }
@@ -93,7 +95,16 @@ class PlayerGearManager(
     var sharpnessLevel: Int = 0
         private set
 
+    var sweepingEdgeLevel: Int = 0
+        private set
+
     var powerLevel: Int = 0
+        private set
+
+    var piercingLevel: Int = 0
+        private set
+
+    var quickChargeLevel: Int = 0
         private set
 
     var protectionLevel: Int = 0
@@ -107,14 +118,33 @@ class PlayerGearManager(
 
     companion object {
         const val WAVE_START_APPLE_MIN = 2
-        const val WAVE_START_ARROW_MIN = 12
-        const val MAX_APPLE_CAP = 4
-        const val MAX_ARROW_CAP = 24
+        const val WAVE_START_ARROW_MIN = 16
+        const val MELEE_KILL_ARROW_REWARD = 8
+        const val MAX_APPLE_CAP = 16
+        const val MAX_ARROW_CAP = 64
     }
 
     // =========================================================================
     // 🔧 UPGRADE MANAGER HOOKS
     // =========================================================================
+
+    fun getNextWeaponTier(): WeaponTier? =
+        WeaponTier.entries.getOrNull(weaponTier.ordinal + 1)
+
+    fun getNextArmorTier(): ArmorTier? =
+        ArmorTier.entries.getOrNull(armorTier.ordinal + 1)
+
+    fun upgradeWeapon() {
+        val next = getNextWeaponTier() ?: return
+        val bluePlayers = PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
+        setWeaponTier(next, bluePlayers)
+    }
+
+    fun upgradeArmor() {
+        val next = getNextArmorTier() ?: return
+        val bluePlayers = PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
+        setArmorTier(next, bluePlayers)
+    }
 
     fun setWeaponTier(tier: WeaponTier, players: Iterable<Player>? = null) {
         weaponTier = tier
@@ -140,13 +170,56 @@ class PlayerGearManager(
 
     fun hasWeapon(type: WeaponType): Boolean = type in unlockedWeapons
 
+    fun hasBow(): Boolean = hasWeapon(WeaponType.BOW)
+
+    fun hasCrossbow(): Boolean = hasWeapon(WeaponType.CROSSBOW)
+
+    fun hasRangedWeapon(): Boolean = hasWeapon(WeaponType.BOW) || hasWeapon(WeaponType.CROSSBOW)
+
+    fun hasAxe(): Boolean = hasWeapon(WeaponType.AXE)
+
+    fun hasShield(): Boolean = hasWeapon(WeaponType.SHIELD)
+
+    fun unlockBowForAll(players: Iterable<Player>) {
+        if (unlockedWeapons.add(WeaponType.BOW)) {
+            players.forEach { p ->
+                refreshWeapons(p)
+                topUpToMinimum(p, Material.ARROW, WAVE_START_ARROW_MIN)
+            }
+        }
+    }
+
+    fun unlockCrossbowForAll(players: Iterable<Player>) {
+        if (unlockedWeapons.add(WeaponType.CROSSBOW)) {
+            players.forEach { p ->
+                refreshWeapons(p)
+                topUpToMinimum(p, Material.ARROW, WAVE_START_ARROW_MIN)
+            }
+        }
+    }
+
     fun setSharpnessLevel(level: Int, players: Iterable<Player>? = null) {
         sharpnessLevel = level.coerceAtLeast(0)
         players?.forEach(::refreshWeapons)
     }
 
+    fun setSweepingEdgeLevel(level: Int, players: Iterable<Player>? = null) {
+        sweepingEdgeLevel = level.coerceAtLeast(0)
+        players?.forEach(::refreshWeapons)
+    }
+
     fun setPowerLevel(level: Int, players: Iterable<Player>? = null) {
         powerLevel = level.coerceAtLeast(0)
+        players?.forEach(::refreshWeapons)
+    }
+
+    fun setPiercingLevel(level: Int, players: Iterable<Player>? = null) {
+        piercingLevel = level.coerceAtLeast(0)
+        players?.forEach(::refreshWeapons)
+    }
+
+    fun setQuickChargeLevel(level: Int, players: Iterable<Player>? = null) {
+        quickChargeLevel = level.coerceAtLeast(0)
         players?.forEach(::refreshWeapons)
     }
 
@@ -159,7 +232,10 @@ class PlayerGearManager(
         weaponTier = WeaponTier.WOOD
         armorTier = ArmorTier.LEATHER
         sharpnessLevel = 0
+        sweepingEdgeLevel = 0
         powerLevel = 0
+        piercingLevel = 0
+        quickChargeLevel = 0
         protectionLevel = 0
         unlockedWeapons.clear()
         unlockedWeapons.add(WeaponType.SWORD)
@@ -177,7 +253,7 @@ class PlayerGearManager(
 
     fun topUpWaveConsumables(player: Player) {
         topUpToMinimum(player, Material.GOLDEN_APPLE, WAVE_START_APPLE_MIN)
-        if (hasWeapon(WeaponType.BOW)) {
+        if (hasRangedWeapon()) {
             topUpToMinimum(player, Material.ARROW, WAVE_START_ARROW_MIN)
         }
     }
@@ -224,7 +300,15 @@ class PlayerGearManager(
             unbreakable()
 
             when (type) {
-                WeaponType.SWORD, WeaponType.AXE -> {
+                WeaponType.SWORD -> {
+                    if (sharpnessLevel > 0) {
+                        enchant(Enchantment.SHARPNESS, sharpnessLevel)
+                    }
+                    if (sweepingEdgeLevel > 0) {
+                        enchant(Enchantment.SWEEPING_EDGE, sweepingEdgeLevel)
+                    }
+                }
+                WeaponType.AXE -> {
                     if (sharpnessLevel > 0) {
                         enchant(Enchantment.SHARPNESS, sharpnessLevel)
                     }
@@ -233,6 +317,14 @@ class PlayerGearManager(
                     enchant(Enchantment.PUNCH, 1)
                     if (powerLevel > 0) {
                         enchant(Enchantment.POWER, powerLevel)
+                    }
+                }
+                WeaponType.CROSSBOW -> {
+                    if (piercingLevel > 0) {
+                        enchant(Enchantment.PIERCING, piercingLevel)
+                    }
+                    if (quickChargeLevel > 0) {
+                        enchant(Enchantment.QUICK_CHARGE, quickChargeLevel)
                     }
                 }
                 WeaponType.SHIELD -> Unit
@@ -244,8 +336,8 @@ class PlayerGearManager(
         if (!qualifiedForReward) return
 
         val gaveApple = giveCappedItem(player, Material.GOLDEN_APPLE, amount = 1, maxCap = MAX_APPLE_CAP)
-        val gaveArrows = if (hasWeapon(WeaponType.BOW)) {
-            giveCappedItem(player, Material.ARROW, amount = 4, maxCap = MAX_ARROW_CAP)
+        val gaveArrows = if (hasRangedWeapon()) {
+            giveCappedItem(player, Material.ARROW, amount = MELEE_KILL_ARROW_REWARD, maxCap = MAX_ARROW_CAP)
         } else {
             false
         }
@@ -253,7 +345,7 @@ class PlayerGearManager(
         if (gaveApple || gaveArrows) {
             val rewardText = listOfNotNull(
                 if (gaveApple) "&e+1 Golden Apple" else null,
-                if (gaveArrows) "&f+4 Arrows" else null
+                if (gaveArrows) "&f+${MELEE_KILL_ARROW_REWARD} Arrows" else null
             ).joinToString(" &7and ")
             player.sendMessage(Textial.info.format("&aMelee Kill Reward: $rewardText"))
         }
@@ -262,7 +354,7 @@ class PlayerGearManager(
     private fun topUpToMinimum(player: Player, material: Material, minAmount: Int) {
         val current = countItem(player, material)
         if (current < minAmount) {
-            player.inventory.addItem(ItemStack(material, minAmount - current))
+            giveRewardItem(player, material, minAmount - current)
         }
     }
 
@@ -271,8 +363,28 @@ class PlayerGearManager(
         if (current >= maxCap) return false
 
         val toAdd = (maxCap - current).coerceAtMost(amount)
-        player.inventory.addItem(ItemStack(material, toAdd))
+        giveRewardItem(player, material, toAdd)
         return true
+    }
+
+    private fun giveRewardItem(player: Player, material: Material, amount: Int) {
+        if (amount <= 0) return
+
+        val offHand = player.inventory.itemInOffHand
+        if (offHand.type == material) {
+            val spaceInOffHand = (offHand.maxStackSize - offHand.amount).coerceAtLeast(0)
+            val toAddOffHand = minOf(amount, spaceInOffHand)
+            if (toAddOffHand > 0) {
+                offHand.amount += toAddOffHand
+                player.inventory.setItemInOffHand(offHand)
+            }
+            val remainder = amount - toAddOffHand
+            if (remainder > 0) {
+                player.inventory.addItem(ItemStack(material, remainder))
+            }
+        } else {
+            player.inventory.addItem(ItemStack(material, amount))
+        }
     }
 
     private fun countItem(player: Player, material: Material): Int {
@@ -315,60 +427,5 @@ class PlayerGearManager(
     private fun isManagedWeapon(item: ItemStack?): Boolean {
         if (item == null || item.type.isAir) return false
         return item.itemMeta?.persistentDataContainer?.has(gearTagKey, PersistentDataType.BYTE) == true
-    }
-
-    fun getNextWeaponCost(player: Player): Int? {
-        val next = WeaponTier.entries.getOrNull(weaponTier.ordinal + 1) ?: return null
-        return when (next) {
-            WeaponTier.WOOD -> 0
-            WeaponTier.STONE -> 40
-            WeaponTier.IRON -> 85
-            WeaponTier.DIAMOND -> 150
-            WeaponTier.NETHERITE -> 250
-        }
-    }
-
-    fun upgradeWeapon(player: Player) {
-        val next = WeaponTier.entries.getOrNull(weaponTier.ordinal + 1) ?: return
-        val bluePlayers = PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
-        setWeaponTier(next, bluePlayers)
-    }
-
-    fun upgradeArmor(player: Player) {
-        val next = ArmorTier.entries.getOrNull(armorTier.ordinal + 1) ?: return
-        val bluePlayers = PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
-        setArmorTier(next, bluePlayers)
-    }
-
-    fun hasBow(player: Player): Boolean = hasWeapon(WeaponType.BOW)
-
-    fun unlockBow(player: Player) {
-        unlockBowForAll(PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer })
-    }
-
-    fun unlockBowForAll(players: Iterable<Player>) {
-        if (unlockedWeapons.add(WeaponType.BOW)) {
-            players.forEach { p ->
-                refreshWeapons(p)
-                topUpToMinimum(p, Material.ARROW, WAVE_START_ARROW_MIN)
-            }
-        }
-    }
-
-    fun getNextArmorTier(): ArmorTier? =
-        ArmorTier.entries.getOrNull(armorTier.ordinal + 1)
-
-    fun getNextArmorName(player: Player): String? =
-        getNextArmorTier()?.name?.lowercase()?.replaceFirstChar { it.uppercase() }
-
-    fun getNextArmorCost(player: Player): Int? {
-        val next = getNextArmorTier() ?: return null
-        return when (next) {
-            ArmorTier.LEATHER -> 0
-            ArmorTier.COPPER -> 45
-            ArmorTier.IRON -> 95
-            ArmorTier.DIAMOND -> 165
-            ArmorTier.NETHERITE -> 275
-        }
     }
 }

@@ -6,6 +6,8 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.managers.mapManager.BastionMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -34,9 +36,9 @@ class Bastion : Gamemode, Listener {
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
 
-    var difficulty: HoldoutDifficulty = HoldoutDifficulty.MEDIUM
+    var difficulty: HoldoutDifficulty = HoldoutDifficulty.NORMAL
         private set
-    var lives: Int = HoldoutDifficulty.MEDIUM.startingLives
+    var lives: Int = HoldoutDifficulty.NORMAL.startingLives
         private set
 
     val gearManager = PlayerGearManager()
@@ -81,7 +83,7 @@ class Bastion : Gamemode, Listener {
     fun getCurrentDifficulty(): String {
         return when (difficulty) {
             HoldoutDifficulty.EASY -> "Easy"
-            HoldoutDifficulty.MEDIUM -> "Normal"
+            HoldoutDifficulty.NORMAL -> "Normal"
             HoldoutDifficulty.HARD -> "Hard"
             else -> "Extreme"
         }
@@ -183,6 +185,7 @@ class Bastion : Gamemode, Listener {
         if (lives <= 0) {
             broadcast("&4&lDEFEAT! &cThe mobs breached your defenses!")
             roundManager?.stop()
+            GameManager.instance.endMatch(MatchEndReason.BastionLose)
         }
     }
 

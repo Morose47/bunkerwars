@@ -43,12 +43,18 @@ class PlayerDeathHelper {
         val lastDamagedIsByTeam =
             lastDamagedUser != null && lastDamagedUser.team == user.team
 
+        val lastDamagingMob = behaviour.lastDamagingMobArchetype.value
+
         val myName = Textial.msg.parse("&${user.team.primaryColor.char}${player.name}")
         val enemyName: TextComponent =
             if (lastDamagedUser != null)
                 Textial.msg.parse(
                     "&${lastDamagedUser.team.primaryColor.char}${lastDamagedPlayer!!.name}"
                 )
+            else Component.text("")
+        val mobName: TextComponent =
+            if (lastDamagingMob != null)
+                Component.text(lastDamagingMob.displayName).color(Textial.Red.color)
             else Component.text("")
 
         when {
@@ -112,6 +118,25 @@ class PlayerDeathHelper {
                     user,
                     msg,
                     lastDamagedUser
+                )
+            }
+            lastDamagedIsPointedDripstone && lastDamagingMob != null -> {
+                val msg =
+                    Component.text()
+                        .append(myName)
+                        .append(
+                            Component.text(
+                                " was impaled by dripstone while fighting a "
+                            )
+                                .color(Textial.Gray.color)
+                        )
+                        .append(mobName)
+                        .build()
+                return PlayerDeathContext(
+                    DeathReason.PointedDripstone,
+                    user,
+                    msg,
+                    null
                 )
             }
             lastDamagedIsPointedDripstone && lastDamageIsSelf -> {
@@ -209,6 +234,20 @@ class PlayerDeathHelper {
                     lastDamagedUser
                 )
             }
+            lastDamagedIsVoid && lastDamagingMob != null -> {
+                val msg =
+                    Component.text()
+                        .append(myName)
+                        .append(
+                            Component.text(
+                                " was knocked into the void by a "
+                            )
+                                .color(Textial.Gray.color)
+                        )
+                        .append(mobName)
+                        .build()
+                return PlayerDeathContext(DeathReason.Void, user, msg, null)
+            }
             lastDamagedIsVoid && lastDamageIsSelf -> {
                 val msg =
                     Component.text()
@@ -291,6 +330,20 @@ class PlayerDeathHelper {
                     msg,
                     lastDamagedUser
                 )
+            }
+            lastDamagedIsFall && lastDamagingMob != null -> {
+                val msg =
+                    Component.text()
+                        .append(myName)
+                        .append(
+                            Component.text(
+                                " hit the ground hard thanks to a "
+                            )
+                                .color(Textial.Gray.color)
+                        )
+                        .append(mobName)
+                        .build()
+                return PlayerDeathContext(DeathReason.Fall, user, msg, null)
             }
             lastDamagedIsFall && lastDamageIsSelf -> {
                 val msg =
@@ -435,6 +488,23 @@ class PlayerDeathHelper {
                 )
             }
 
+            // --- BASTION MOB KILLS ---
+            lastDamagingMob != null -> {
+                val actionText =
+                    if (isTNTKill) " was blown up by a "
+                    else " was slain by a "
+                val msg =
+                    Component.text()
+                        .append(myName)
+                        .append(
+                            Component.text(actionText)
+                                .color(Textial.Gray.color)
+                        )
+                        .append(mobName)
+                        .build()
+                return PlayerDeathContext(DeathReason.Mob, user, msg, null)
+            }
+
             // --- SELF / CANNON DEATHS ---
             lastDamageIsSelf -> {
                 val msg =
@@ -481,6 +551,7 @@ enum class DeathReason {
     Killed,
     Melee,
     Bow,
+    Mob,
     Void,
     Fall,
     PointedDripstone,

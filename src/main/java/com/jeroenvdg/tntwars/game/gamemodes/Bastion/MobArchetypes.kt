@@ -21,9 +21,10 @@ enum class MobArchetype(
     val displayName: String,
     val entityType: EntityType,
     val baseHp: Double,
-    val baseSpeed: Double,       // blocks per tick (e.g., 0.12 = ~2.4 blocks/sec)
+    val baseSpeed: Double,       // blocks per tick (e.g., 0.22 = ~4.4 blocks/sec)
     val leakCost: Int,
     val baseBounty: Int,
+    val aggroRadius: Double = 5.5,
     val knockbackResistance: Double = 0.0,
     val breaksCannons: Boolean = false,
     val isChargedCreeper: Boolean = false,
@@ -38,25 +39,26 @@ enum class MobArchetype(
     GRUNT(
         displayName = "Grunt",
         entityType = EntityType.HUSK,
-        baseHp = 20.0,
-        baseSpeed = 0.11,
+        baseHp = 40.0,
+        baseSpeed = 0.165,
         leakCost = 1,
         baseBounty = 5
     ),
     SWARMER(
         displayName = "Swarmer",
         entityType = EntityType.SILVERFISH,
-        baseHp = 8.0,
-        baseSpeed = 0.15,
+        baseHp = 16.0,
+        baseSpeed = 0.225,
         leakCost = 1,
         baseBounty = 3,
-        introDescription = "Fast, fragile swarms that rush the track in tight packs."
+        aggroRadius = 20.0,
+        introDescription = "Fast, fragile swarms that rush players from afar in tight packs."
     ),
     SPRINTER(
         displayName = "Sprinter",
         entityType = EntityType.STRAY,
-        baseHp = 16.0,
-        baseSpeed = 0.19,
+        baseHp = 32.0,
+        baseSpeed = 0.285,
         leakCost = 2,
         baseBounty = 8,
         introDescription = "High-speed runners that slip past slow cannon volleys."
@@ -74,8 +76,8 @@ enum class MobArchetype(
     BRUTE(
         displayName = "Brute",
         entityType = EntityType.RAVAGER,
-        baseHp = 120.0,
-        baseSpeed = 0.075,
+        baseHp = 240.0,
+        baseSpeed = 0.1125,
         leakCost = 5,
         baseBounty = 25,
         knockbackResistance = 0.85,
@@ -84,12 +86,13 @@ enum class MobArchetype(
     BOOMER(
         displayName = "Boomer",
         entityType = EntityType.CREEPER,
-        baseHp = 45.0,
-        baseSpeed = 0.125,
+        baseHp = 90.0,
+        baseSpeed = 0.1875,
         leakCost = 3,
         baseBounty = 15,
         breaksCannons = true,
         isChargedCreeper = true,
+        aggroRadius = 20.0,
         introDescription = "Charged creepers that rush your cannons and detonate on contact!"
     ) {
         override fun applyGearAndAppearance(entity: LivingEntity) {
@@ -102,8 +105,8 @@ enum class MobArchetype(
     SCORCHER(
         displayName = "Scorcher",
         entityType = EntityType.BLAZE,
-        baseHp = 50.0,
-        baseSpeed = 0.11,
+        baseHp = 100.0,
+        baseSpeed = 0.165,
         leakCost = 4,
         baseBounty = 18,
         hoverHeight = 3.5,
@@ -120,8 +123,8 @@ enum class MobArchetype(
     BOMBARDIER(
         displayName = "Bombardier",
         entityType = EntityType.GHAST,
-        baseHp = 110.0,
-        baseSpeed = 0.07,
+        baseHp = 220.0,
+        baseSpeed = 0.105,
         leakCost = 8,
         baseBounty = 35,
         knockbackResistance = 0.6,
@@ -140,24 +143,24 @@ enum class MobArchetype(
     },
     BREACHER(
         displayName = "Breacher",
-        entityType = EntityType.VINDICATOR,
-        baseHp = 65.0,
-        baseSpeed = 0.13,
+        entityType = EntityType.WITHER_SKELETON,
+        baseHp = 25.0,
+        baseSpeed = 0.195,
         leakCost = 6,
         baseBounty = 30,
         knockbackResistance = 0.5,
         explosionImmune = true,
-        introDescription = "Blast-warded vindicators completely immune to TNT—engage them directly in combat!"
+        introDescription = "Blast-warded dreadknights completely immune to TNT—engage them directly in combat!"
     ) {
         override fun applyGearAndAppearance(entity: LivingEntity) {
-            val axe = ItemStack(Material.IRON_AXE).apply {
+            val sword = ItemStack(Material.IRON_SWORD).apply {
                 itemMeta = itemMeta?.apply { isUnbreakable = true }
             }
             val chestplate = ItemStack(Material.IRON_CHESTPLATE).apply {
                 itemMeta = itemMeta?.apply { isUnbreakable = true }
             }
             entity.equipment?.let { eq ->
-                eq.setItemInMainHand(axe)
+                eq.setItemInMainHand(sword)
                 eq.itemInMainHandDropChance = 0f
                 eq.setChestplate(chestplate)
                 eq.chestplateDropChance = 0f
@@ -175,8 +178,8 @@ enum class MobArchetype(
     SHIFTER(
         displayName = "Shifter",
         entityType = EntityType.ENDERMAN,
-        baseHp = 85.0,
-        baseSpeed = 0.145,
+        baseHp = 170.0,
+        baseSpeed = 0.2175,
         leakCost = 5,
         baseBounty = 28,
         dodgesExplosions = true,
@@ -235,8 +238,8 @@ enum class MobArchetype(
     CARRIER(
         displayName = "Carrier",
         entityType = EntityType.IRON_GOLEM,
-        baseHp = 250.0,
-        baseSpeed = 0.065,
+        baseHp = 500.0,
+        baseSpeed = 0.0975,
         leakCost = 12,
         baseBounty = 50,
         knockbackResistance = 1.0,
@@ -254,6 +257,12 @@ enum class MobArchetype(
         entity.getAttribute(Attribute.MAX_HEALTH)?.baseValue = baseHp
         entity.health = baseHp
         entity.getAttribute(Attribute.KNOCKBACK_RESISTANCE)?.baseValue = knockbackResistance
+        entity.getAttribute(Attribute.ATTACK_DAMAGE)?.let { attr ->
+            attr.baseValue *= 2.0
+        }
+        entity.getAttribute(Attribute.FOLLOW_RANGE)?.let { attr ->
+            attr.baseValue = attr.baseValue.coerceAtLeast(aggroRadius + 4.0)
+        }
 
         if (hoverHeight > 0.0) {
             entity.setGravity(false)

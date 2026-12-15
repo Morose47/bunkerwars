@@ -102,5 +102,17 @@ enum class MatchEndReason(val teamThatWon: Team?, val message: Component, val ti
         message = Textial.deserialize("&cThe Test Round is over!"),
         title = deserialize("&c&lThe Test Round is Over"),
         subtitle = deserialize("&7The round has been voted to end")
+    ),
+    BastionWin(
+        teamThatWon = Team.Blue,
+        message = Textial.deserialize("&9The Defenders &ahave won!"),
+        title = deserialize("&6\uD83E\uDDE8 &9&lThe Defenders Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&7Better luck next time, mobs")
+    ),
+    BastionLose(
+        teamThatWon = null,
+        message = Textial.deserialize("&cThe Mobs &ahave won!"),
+        title = deserialize("&6\uD83E\uDDE8 &c&lThe Mobs Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&9The Defenders &ffailed to stop them! \uD83C\uDFF3\uFE0F")
     )
 }

@@ -18,6 +18,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
 import com.jeroenvdg.tntwars.game.gamemodes.BunkerWars.BunkerWars
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
@@ -403,7 +404,7 @@ class MatchState : BaseGameState() {
     private fun handlePlayerDeath(deathContext: PlayerDeathContext) {
         val activeGamemode = gameManager.activeGamemode
 
-        if (activeGamemode is TestRound) {
+        if (activeGamemode is TestRound || activeGamemode is Bastion) {
             return
         }
 

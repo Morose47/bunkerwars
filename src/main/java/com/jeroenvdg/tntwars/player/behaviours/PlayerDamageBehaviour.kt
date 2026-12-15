@@ -3,19 +3,21 @@ package com.jeroenvdg.tntwars.player.behaviours
 import com.jeroenvdg.minigame_utilities.Scheduler
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.MobArchetype
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getTeam
 import com.jeroenvdg.tntwars.misc.PlayerDeathHelper
 import com.jeroenvdg.tntwars.player.PlayerBehaviour
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
-import com.jeroenvdg.tntwars.player.states.playerGameStates.PlayerGamePlayingState
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.block.Block
 import org.bukkit.damage.DamageType
 import org.bukkit.entity.AbstractArrow
 import org.bukkit.entity.FallingBlock
+import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
 import org.bukkit.entity.TNTPrimed
@@ -38,6 +40,7 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
     val lastDamagedPlayer = DamageValue<String>(30 * 20)
     val lastDamagedPlayerRecent = DamageValue<Boolean>(5 * 20)
     val lastDamagedSelf = DamageValue<Boolean>(5 * 20)
+    val lastDamagingMobArchetype = DamageValue<MobArchetype>(5 * 20)
     var checkForDeathRoutine: Int = -1
 
     init {
@@ -56,6 +59,7 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         lastDamagedPlayer.reset()
         lastDamagedPlayerRecent.reset()
         lastDamagedSelf.reset()
+        lastDamagingMobArchetype.reset()
     }
 
     override fun onActivate() {
@@ -177,6 +181,10 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         if (event is EntityDamageByEntityEvent) {
             val damager = event.damager
             val resolved = resolveAttacker(event)
+            val mobArchetype = resolveBastionMobArchetype(event)
+            if (mobArchetype != null) {
+                lastDamagingMobArchetype.set(mobArchetype)
+            }
 
             when {
                 damager is FallingBlock && damager.blockData.material == Material.POINTED_DRIPSTONE -> {
@@ -235,6 +243,24 @@ class PlayerDamageBehaviour(user: TNTWarsPlayer) : PlayerBehaviour(user) {
         if (damageType == DamageType.FALL) {
             lastDamageIsFall.set(true)
         }
+    }
+
+    private fun resolveBastionMobArchetype(event: EntityDamageByEntityEvent): MobArchetype? {
+        val bastion = Bastion.instance
+        if (bastion == null || !bastion.isActive) return null
+
+        val activeMobs = bastion.mobHandler?.activeMobs ?: return null
+        val damager = event.damager
+        activeMobs[damager.uniqueId]?.let { return it.archetype }
+
+        if (damager is Projectile) {
+            val shooterUuid = (damager.shooter as? LivingEntity)?.uniqueId
+            if (shooterUuid != null) {
+                activeMobs[shooterUuid]?.let { return it.archetype }
+            }
+        }
+
+        return null
     }
 
     private fun resolveAttacker(event: EntityDamageByEntityEvent): Player? {

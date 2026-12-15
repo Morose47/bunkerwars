@@ -17,6 +17,7 @@ import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
+import org.bukkit.entity.TNTPrimed
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
@@ -38,6 +39,8 @@ class MobHandler(
 ) : Listener {
     companion object {
         private const val AGGRO_RADIUS = 5.5
+        private const val HOMING_SEARCH_RADIUS = 14.0
+        private const val HOMING_SEARCH_RADIUS_SQ = HOMING_SEARCH_RADIUS * HOMING_SEARCH_RADIUS
     }
 
     val activeMobs = ConcurrentHashMap<UUID, TDMob>()
@@ -116,7 +119,7 @@ class MobHandler(
 
             if (tdMob.dodgeCooldownTicks > 0) tdMob.dodgeCooldownTicks--
 
-            val aggroTarget = findNearbyPlayer(entity)
+            val aggroTarget = findNearbyPlayer(tdMob)
             updateMobTarget(entity, aggroTarget)
             handleRangedCollateral(tdMob)
 
@@ -139,13 +142,57 @@ class MobHandler(
                 if (gamemode.lives <= 0) break
             }
         }
+
+        applyHomingPullToPrimedTnt()
     }
 
-    private fun findNearbyPlayer(entity: LivingEntity): Player? =
-        onlineBluePlayers()
+    private fun applyHomingPullToPrimedTnt() {
+        val world = worldProvider() ?: return
+        val accuracy = gamemode.upgradeManager.getHomingMissileAccuracy()
+        if (accuracy <= 0.0 || activeMobs.isEmpty()) return
+
+        val aliveMobEntities = activeMobs.values
+            .map { it.entity }
+            .filter { it.isValid && !it.isDead && it.world == world }
+        if (aliveMobEntities.isEmpty()) return
+
+        val steerFactor = accuracy * 0.35
+
+        for (tnt in world.getEntitiesByClass(TNTPrimed::class.java)) {
+            if (!tnt.isValid || tnt.isDead) continue
+
+            val tntLoc = tnt.location
+            val target = aliveMobEntities
+                .minByOrNull { it.location.distanceSquared(tntLoc) }
+                ?.takeIf { it.location.distanceSquared(tntLoc) <= HOMING_SEARCH_RADIUS_SQ }
+                ?: continue
+
+            val currentVel = tnt.velocity
+            val speed = currentVel.length()
+            if (speed < 0.05) continue
+
+            val desiredDir = target.location.clone().add(0.0, 0.8, 0.0)
+                .subtract(tntLoc)
+                .toVector()
+                .normalize()
+
+            val newDir = currentVel.clone().normalize()
+                .multiply(1.0 - steerFactor)
+                .add(desiredDir.multiply(steerFactor))
+                .normalize()
+
+            tnt.velocity = newDir.multiply(speed)
+        }
+    }
+
+    private fun findNearbyPlayer(tdMob: TDMob): Player? {
+        val entity = tdMob.entity
+        val maxRadiusSq = tdMob.archetype.aggroRadius * tdMob.archetype.aggroRadius
+        return onlineBluePlayers()
             .filter { !it.isDead && it.world == entity.world }
             .minByOrNull { it.location.distanceSquared(entity.location) }
-            ?.takeIf { it.location.distanceSquared(entity.location) <= AGGRO_RADIUS * AGGRO_RADIUS }
+            ?.takeIf { it.location.distanceSquared(entity.location) <= maxRadiusSq }
+    }
 
     private fun updateMobTarget(entity: LivingEntity, target: Player?) {
         val mob = entity as? Mob ?: return
@@ -224,9 +271,12 @@ class MobHandler(
         val isExplosion = event.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION ||
             event.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
 
-        if (isExplosion && tdMob.archetype.onExplosionHit(tdMob, routeProvider())) {
-            event.isCancelled = true
-            return
+        if (isExplosion) {
+            val bypassImmunity = gamemode.upgradeManager.hasConcussionTnt()
+            if (tdMob.archetype.onExplosionHit(tdMob, routeProvider(), bypassImmunity)) {
+                event.isCancelled = true
+                return
+            }
         }
 
         val isMelee = event is EntityDamageByEntityEvent && event.damager is Player

@@ -137,10 +137,10 @@ object GamemodeMapSubcommands {
                     }
                 }
 
-                subCommand("setEntrance") { execute(::setAdEntrance) }
-                subCommand("setExit") { execute(::setAdExit) }
-                subCommand("setUpgradeLocation") { execute(::setAdUpgradeLocation) }
-                subCommand("addWaypoint") { execute(::addAdWaypoint) }
+                subCommand("setEntrance") { execute(::setBastionEntrance) }
+                subCommand("setExit") { execute(::setBastionExit) }
+                subCommand("addUpgradeLocation") { execute(::addBastionUpgradeLoc) }
+                subCommand("addWaypoint") { execute(::addBastionWaypoint) }
                 subCommand("clearWaypoints") { execute(::clearAdWaypoints) }
                 subCommand("addTrack") {
                     enumParam<Material>("Material", true)
@@ -446,9 +446,9 @@ object GamemodeMapSubcommands {
         )
     }
 
-    private fun setAdEntrance(data: CommandData, sender: Player) {
+    private fun setBastionEntrance(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
-        val ad =
+        val bastion =
                 map.modeData<BastionMapData>()
                         ?: throw CommandError("This map is not configured for &pBastion&r!")
         val location = getTargetOrStandingBlock(sender)
@@ -457,17 +457,17 @@ object GamemodeMapSubcommands {
             throw CommandError("You must be in the same world as the map")
         }
 
-        ad.entrance = LocationLike(location)
+        bastion.entrance = LocationLike(location)
         map.saveToConfig()
-        val coordinates = "${ad.entrance?.x}, ${ad.entrance?.y}, ${ad.entrance?.z}"
+        val coordinates = "${bastion.entrance?.x}, ${bastion.entrance?.y}, ${bastion.entrance?.z}"
         sender.sendMessage(
                 data.format("Set entrance location to &8(&7${coordinates}&8)")
         )
     }
 
-    private fun setAdExit(data: CommandData, sender: Player) {
+    private fun setBastionExit(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
-        val ad =
+        val bastion =
                 map.modeData<BastionMapData>()
                         ?: throw CommandError("This map is not configured for &pBastion&r!")
         val location = getTargetOrStandingBlock(sender)
@@ -476,37 +476,17 @@ object GamemodeMapSubcommands {
             throw CommandError("You must be in the same world as the map")
         }
 
-        ad.exit = LocationLike(location)
+        bastion.exit = LocationLike(location)
         map.saveToConfig()
-        val coordinates = "${ad.exit?.x}, ${ad.exit?.y}, ${ad.exit?.z}"
+        val coordinates = "${bastion.exit?.x}, ${bastion.exit?.y}, ${bastion.exit?.z}"
         sender.sendMessage(
                 data.format("Set exit location to &8(&7${coordinates}&8)")
         )
     }
 
-    private fun setAdUpgradeLocation(data: CommandData, sender: Player) {
+    private fun addBastionUpgradeLoc(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
-        val ad =
-                map.modeData<BastionMapData>()
-                        ?: throw CommandError("This map is not configured for &pBastion&r!")
-        val location = getTargetOrStandingBlock(sender)
-
-        if (location.world != map.managedWorld.world) {
-            throw CommandError("You must be in the same world as the map")
-        }
-
-        ad.upgradeLocation = LocationLike(location)
-        map.saveToConfig()
-        val coordinates =
-                "${ad.upgradeLocation?.x}, ${ad.upgradeLocation?.y}, ${ad.upgradeLocation?.z}"
-        sender.sendMessage(
-                data.format("Set upgrade location to &8(&7${coordinates}&8)")
-        )
-    }
-
-    private fun addAdWaypoint(data: CommandData, sender: Player) {
-        val map = data.getParam<TNTWarsMap>("Map")
-        val ad =
+        val bastion =
                 map.modeData<BastionMapData>()
                         ?: throw CommandError("This map is not configured for &pBastion&r!")
         val location = getTargetOrStandingBlock(sender)
@@ -516,24 +496,47 @@ object GamemodeMapSubcommands {
         }
 
         val point = LocationLike(location)
-        ad.trackWaypoints.add(point)
+        bastion.upgradeLocations.add(point)
         map.saveToConfig()
 
         val coordinates = "${point.x}, ${point.y}, ${point.z}"
         sender.sendMessage(
                 data.format(
-                        "Added track waypoint &p#${ad.trackWaypoints.size}&7 at &8(&7${coordinates}&8)"
+                        "Added upgrade location &p#${bastion.upgradeLocations.size}&7 at &8(&7${coordinates}&8)"
+                )
+        )
+    }
+
+    private fun addBastionWaypoint(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val bastion =
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        val point = LocationLike(location)
+        bastion.trackWaypoints.add(point)
+        map.saveToConfig()
+
+        val coordinates = "${point.x}, ${point.y}, ${point.z}"
+        sender.sendMessage(
+                data.format(
+                        "Added track waypoint &p#${bastion.trackWaypoints.size}&7 at &8(&7${coordinates}&8)"
                 )
         )
     }
 
     private fun clearAdWaypoints(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
-        val ad =
+        val bastion =
                 map.modeData<BastionMapData>()
                         ?: throw CommandError("This map is not configured for &pBastion&r!")
 
-        ad.trackWaypoints.clear()
+        bastion.trackWaypoints.clear()
         map.saveToConfig()
         sender.sendMessage(data.format("Cleared all track waypoints for &p${map.name}&7."))
     }

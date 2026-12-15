@@ -310,22 +310,36 @@ class BWMapData : GamemodeMapData {
 }
 
 class BastionMapData : GamemodeMapData {
-    override val configKey = "Bastion"
+    override val configKey = "bastion"
 
     var trackWaypoints = mutableListOf<LocationLike>()
     var entrance: LocationLike? = null
     var exit: LocationLike? = null
-    var upgradeLocation: LocationLike? = null
+    var upgradeLocations = mutableListOf<LocationLike>()
 
     override fun load(section: ConfigurationSection, map: TNTWarsMap) {
-        val adSection = section.getConfigurationSection(configKey) ?: return
+        val bastionSection = section.getConfigurationSection(configKey) ?: return
 
-        entrance = adSection.getLocationLike("entrance")
-        exit = adSection.getLocationLike("exit")
-        upgradeLocation = adSection.getLocationLike("upgradeLocation")
+        entrance = bastionSection.getLocationLike("entrance")
+        exit = bastionSection.getLocationLike("exit")
+
+        upgradeLocations.clear()
+        val upgradesSection = bastionSection.getConfigurationSection("upgradeLocations")
+        if (upgradesSection != null) {
+            upgradesSection
+                    .getKeys(false)
+                    .mapNotNull { key ->
+                        key.toIntOrNull()?.let { idx ->
+                            idx to upgradesSection.getLocationLike(key)
+                        }
+                    }
+                    .sortedBy { (idx, _) -> idx }
+                    .mapNotNull { (_, loc) -> loc }
+                    .let { upgradeLocations.addAll(it) }
+        }
 
         trackWaypoints.clear()
-        val waypointsSection = adSection.getConfigurationSection("trackWaypoints")
+        val waypointsSection = bastionSection.getConfigurationSection("trackWaypoints")
         if (waypointsSection != null) {
             waypointsSection
                     .getKeys(false)
@@ -341,18 +355,27 @@ class BastionMapData : GamemodeMapData {
     }
 
     override fun save(section: ConfigurationSection, map: TNTWarsMap) {
-        val adSection =
+        val bastionSection =
                 section.getConfigurationSection(configKey) ?: section.createSection(configKey)
 
-        adSection.setLocationLike("entrance", entrance)
-        adSection.setLocationLike("exit", exit)
-        adSection.setLocationLike("upgradeLocation", upgradeLocation)
+        bastionSection.setLocationLike("entrance", entrance)
+        bastionSection.setLocationLike("exit", exit)
 
-        adSection.set(
+        bastionSection.set(
+                "upgradeLocations",
+                null
+        )
+
+        val upgradesSection = bastionSection.createSection("upgradeLocations")
+        upgradeLocations.forEachIndexed { index, point ->
+            upgradesSection.setLocationLike(index.toString(), point)
+        }
+
+        bastionSection.set(
                 "trackWaypoints",
                 null
         ) // clear stale entries if waypoints were removed/reordered
-        val waypointsSection = adSection.createSection("trackWaypoints")
+        val waypointsSection = bastionSection.createSection("trackWaypoints")
         trackWaypoints.forEachIndexed { index, point ->
             waypointsSection.setLocationLike(index.toString(), point)
         }
@@ -361,7 +384,7 @@ class BastionMapData : GamemodeMapData {
     override fun isReady(map: TNTWarsMap): Boolean {
         if (entrance == null) return false
         if (exit == null) return false
-        if (upgradeLocation == null) return false
+        if (upgradeLocations.isEmpty()) return false
         if (trackWaypoints.isEmpty()) return false
 
         return true
@@ -370,29 +393,13 @@ class BastionMapData : GamemodeMapData {
     override fun appendInfo(builder: TextComponent.Builder, data: CommandData) {
         val entranceCoords = entrance?.let { "${it.x}, ${it.y}, ${it.z}" }
         val exitCoords = exit?.let { "${it.x}, ${it.y}, ${it.z}" }
-        val upgradeCoords = upgradeLocation?.let { "${it.x}, ${it.y}, ${it.z}" }
 
         builder.append(Textial.line).appendNewline()
         builder.append(data.format("&6&lBastion Details:")).appendNewline()
-        builder.append(
-                        data.format(
-                                "entrance: ${if (entranceCoords == null) "&cUnset" else "&a Set &8(&7$entranceCoords&8)"}"
-                        )
-                )
-                .appendNewline()
-        builder.append(
-                        data.format(
-                                "exit: ${if (exitCoords == null) "&cUnset" else "&a Set &8(&7$exitCoords&8)"}"
-                        )
-                )
-                .appendNewline()
+        builder.append(data.format("entrance: ${if (entranceCoords == null) "&cUnset" else "&a Set &8(&7$entranceCoords&8)"}")).appendNewline()
+        builder.append(data.format("exit: ${if (exitCoords == null) "&cUnset" else "&a Set &8(&7$exitCoords&8)"}")).appendNewline()
 
-        builder.append(
-                        data.format(
-                                "exit: ${if (upgradeCoords == null) "&cUnset" else "&a Set &8(&7$upgradeCoords&8)"}"
-                        )
-                )
-                .appendNewline()
+        builder.append(data.format("upgrade locations: ${upgradeLocations.size}")).appendNewline()
         builder.append(data.format("track waypoints: ${trackWaypoints.size}")).appendNewline()
     }
 }
