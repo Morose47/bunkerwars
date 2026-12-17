@@ -139,6 +139,8 @@ object GamemodeMapSubcommands {
 
                 subCommand("setEntrance") { execute(::setBastionEntrance) }
                 subCommand("setExit") { execute(::setBastionExit) }
+                subCommand("setWarpEntrance") { execute(::setBastionWarpEntrance) }
+                subCommand("setWarpExit") { execute(::setBastionWarpExit) }
                 subCommand("addUpgradeLocation") { execute(::addBastionUpgradeLoc) }
                 subCommand("addWaypoint") { execute(::addBastionWaypoint) }
                 subCommand("clearWaypoints") { execute(::clearAdWaypoints) }
@@ -481,6 +483,44 @@ object GamemodeMapSubcommands {
         val coordinates = "${bastion.exit?.x}, ${bastion.exit?.y}, ${bastion.exit?.z}"
         sender.sendMessage(
                 data.format("Set exit location to &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setBastionWarpEntrance(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val bastion =
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        bastion.warpEntrance = LocationLike(location)
+        map.saveToConfig()
+        val coordinates = "${bastion.warpEntrance?.x}, ${bastion.warpEntrance?.y}, ${bastion.warpEntrance?.z}"
+        sender.sendMessage(
+                data.format("Set warp entrance location to &8(&7${coordinates}&8)")
+        )
+    }
+
+    private fun setBastionWarpExit(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val bastion =
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        bastion.warpExit = LocationLike(location)
+        map.saveToConfig()
+        val coordinates = "${bastion.warpExit?.x}, ${bastion.warpExit?.y}, ${bastion.warpExit?.z}"
+        sender.sendMessage(
+                data.format("Set warp exit location to &8(&7${coordinates}&8)")
         )
     }
 

@@ -8,13 +8,19 @@ import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
+import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
+import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeModifier
 import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
+import org.bukkit.inventory.meta.PotionMeta
 import org.bukkit.persistence.PersistentDataType
+import org.bukkit.potion.PotionEffect
+import org.bukkit.potion.PotionEffectType
 
 enum class WeaponType {
     SWORD,
@@ -81,6 +87,36 @@ enum class ArmorTier(
     )
 }
 
+enum class SplashPotionKind(
+    val displayName: String,
+    val color: Color,
+    val effectType: PotionEffectType,
+    val durationTicks: Int,
+    val amplifier: Int
+) {
+    SLOWNESS(
+        displayName = "&bSplash Potion of Slowness",
+        color = Color.fromRGB(122, 135, 150),
+        effectType = PotionEffectType.SLOWNESS,
+        durationTicks = 20 * 14, // 14s
+        amplifier = 1 // Slowness II
+    ),
+    WITHER(
+        displayName = "&8Splash Potion of Wither",
+        color = Color.fromRGB(53, 42, 39),
+        effectType = PotionEffectType.WITHER,
+        durationTicks = 20 * 10, // 10s
+        amplifier = 1 // Wither II
+    ),
+    WEAKNESS(
+        displayName = "&7Splash Potion of Weakness",
+        color = Color.fromRGB(72, 77, 72),
+        effectType = PotionEffectType.WEAKNESS,
+        durationTicks = 20 * 16, // 16s
+        amplifier = 0 // Weakness I
+    )
+}
+
 class PlayerGearManager(
     initialWeaponTier: WeaponTier = WeaponTier.WOOD,
     initialArmorTier: ArmorTier = ArmorTier.LEATHER,
@@ -110,11 +146,35 @@ class PlayerGearManager(
     var protectionLevel: Int = 0
         private set
 
+    // Round 40+ Attribute tiers
+    var maxHealthLevel: Int = 0
+        private set
+
+    var moveSpeedLevel: Int = 0
+        private set
+
+    var attackDamageLevel: Int = 0
+        private set
+
+    var attackSpeedLevel: Int = 0
+        private set
+
+    var toughnessLevel: Int = 0
+        private set
+
     private val unlockedWeapons: MutableSet<WeaponType> = initialUnlockedWeapons.toMutableSet()
 
     private val gearTagKey = NamespacedKey(TNTWars.instance, "ad_managed_gear")
     private val armorTagKey = NamespacedKey(TNTWars.instance, "ad_managed_armor")
+    private val potionTagKey = NamespacedKey(TNTWars.instance, "bastion_splash_potion")
     private val weaponTypeKey = NamespacedKey(TNTWars.instance, "ad_weapon_type")
+
+    // Attribute modifier keys
+    private val maxHealthModKey = NamespacedKey(TNTWars.instance, "bastion_attr_max_health")
+    private val moveSpeedModKey = NamespacedKey(TNTWars.instance, "bastion_attr_move_speed")
+    private val attackDamageModKey = NamespacedKey(TNTWars.instance, "bastion_attr_attack_damage")
+    private val toughnessModKey = NamespacedKey(TNTWars.instance, "bastion_attr_toughness")
+    private val attackSpeedModKey = NamespacedKey(TNTWars.instance, "bastion_atr_attack_speed")
 
     companion object {
         const val WAVE_START_APPLE_MIN = 2
@@ -122,6 +182,7 @@ class PlayerGearManager(
         const val MELEE_KILL_ARROW_REWARD = 8
         const val MAX_APPLE_CAP = 16
         const val MAX_ARROW_CAP = 64
+        const val MAX_SPLASH_POTION_CAP = 16
     }
 
     // =========================================================================
@@ -228,7 +289,34 @@ class PlayerGearManager(
         players?.forEach(::refreshArmor)
     }
 
-    fun resetToDefaults() {
+    // --- Round 40+ Attribute Setters ---
+
+    fun setMaxHealthLevel(level: Int, players: Iterable<Player>? = null) {
+        maxHealthLevel = level.coerceIn(0, UpgradePrices.MAX_MAX_HEALTH_TIER)
+        players?.forEach(::applyAttributes)
+    }
+
+    fun setMoveSpeedLevel(level: Int, players: Iterable<Player>? = null) {
+        moveSpeedLevel = level.coerceIn(0, UpgradePrices.MAX_MOVE_SPEED_TIER)
+        players?.forEach(::applyAttributes)
+    }
+
+    fun setAttackDamageLevel(level: Int, players: Iterable<Player>? = null) {
+        attackDamageLevel = level.coerceIn(0, UpgradePrices.MAX_ATTACK_DAMAGE_TIER)
+        players?.forEach(::applyAttributes)
+    }
+
+    fun setAttackSpeedLevel(level: Int, players: Iterable<Player>? = null) {
+        attackSpeedLevel = level.coerceIn(0, UpgradePrices.MAX_ATTACK_SPEED_TIER)
+        players?.forEach(::applyAttributes)
+    }
+
+    fun setToughnessLevel(level: Int, players: Iterable<Player>? = null) {
+        toughnessLevel = level.coerceIn(0, UpgradePrices.MAX_TOUGHNESS_TIER)
+        players?.forEach(::applyAttributes)
+    }
+
+    fun resetToDefaults(players: Iterable<Player>? = null) {
         weaponTier = WeaponTier.WOOD
         armorTier = ArmorTier.LEATHER
         sharpnessLevel = 0
@@ -237,8 +325,18 @@ class PlayerGearManager(
         piercingLevel = 0
         quickChargeLevel = 0
         protectionLevel = 0
+        maxHealthLevel = 0
+        moveSpeedLevel = 0
+        attackDamageLevel = 0
+        attackSpeedLevel = 0
+        toughnessLevel = 0
         unlockedWeapons.clear()
         unlockedWeapons.add(WeaponType.SWORD)
+
+        players?.forEach { p ->
+            clearAttributes(p)
+            removeManagedPotions(p)
+        }
     }
 
     // =========================================================================
@@ -246,6 +344,7 @@ class PlayerGearManager(
     // =========================================================================
 
     fun refreshPlayer(player: Player) {
+        applyAttributes(player)
         refreshWeapons(player)
         refreshArmor(player)
         topUpWaveConsumables(player)
@@ -255,6 +354,190 @@ class PlayerGearManager(
         topUpToMinimum(player, Material.GOLDEN_APPLE, WAVE_START_APPLE_MIN)
         if (hasRangedWeapon()) {
             topUpToMinimum(player, Material.ARROW, WAVE_START_ARROW_MIN)
+        }
+    }
+
+    // =========================================================================
+    // ❤️ ATTRIBUTES
+    // =========================================================================
+
+    fun applyAttributes(player: Player) {
+        val healthBonus = UpgradePrices.maxHealthBonusHp(maxHealthLevel)
+        val speedBonus = UpgradePrices.moveSpeedBonusMultiplier(moveSpeedLevel)
+        val damageBonus = UpgradePrices.attackDamageBonusMultiplier(attackDamageLevel)
+        val toughnessBonus = UpgradePrices.toughnessBonusValue(toughnessLevel)
+        val attackSpeedBonus = UpgradePrices.attackSpeedBonusMultiplier(attackSpeedLevel)
+
+        setScalarModifier(
+            player = player,
+            attribute = Attribute.MAX_HEALTH,
+            key = maxHealthModKey,
+            amount = healthBonus,
+            operation = AttributeModifier.Operation.ADD_NUMBER
+        )
+        setScalarModifier(
+            player = player,
+            attribute = Attribute.MOVEMENT_SPEED,
+            key = moveSpeedModKey,
+            amount = speedBonus,
+            operation = AttributeModifier.Operation.ADD_SCALAR
+        )
+        setScalarModifier(
+            player = player,
+            attribute = Attribute.ATTACK_DAMAGE,
+            key = attackDamageModKey,
+            amount = damageBonus,
+            operation = AttributeModifier.Operation.ADD_SCALAR
+        )
+        setScalarModifier(
+            player = player,
+            attribute = Attribute.ATTACK_SPEED,
+            key = attackSpeedModKey,
+            amount = attackSpeedBonus,
+            operation = AttributeModifier.Operation.ADD_SCALAR
+        )
+        setScalarModifier(
+            player = player,
+            attribute = Attribute.ARMOR_TOUGHNESS,
+            key = toughnessModKey,
+            amount = toughnessBonus,
+            operation = AttributeModifier.Operation.ADD_NUMBER
+        )
+
+        val maxHp = player.getAttribute(Attribute.MAX_HEALTH)?.value
+        if (maxHp != null && player.health > maxHp) {
+            player.health = maxHp
+        }
+    }
+
+    fun clearAttributes(player: Player) {
+        removeModifier(player, Attribute.MAX_HEALTH, maxHealthModKey)
+        removeModifier(player, Attribute.MOVEMENT_SPEED, moveSpeedModKey)
+        removeModifier(player, Attribute.ATTACK_DAMAGE, attackDamageModKey)
+        removeModifier(player, Attribute.ARMOR_TOUGHNESS, toughnessModKey)
+
+        val maxHp = player.getAttribute(Attribute.MAX_HEALTH)?.value
+        if (maxHp != null && player.health > maxHp) {
+            player.health = maxHp
+        }
+    }
+
+    private fun setScalarModifier(
+        player: Player,
+        attribute: Attribute,
+        key: NamespacedKey,
+        amount: Double,
+        operation: AttributeModifier.Operation
+    ) {
+        val instance = player.getAttribute(attribute) ?: return
+        instance.getModifier(key)?.let { instance.removeModifier(it) }
+        if (amount != 0.0) {
+            instance.addModifier(AttributeModifier(key, amount, operation))
+        }
+    }
+
+    private fun removeModifier(player: Player, attribute: Attribute, key: NamespacedKey) {
+        val instance = player.getAttribute(attribute) ?: return
+        instance.getModifier(key)?.let { instance.removeModifier(it) }
+    }
+
+    // =========================================================================
+    // 🧪 REPEATABLE SPLASH POTIONS (ROUND 60+)
+    // =========================================================================
+
+    fun purchaseSplashPotion(
+        player: Player,
+        kind: SplashPotionKind,
+        amount: Int = 1,
+        maxCap: Int = MAX_SPLASH_POTION_CAP
+    ): Boolean {
+        if (amount <= 0) return false
+        val current = countSplashPotion(player, kind)
+        if (current >= maxCap) return false
+
+        val toGive = (maxCap - current).coerceAtMost(amount)
+        if (toGive <= 0) return false
+
+        val item = buildSplashPotion(kind, toGive)
+        giveRewardItem(player, item)
+        return true
+    }
+
+    fun buildSplashPotion(kind: SplashPotionKind, amount: Int = 1): ItemStack {
+        return makeItem(Material.SPLASH_POTION, amount = amount.coerceAtLeast(1)) {
+            named(kind.displayName)
+            withPersistentData(potionTagKey, PersistentDataType.STRING, kind.name)
+            withPersistentData(GenericItemListener.droppableKey, PersistentDataType.BOOLEAN, false)
+
+            val meta = this.meta as? PotionMeta
+            if (meta != null) {
+                meta.color = kind.color
+                meta.addCustomEffect(
+                    PotionEffect(
+                        kind.effectType,
+                        kind.durationTicks,
+                        kind.amplifier,
+                        false,
+                        true,
+                        true
+                    ),
+                    true
+                )
+            }
+        }
+    }
+
+    fun countSplashPotion(player: Player, kind: SplashPotionKind): Int {
+        val mainCount = player.inventory.contents
+            .filterNotNull()
+            .filter { matchesSplashPotion(it, kind) }
+            .sumOf { it.amount }
+        val offHandCount = if (matchesSplashPotion(player.inventory.itemInOffHand, kind)) {
+            player.inventory.itemInOffHand.amount
+        } else {
+            0
+        }
+        return mainCount + offHandCount
+    }
+
+    fun removeManagedPotions(player: Player) {
+        player.inventory.contents
+            .filterNotNull()
+            .filter { isManagedSplashPotion(it) }
+            .forEach { player.inventory.removeItem(it) }
+
+        if (isManagedSplashPotion(player.inventory.itemInOffHand)) {
+            player.inventory.setItemInOffHand(null)
+        }
+    }
+
+    private fun isManagedSplashPotion(item: ItemStack?): Boolean {
+        if (item == null || item.type.isAir) return false
+        return item.itemMeta?.persistentDataContainer?.has(potionTagKey, PersistentDataType.STRING) == true
+    }
+
+    private fun matchesSplashPotion(item: ItemStack?, kind: SplashPotionKind): Boolean {
+        if (item == null || item.type.isAir) return false
+        val tag = item.itemMeta?.persistentDataContainer?.get(potionTagKey, PersistentDataType.STRING)
+        return tag == kind.name
+    }
+
+    private fun giveRewardItem(player: Player, stack: ItemStack) {
+        val offHand = player.inventory.itemInOffHand
+        if (offHand.isSimilar(stack)) {
+            val space = (offHand.maxStackSize - offHand.amount).coerceAtLeast(0)
+            val addToOff = minOf(stack.amount, space)
+            if (addToOff > 0) {
+                offHand.amount += addToOff
+                player.inventory.setItemInOffHand(offHand)
+            }
+            val remainder = stack.amount - addToOff
+            if (remainder > 0) {
+                val remStack = stack.clone().apply { amount = remainder }
+                player.inventory.addItem(remStack)
+            }
+        } else {
+            player.inventory.addItem(stack)
         }
     }
 
@@ -369,22 +652,7 @@ class PlayerGearManager(
 
     private fun giveRewardItem(player: Player, material: Material, amount: Int) {
         if (amount <= 0) return
-
-        val offHand = player.inventory.itemInOffHand
-        if (offHand.type == material) {
-            val spaceInOffHand = (offHand.maxStackSize - offHand.amount).coerceAtLeast(0)
-            val toAddOffHand = minOf(amount, spaceInOffHand)
-            if (toAddOffHand > 0) {
-                offHand.amount += toAddOffHand
-                player.inventory.setItemInOffHand(offHand)
-            }
-            val remainder = amount - toAddOffHand
-            if (remainder > 0) {
-                player.inventory.addItem(ItemStack(material, remainder))
-            }
-        } else {
-            player.inventory.addItem(ItemStack(material, amount))
-        }
+        giveRewardItem(player, ItemStack(material, amount))
     }
 
     private fun countItem(player: Player, material: Material): Int {

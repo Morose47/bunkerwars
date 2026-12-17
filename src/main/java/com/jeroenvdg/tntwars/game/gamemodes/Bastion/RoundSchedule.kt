@@ -30,16 +30,16 @@ object RoundSchedule {
     const val totalRounds: Int = 80
 
     private val profiles: List<MobWaveProfile> = listOf(
-        MobWaveProfile(MobArchetype.GRUNT, introRound = 1, baseCount = 5, perRoundGrowth = 2, maxCount = 32, intervalTicks = 14, baseDelayTicks = 0, spotlightMultiplier = 1.2),
-        MobWaveProfile(MobArchetype.SWARMER, introRound = 5, baseCount = 10, perRoundGrowth = 2, maxCount = 28, intervalTicks = 6, baseDelayTicks = 20),
-        MobWaveProfile(MobArchetype.SPRINTER, introRound = 7, baseCount = 7, perRoundGrowth = 1, maxCount = 20, intervalTicks = 9, baseDelayTicks = 20),
-        MobWaveProfile(MobArchetype.BOOMER, introRound = 10, baseCount = 4, perRoundGrowth = 1, maxCount = 16, intervalTicks = 20, baseDelayTicks = 25),
-        MobWaveProfile(MobArchetype.BREACHER, introRound = 10, baseCount = 4, perRoundGrowth = 1, maxCount = 16, intervalTicks = 20, baseDelayTicks = 25),
-        MobWaveProfile(MobArchetype.SHIFTER, introRound = 15, baseCount = 5, perRoundGrowth = 1, maxCount = 16, intervalTicks = 19, baseDelayTicks = 25),
-        MobWaveProfile(MobArchetype.BRUTE, introRound = 18, baseCount = 3, perRoundGrowth = 1, maxCount = 12, intervalTicks = 30, baseDelayTicks = 25),
-        MobWaveProfile(MobArchetype.CARRIER, introRound = 20, baseCount = 2, perRoundGrowth = 1, maxCount = 8, intervalTicks = 52, baseDelayTicks = 30),
-        MobWaveProfile(MobArchetype.BOMBARDIER, introRound = 25, baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 40, baseDelayTicks = 30),
-        MobWaveProfile(MobArchetype.SCORCHER, introRound = 25, baseCount = 6, perRoundGrowth = 1, maxCount = 18, intervalTicks = 21, baseDelayTicks = 25)
+        MobWaveProfile(MobArchetype.GRUNT, introRound = 1, baseCount = 5, perRoundGrowth = 1, maxCount = 40, intervalTicks = 14, baseDelayTicks = 0, spotlightMultiplier = 1.2),
+        MobWaveProfile(MobArchetype.SWARMER, introRound = 5, baseCount = 8, perRoundGrowth = 1, maxCount = 22, intervalTicks = 7, baseDelayTicks = 20),
+        MobWaveProfile(MobArchetype.SPRINTER, introRound = 7, baseCount = 5, perRoundGrowth = 1, maxCount = 16, intervalTicks = 10, baseDelayTicks = 35),
+        MobWaveProfile(MobArchetype.BOOMER, introRound = 9, baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 24, baseDelayTicks = 40),
+        MobWaveProfile(MobArchetype.BREACHER, introRound = 12, baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 24, baseDelayTicks = 65),
+        MobWaveProfile(MobArchetype.SHIFTER, introRound = 15, baseCount = 4, perRoundGrowth = 1, maxCount = 12, intervalTicks = 20, baseDelayTicks = 30),
+        MobWaveProfile(MobArchetype.BRUTE, introRound = 18, baseCount = 2, perRoundGrowth = 1, maxCount = 8, intervalTicks = 34, baseDelayTicks = 45),
+        MobWaveProfile(MobArchetype.CARRIER, introRound = 20, baseCount = 2, perRoundGrowth = 1, maxCount = 5, intervalTicks = 58, baseDelayTicks = 55),
+        MobWaveProfile(MobArchetype.BOMBARDIER, introRound = 25, baseCount = 2, perRoundGrowth = 1, maxCount = 8, intervalTicks = 42, baseDelayTicks = 35),
+        MobWaveProfile(MobArchetype.SCORCHER, introRound = 25, baseCount = 4, perRoundGrowth = 1, maxCount = 14, intervalTicks = 24, baseDelayTicks = 65)
     )
 
     val introRoundByArchetype: Map<MobArchetype, Int> =
@@ -55,13 +55,13 @@ object RoundSchedule {
             }
             if (round <= baseRound) return 1.0
             val repeatSteps = ((round - baseRound) / 20).coerceAtLeast(0)
-            return 2.0.pow(repeatSteps)
+            return 1.5.pow(repeatSteps)
         }
 
         val introRound = introRoundByArchetype[archetype] ?: return 1.0
         if (round < introRound) return 1.0
         val doublingSteps = ((round - introRound) / 10).coerceAtLeast(0)
-        return 2.0.pow(doublingSteps)
+        return 1.5.pow(doublingSteps)
     }
 
     fun forRound(round: Int, maxRound: Int = totalRounds): RoundDefinition? {

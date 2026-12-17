@@ -3,6 +3,7 @@ package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.commands.BastionCommand
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.game.GameManager
@@ -20,6 +21,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.potion.PotionEffectType
 import org.bukkit.scheduler.BukkitRunnable
 import org.bukkit.scheduler.BukkitTask
 
@@ -27,6 +29,13 @@ class Bastion : Gamemode, Listener {
     companion object {
         var instance: Bastion? = null
             private set
+
+        private val BASTION_POTION_EFFECTS = listOf(
+            PotionEffectType.SPEED,
+            PotionEffectType.STRENGTH,
+            PotionEffectType.RESISTANCE,
+            PotionEffectType.REGENERATION
+        )
     }
 
     override val id = "Bastion"
@@ -75,6 +84,11 @@ class Bastion : Gamemode, Listener {
                                     "Mobs follow the track toward the exit and will aggro onto players who get too close.\nIn later rounds, specialized mobs will actively target and destroy player-built cannons.\nNew special mob types are introduced before the first round they appear."
                     ),
                     GamemodeRuleEntry(
+                            header = "&b&lPrep Phases & Navigation",
+                            description =
+                                    "Each wave starts after a &e60s prep phase&7—upgrades for an upcoming round unlock right when its prep phase begins.\nUse &f/bastion warp &7(or &fentrance&7 / &fexit&7) to cross the map quickly, and &f/bastion ready &7to skip prep early."
+                    ),
+                    GamemodeRuleEntry(
                             header = "&e&lShared Gold & Upgrades",
                             description =
                                     "Killing mobs and clearing waves earns &6Gold &7into a shared team pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) to unlock weapons, armor, potion effects, TNT ordnance, and high-tier enchantments for the whole team."
@@ -82,7 +96,12 @@ class Bastion : Gamemode, Listener {
                     GamemodeRuleEntry(
                             header = "&d&lMilestone Progression",
                             description =
-                                    "Stronger upgrades unlock as you survive deeper into the holdout:\n&7• &fRound 10+: &bSpeed&7, &cStrength&7, &9Resistance&7, & Crossbows\n&7• &fRound 20+: &cTNT Damage&7, &5Concussion Charges&7, & &6Homing Missiles\n&7• &fRound 30+: &dSharpness&7, &dPower&7, &dProtection&7, & more"
+                                    "Stronger upgrades unlock as you survive deeper into the holdout:\n&7• &fRound 10+: &bSpeed&7, &cStrength&7, &9Resistance&7 & Crossbows\n&7• &fRound 20+: &cTNT Damage&7, &5Concussion Charges&7 & &6Homing Missiles\n&7• &fRound 30+: &dSharpness&7, &dPower&7, &dProtection&7 & Infinity Bow"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&5&lLate-Game Attributes & Potions",
+                            description =
+                                    "Push into the deepest rounds for permanent stat scaling and tactical splash potions:\n&7• &fRound 40+: &cMax Health&7, &bMove Speed&7, &6Attack Damage&7 & &9Armor Toughness\n&7• &fRound 60+: Repeatable &bSlowness&7, &8Wither&7 & &7Weakness &7splash potions"
                     ),
                     GamemodeRuleEntry(
                             header = "&c&lDifficulty",
@@ -185,7 +204,12 @@ class Bastion : Gamemode, Listener {
         HandlerList.unregisterAll(this)
         fancyNpcsBridge.remove()
         mobHandler.unregister()
+
+        val activePlayers = collectMatchPlayers()
+        clearPlayerEffectsAndGear(activePlayers)
+        gearManager.resetToDefaults(activePlayers)
         upgradeManager.reset()
+        BastionCommand.clearAllWarpState()
 
         roundManager?.stop()
         roundManager = null
@@ -224,6 +248,22 @@ class Bastion : Gamemode, Listener {
         user.team = Team.Blue
         gearManager.refreshPlayer(event.player)
         upgradeManager.applyUpgradesToPlayer(event.player)
+    }
+
+    private fun clearPlayerEffectsAndGear(players: List<Player>) {
+        players.forEach { player ->
+            BASTION_POTION_EFFECTS.forEach { effectType ->
+                player.removePotionEffect(effectType)
+            }
+            gearManager.clearAttributes(player)
+            gearManager.removeManagedPotions(player)
+        }
+    }
+
+    private fun collectMatchPlayers(): List<Player> {
+        val blue = PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
+        val worldPlayers = matchWorld?.players.orEmpty()
+        return (blue + worldPlayers).distinctBy { it.uniqueId }
     }
 
     private fun resolveRoute(): List<Location> {

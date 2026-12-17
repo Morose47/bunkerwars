@@ -113,6 +113,12 @@ enum class MatchEndReason(val teamThatWon: Team?, val message: Component, val ti
         teamThatWon = null,
         message = Textial.deserialize("&cThe Mobs &ahave won!"),
         title = deserialize("&6\uD83E\uDDE8 &c&lThe Mobs Won &6\uD83E\uDDE8"),
-        subtitle = deserialize("&9The Defenders &ffailed to stop them! \uD83C\uDFF3\uFE0F")
-    )
+        subtitle = deserialize("&9The Defenders &cfailed to stop them!")
+    ),
+    BastionSurrender(
+        teamThatWon = null,
+        message = Textial.deserialize("&cThe Mobs &ahave won!"),
+        title = deserialize("&6\uD83E\uDDE8 &c&lThe Mobs Won &6\uD83E\uDDE8"),
+        subtitle = deserialize("&9The Defenders &fsurrendered! \uD83C\uDFF3\uFE0F")
+    ),
 }

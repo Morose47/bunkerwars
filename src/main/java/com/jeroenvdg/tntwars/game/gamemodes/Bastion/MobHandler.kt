@@ -2,6 +2,7 @@ package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.RoundSchedule
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 import com.jeroenvdg.tntwars.player.PlayerManager
 import java.util.UUID
@@ -99,8 +100,13 @@ class MobHandler(
                 attr.baseValue *= powerMult
                 spawned.health = attr.baseValue
             }
+
+            val introRound = RoundSchedule.introRoundByArchetype[archetype] ?: 1
+            // Linear damage scaling: +15% per 10 rounds after intro, capped at 2.2x
+            val steps = ((currentRound - introRound) / 10).coerceAtLeast(0)
+            val dmgMult = (1.0 + steps * 0.15).coerceAtMost(2.2)
             spawned.getAttribute(Attribute.ATTACK_DAMAGE)?.let { attr ->
-                attr.baseValue *= powerMult
+                attr.baseValue *= dmgMult
             }
         }
 

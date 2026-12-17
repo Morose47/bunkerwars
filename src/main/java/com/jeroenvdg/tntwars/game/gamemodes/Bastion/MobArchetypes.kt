@@ -88,7 +88,7 @@ enum class MobArchetype(
     BOOMER(
         displayName = "Boomer",
         entityType = EntityType.CREEPER,
-        baseHp = 90.0,
+        baseHp = 45.0,
         baseSpeed = 0.1875,
         leakCost = 3,
         baseBounty = 15,

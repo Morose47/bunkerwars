@@ -14,8 +14,9 @@ import org.bukkit.potion.PotionEffectType
 data class SharedUpgradeState(
         var gold: Int = UpgradePrices.STARTING_GOLD,
         var speedTier: Int = 0, // 0..2 (Round 10+)
-        var strengthTier: Int = 0, // 0..5 (Round 10+)
+        var strengthTier: Int = 0, // 0..10 (Round 10+)
         var resistanceTier: Int = 0, // 0..3 (Round 10+)
+        var regenerationTier: Int = 0, // 0..3 (Round 10+)
         var tntDamageTier: Int = 0, // 0..3 (+25% TNT damage per tier, Round 20+)
         var concussionTnt: Boolean = false, // Bypass explosion immunity / Shifter blink (Round 20+)
         var homingMissileTier: Int = 0, // 0..4 (20% -> 80% accuracy, Round 20+)
@@ -25,7 +26,12 @@ data class SharedUpgradeState(
         var sweepingEdgeTier: Int = 0, // 0..5 (Round 30+)
         var piercingTier: Int = 0, // 0..10 (Round 30+)
         var quickChargeTier: Int = 0, // 0..3 (Round 30+)
-        var infinityBow: Boolean = false // Round 30+
+        var infinityBow: Boolean = false, // Round 30+
+        var maxHealthTier: Int = 0, // 0..5 (Round 40+)
+        var moveSpeedTier: Int = 0, // 0..4 (Round 40+)
+        var attackDamageTier: Int = 0, // 0..5 (Round 40+)
+        var attackSpeedTier: Int = 0, // 0..5 (Round 40+)
+        var toughnessTier: Int = 0 // 0..5 (Round 40+)
 )
 
 class UpgradeManager(private val gamemode: Bastion, private val gearManager: PlayerGearManager) {
@@ -36,6 +42,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         state.speedTier = 0
         state.strengthTier = 0
         state.resistanceTier = 0
+        state.regenerationTier = 0
         state.tntDamageTier = 0
         state.concussionTnt = false
         state.homingMissileTier = 0
@@ -46,6 +53,12 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         state.piercingTier = 0
         state.quickChargeTier = 0
         state.infinityBow = false
+        state.maxHealthTier = 0
+        state.moveSpeedTier = 0
+        state.attackDamageTier = 0
+        state.attackSpeedTier = 0
+        state.toughnessTier = 0
+        syncAttributeLevelsToGear(players = null)
         applyTntStrength()
     }
 
@@ -63,13 +76,13 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
 
     // --- Gear Upgrades (Shared) ---
     fun getNextWeaponCost(): Int? =
-            gearManager.getNextWeaponTier()?.let { UpgradePrices.weaponCost(it) }
+            gearManager.getNextWeaponTier()?.let { UpgradePrices.weaponCost(it, activePlayerCount()) }
 
     fun getNextWeaponUnlockRound(): Int =
             gearManager.getNextWeaponTier()?.let { UpgradePrices.requiredRoundForWeapon(it) } ?: 1
 
     fun getNextArmorCost(): Int? =
-            gearManager.getNextArmorTier()?.let { UpgradePrices.armorCost(it) }
+            gearManager.getNextArmorTier()?.let { UpgradePrices.armorCost(it, activePlayerCount()) }
 
     fun getNextArmorUnlockRound(): Int =
             gearManager.getNextArmorTier()?.let { UpgradePrices.requiredRoundForArmor(it) } ?: 1
@@ -85,7 +98,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                         }
         if (!checkRoundUnlocked(player, UpgradePrices.requiredRoundForWeapon(nextTier)))
                 return false
-        if (!spendGold(player, UpgradePrices.weaponCost(nextTier))) return false
+        if (!spendGold(player, UpgradePrices.weaponCost(nextTier, activePlayerCount()))) return false
 
         gearManager.upgradeWeapon()
         applyUpgradesToAllPlayers()
@@ -105,7 +118,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                             return false
                         }
         if (!checkRoundUnlocked(player, UpgradePrices.requiredRoundForArmor(nextTier))) return false
-        if (!spendGold(player, UpgradePrices.armorCost(nextTier))) return false
+        if (!spendGold(player, UpgradePrices.armorCost(nextTier, activePlayerCount()))) return false
 
         gearManager.upgradeArmor()
         applyUpgradesToAllPlayers()
@@ -121,7 +134,8 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
             player.sendMessage(Textial.msg.parse("&aCrossbows are already unlocked!"))
             return false
         }
-        if (!spendGold(player, UpgradePrices.CROSSBOW_UNLOCK)) return false
+        if (!spendGold(player, UpgradePrices.scaleCost(UpgradePrices.CROSSBOW_UNLOCK, activePlayerCount())))
+                return false
 
         gearManager.unlockCrossbowForAll(onlineBluePlayers())
         applyUpgradesToAllPlayers()
@@ -134,7 +148,8 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
             player.sendMessage(Textial.msg.parse("&aBow is already unlocked!"))
             return false
         }
-        if (!spendGold(player, UpgradePrices.BOW_UNLOCK)) return false
+        if (!spendGold(player, UpgradePrices.scaleCost(UpgradePrices.BOW_UNLOCK, activePlayerCount())))
+                return false
 
         gearManager.unlockBowForAll(onlineBluePlayers())
         applyUpgradesToAllPlayers()
@@ -147,7 +162,8 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
             player.sendMessage(Textial.msg.parse("&aAxes are already unlocked!"))
             return false
         }
-        if (!spendGold(player, UpgradePrices.AXE_UNLOCK)) return false
+        if (!spendGold(player, UpgradePrices.scaleCost(UpgradePrices.AXE_UNLOCK, activePlayerCount())))
+                return false
 
         gearManager.unlockWeapon(WeaponType.AXE, onlineBluePlayers())
         applyUpgradesToAllPlayers()
@@ -160,7 +176,8 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
             player.sendMessage(Textial.msg.parse("&aShields are already unlocked!"))
             return false
         }
-        if (!spendGold(player, UpgradePrices.SHIELD_UNLOCK)) return false
+        if (!spendGold(player, UpgradePrices.scaleCost(UpgradePrices.SHIELD_UNLOCK, activePlayerCount())))
+                return false
 
         gearManager.unlockWeapon(WeaponType.SHIELD, onlineBluePlayers())
         applyUpgradesToAllPlayers()
@@ -175,7 +192,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_EFFECTS,
                     currentTier = state.speedTier,
                     maxTier = UpgradePrices.MAX_SPEED_TIER,
-                    costSelector = { UpgradePrices.speedCost(state.speedTier + 1) }
+                    costSelector = { UpgradePrices.speedCost(state.speedTier + 1, activePlayerCount()) }
             ) {
                 state.speedTier++
                 applyUpgradesToAllPlayers()
@@ -190,7 +207,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_EFFECTS,
                     currentTier = state.strengthTier,
                     maxTier = UpgradePrices.MAX_STRENGTH_TIER,
-                    costSelector = { UpgradePrices.strengthCost(state.strengthTier + 1) }
+                    costSelector = {
+                        UpgradePrices.strengthCost(state.strengthTier + 1, activePlayerCount())
+                    }
             ) {
                 state.strengthTier++
                 applyUpgradesToAllPlayers()
@@ -205,12 +224,31 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_EFFECTS,
                     currentTier = state.resistanceTier,
                     maxTier = UpgradePrices.MAX_RESISTANCE_TIER,
-                    costSelector = { UpgradePrices.resistanceCost(state.resistanceTier + 1) }
+                    costSelector = {
+                        UpgradePrices.resistanceCost(state.resistanceTier + 1, activePlayerCount())
+                    }
             ) {
                 state.resistanceTier++
                 applyUpgradesToAllPlayers()
                 broadcastMessage(
                         "&e${player.name} &7upgraded team &9Resistance &7to Tier &f${state.resistanceTier}&7!"
+                )
+            }
+
+    fun buyRegenerationUpgrade(player: Player): Boolean =
+            buyTiered(
+                    player = player,
+                    unlockRound = UpgradePrices.UNLOCK_ROUND_EFFECTS,
+                    currentTier = state.regenerationTier,
+                    maxTier = UpgradePrices.MAX_REGENERATION_TIER,
+                    costSelector = {
+                        UpgradePrices.regenerationCost(state.regenerationTier + 1, activePlayerCount())
+                    }
+            ) {
+                state.regenerationTier++
+                applyUpgradesToAllPlayers()
+                broadcastMessage(
+                        "&e${player.name} &7upgraded team &dRegeneration &7to Tier &f${state.regenerationTier}&7!"
                 )
             }
 
@@ -221,7 +259,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_TNT,
                     currentTier = state.tntDamageTier,
                     maxTier = UpgradePrices.MAX_TNT_DAMAGE_TIER,
-                    costSelector = { UpgradePrices.tntDamageCost(state.tntDamageTier + 1) }
+                    costSelector = {
+                        UpgradePrices.tntDamageCost(state.tntDamageTier + 1, activePlayerCount())
+                    }
             ) {
                 state.tntDamageTier++
                 applyTntStrength()
@@ -236,7 +276,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
             player.sendMessage(Textial.msg.parse("&aConcussion Charges already unlocked!"))
             return false
         }
-        if (!spendGold(player, UpgradePrices.CONCUSSION_TNT)) return false
+        if (!spendGold(player, UpgradePrices.concussionTntCost(activePlayerCount()))) return false
         state.concussionTnt = true
         broadcastMessage("&e${player.name} &7unlocked &5Concussion Charges &7for the team!")
         return true
@@ -248,7 +288,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_TNT,
                     currentTier = state.homingMissileTier,
                     maxTier = UpgradePrices.MAX_HOMING_MISSILE_TIER,
-                    costSelector = { UpgradePrices.homingMissileCost(state.homingMissileTier + 1) }
+                    costSelector = {
+                        UpgradePrices.homingMissileCost(state.homingMissileTier + 1, activePlayerCount())
+                    }
             ) {
                 state.homingMissileTier++
                 val accuracyPct = (getHomingMissileAccuracy() * 100).toInt()
@@ -264,7 +306,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_ENCHANTS,
                     currentTier = state.sharpnessTier,
                     maxTier = UpgradePrices.MAX_SHARPNESS_TIER,
-                    costSelector = { UpgradePrices.sharpnessCost(state.sharpnessTier + 1) }
+                    costSelector = {
+                        UpgradePrices.sharpnessCost(state.sharpnessTier + 1, activePlayerCount())
+                    }
             ) {
                 state.sharpnessTier++
                 gearManager.setSharpnessLevel(state.sharpnessTier, onlineBluePlayers())
@@ -280,7 +324,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_ENCHANTS,
                     currentTier = state.powerTier,
                     maxTier = UpgradePrices.MAX_POWER_TIER,
-                    costSelector = { UpgradePrices.powerCost(state.powerTier + 1) }
+                    costSelector = {
+                        UpgradePrices.powerCost(state.powerTier + 1, activePlayerCount())
+                    }
             ) {
                 state.powerTier++
                 gearManager.setPowerLevel(state.powerTier, onlineBluePlayers())
@@ -296,7 +342,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_ENCHANTS,
                     currentTier = state.protectionTier,
                     maxTier = UpgradePrices.MAX_PROTECTION_TIER,
-                    costSelector = { UpgradePrices.protectionCost(state.protectionTier + 1) }
+                    costSelector = {
+                        UpgradePrices.protectionCost(state.protectionTier + 1, activePlayerCount())
+                    }
             ) {
                 state.protectionTier++
                 gearManager.setProtectionLevel(state.protectionTier, onlineBluePlayers())
@@ -312,7 +360,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_ENCHANTS,
                     currentTier = state.sweepingEdgeTier,
                     maxTier = UpgradePrices.MAX_SWEEPING_EDGE_TIER,
-                    costSelector = { UpgradePrices.sweepingEdgeCost(state.sweepingEdgeTier + 1) }
+                    costSelector = {
+                        UpgradePrices.sweepingEdgeCost(state.sweepingEdgeTier + 1, activePlayerCount())
+                    }
             ) {
                 state.sweepingEdgeTier++
                 gearManager.setSweepingEdgeLevel(state.sweepingEdgeTier, onlineBluePlayers())
@@ -328,7 +378,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_ENCHANTS,
                     currentTier = state.piercingTier,
                     maxTier = UpgradePrices.MAX_PIERCING_TIER,
-                    costSelector = { UpgradePrices.piercingCost(state.piercingTier + 1) }
+                    costSelector = {
+                        UpgradePrices.piercingCost(state.piercingTier + 1, activePlayerCount())
+                    }
             ) {
                 state.piercingTier++
                 gearManager.setPiercingLevel(state.piercingTier, onlineBluePlayers())
@@ -344,7 +396,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     unlockRound = UpgradePrices.UNLOCK_ROUND_ENCHANTS,
                     currentTier = state.quickChargeTier,
                     maxTier = UpgradePrices.MAX_QUICK_CHARGE_TIER,
-                    costSelector = { UpgradePrices.quickChargeCost(state.quickChargeTier + 1) }
+                    costSelector = {
+                        UpgradePrices.quickChargeCost(state.quickChargeTier + 1, activePlayerCount())
+                    }
             ) {
                 state.quickChargeTier++
                 gearManager.setQuickChargeLevel(state.quickChargeTier, onlineBluePlayers())
@@ -360,14 +414,153 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
             player.sendMessage(Textial.msg.parse("&aInfinity Bow already unlocked!"))
             return false
         }
-        if (!spendGold(player, UpgradePrices.INFINITY_BOW)) return false
+        if (!spendGold(player, UpgradePrices.infinityBowCost(activePlayerCount()))) return false
         state.infinityBow = true
         applyUpgradesToAllPlayers()
         broadcastMessage("&e${player.name} &7unlocked &dInfinity Bow &7for the team!")
         return true
     }
 
+    // --- Round 40+ Attribute Upgrades (Shared) ---
+    fun buyMaxHealthUpgrade(player: Player): Boolean =
+            buyTiered(
+                    player = player,
+                    unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+                    currentTier = state.maxHealthTier,
+                    maxTier = UpgradePrices.MAX_MAX_HEALTH_TIER,
+                    costSelector = {
+                        UpgradePrices.maxHealthCost(state.maxHealthTier + 1, activePlayerCount())
+                    }
+            ) {
+                state.maxHealthTier++
+                gearManager.setMaxHealthLevel(state.maxHealthTier, onlineBluePlayers())
+                broadcastMessage(
+                        "&e${player.name} &7upgraded team &cMax Health &7to Tier &f${state.maxHealthTier}&7!"
+                )
+            }
+
+    fun buyMoveSpeedUpgrade(player: Player): Boolean =
+            buyTiered(
+                    player = player,
+                    unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+                    currentTier = state.moveSpeedTier,
+                    maxTier = UpgradePrices.MAX_MOVE_SPEED_TIER,
+                    costSelector = {
+                        UpgradePrices.moveSpeedCost(state.moveSpeedTier + 1, activePlayerCount())
+                    }
+            ) {
+                state.moveSpeedTier++
+                gearManager.setMoveSpeedLevel(state.moveSpeedTier, onlineBluePlayers())
+                broadcastMessage(
+                        "&e${player.name} &7upgraded team &bMove Speed &7to Tier &f${state.moveSpeedTier}&7!"
+                )
+            }
+
+    fun buyAttackDamageUpgrade(player: Player): Boolean =
+            buyTiered(
+                    player = player,
+                    unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+                    currentTier = state.attackDamageTier,
+                    maxTier = UpgradePrices.MAX_ATTACK_DAMAGE_TIER,
+                    costSelector = {
+                        UpgradePrices.attackDamageCost(state.attackDamageTier + 1, activePlayerCount())
+                    }
+            ) {
+                state.attackDamageTier++
+                gearManager.setAttackDamageLevel(state.attackDamageTier, onlineBluePlayers())
+                broadcastMessage(
+                        "&e${player.name} &7upgraded team &6Attack Damage &7to Tier &f${state.attackDamageTier}&7!"
+                )
+            }
+
+        fun buyAttackSpeedUpgrade(player: Player): Boolean =
+                buyTiered(
+                        player = player,
+                        unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+                        currentTier = state.attackSpeedTier,
+                        maxTier = UpgradePrices.MAX_ATTACK_DAMAGE_TIER,
+                        costSelector = {
+                                UpgradePrices.attackSpeedCost(state.attackSpeedTier + 1, activePlayerCount())
+                        }
+                ) {
+                        state.attackSpeedTier++
+                        gearManager.setAttackSpeedLevel(state.attackSpeedTier, onlineBluePlayers())
+                        broadcastMessage(
+                                "&e${player.name} &7upgraded team &fAttack Speed &7to Tier &f${state.attackSpeedTier}&7!"
+                        )
+                }
+    fun buyToughnessUpgrade(player: Player): Boolean =
+            buyTiered(
+                    player = player,
+                    unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+                    currentTier = state.toughnessTier,
+                    maxTier = UpgradePrices.MAX_TOUGHNESS_TIER,
+                    costSelector = {
+                        UpgradePrices.toughnessCost(state.toughnessTier + 1, activePlayerCount())
+                    }
+            ) {
+                state.toughnessTier++
+                gearManager.setToughnessLevel(state.toughnessTier, onlineBluePlayers())
+                broadcastMessage(
+                        "&e${player.name} &7upgraded team &9Armor Toughness &7to Tier &f${state.toughnessTier}&7!"
+                )
+            }
+
+    // --- Round 60+ Repeatable Splash Potions (Gold Sink) ---
+    fun buySplashSlowness(player: Player, amount: Int = 1): Boolean =
+            buyRepeatableSplashPotion(
+                    player = player,
+                    kind = SplashPotionKind.SLOWNESS,
+                    cost = UpgradePrices.splashSlownessCost(activePlayerCount()),
+                    amount = amount
+            )
+
+    fun buySplashWither(player: Player, amount: Int = 1): Boolean =
+            buyRepeatableSplashPotion(
+                    player = player,
+                    kind = SplashPotionKind.WITHER,
+                    cost = UpgradePrices.splashWitherCost(activePlayerCount()),
+                    amount = amount
+            )
+
+    fun buySplashWeakness(player: Player, amount: Int = 1): Boolean =
+            buyRepeatableSplashPotion(
+                    player = player,
+                    kind = SplashPotionKind.WEAKNESS,
+                    cost = UpgradePrices.splashWeaknessCost(activePlayerCount()),
+                    amount = amount
+            )
+
+    private fun buyRepeatableSplashPotion(
+            player: Player,
+            kind: SplashPotionKind,
+            cost: Int,
+            amount: Int
+    ): Boolean {
+        if (!checkRoundUnlocked(player, UpgradePrices.UNLOCK_ROUND_SPLASH_POTIONS)) return false
+        if (gearManager.countSplashPotion(player, kind) >= PlayerGearManager.MAX_SPLASH_POTION_CAP) {
+            player.sendMessage(
+                    Textial.msg.parse("&cYou already hold the max stack of ${kind.displayName}&c!")
+            )
+            return false
+        }
+        if (!spendGold(player, cost)) return false
+
+        val granted = gearManager.purchaseSplashPotion(player, kind, amount)
+        if (!granted) {
+            // Refund if inventory cap prevented delivery
+            state.gold += cost
+            return false
+        }
+
+        player.sendMessage(Textial.msg.parse("&aPurchased ${kind.displayName}&a!"))
+        return true
+    }
+
     fun applyUpgradesToPlayer(player: Player) {
+        syncAttributeLevelsToGear(players = listOf(player))
+        gearManager.applyAttributes(player)
+
         if (state.speedTier > 0) {
             player.addPotionEffect(
                     PotionEffect(
@@ -396,6 +589,17 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                             PotionEffectType.RESISTANCE,
                             Int.MAX_VALUE,
                             state.resistanceTier - 1,
+                            true,
+                            false
+                    )
+            )
+        }
+        if (state.regenerationTier > 0) {
+            player.addPotionEffect(
+                    PotionEffect(
+                            PotionEffectType.REGENERATION,
+                            Int.MAX_VALUE,
+                            state.regenerationTier - 1,
                             true,
                             false
                     )
@@ -435,6 +639,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     }
 
     fun applyUpgradesToAllPlayers() {
+        syncAttributeLevelsToGear(players = null)
         onlineBluePlayers().forEach(::applyUpgradesToPlayer)
     }
 
@@ -452,6 +657,15 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
 
     fun getHomingMissileAccuracy(): Double =
             UpgradePrices.homingMissileAccuracy(state.homingMissileTier)
+
+    private fun syncAttributeLevelsToGear(players: Iterable<Player>?) {
+        gearManager.setMaxHealthLevel(state.maxHealthTier, players)
+        gearManager.setMoveSpeedLevel(state.moveSpeedTier, players)
+        gearManager.setAttackDamageLevel(state.attackDamageTier, players)
+        gearManager.setToughnessLevel(state.toughnessTier, players)
+    }
+
+    private fun activePlayerCount(): Int = onlineBluePlayers().size.coerceAtLeast(1)
 
     private fun buyTiered(
             player: Player,
@@ -473,8 +687,12 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     }
 
     private fun checkRoundUnlocked(player: Player, unlockRound: Int): Boolean {
-        val currentRound = gamemode.roundManager?.currentRound ?: 1
-        if (currentRound < unlockRound) {
+        val rm = gamemode.roundManager
+        val currentRound = rm?.currentRound ?: 1
+        val inPrepPhase = rm?.phase == RoundPhase.INTERMISSION
+        val effectiveRound = if (inPrepPhase) currentRound + 1 else currentRound
+
+        if (effectiveRound < unlockRound) {
             player.sendMessage(Textial.msg.parse("&cThis upgrade unlocks at Round $unlockRound!"))
             return false
         }
