@@ -91,7 +91,7 @@ class Bastion : Gamemode, Listener {
                     GamemodeRuleEntry(
                             header = "&e&lShared Gold & Upgrades",
                             description =
-                                    "Killing mobs and clearing waves earns &6Gold &7into a shared team pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) to unlock weapons, armor, potion effects, TNT ordnance, and high-tier enchantments for the whole team."
+                                    "Killing mobs earns &6Gold &7into a shared team pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) to unlock weapons, armor, potion effects, TNT ordnance, and high-tier enchantments for the whole team."
                     ),
                     GamemodeRuleEntry(
                             header = "&d&lMilestone Progression",

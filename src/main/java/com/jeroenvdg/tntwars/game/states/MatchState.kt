@@ -542,7 +542,7 @@ class MatchState : BaseGameState() {
         }
 
         // Match only ends if fewer than 2 teams remain
-        if (remainingTeamsCount < 2 && gameManager.activeGamemode !is TestRound) {
+        if (remainingTeamsCount < 2 && (gameManager.activeGamemode !is TestRound || gameManager.activeGamemode !is Bastion)) {
             gameManager.endMatch(MatchEndReason.NotEnoughPlayers)
         }
 

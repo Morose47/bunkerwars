@@ -31,6 +31,8 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import com.destroystokyo.paper.event.block.BlockDestroyEvent
+import org.bukkit.event.block.BlockExplodeEvent
 import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
@@ -52,6 +54,9 @@ class MobHandler(
         private const val HOMING_SEARCH_RADIUS = 14.0
         private const val HOMING_SEARCH_RADIUS_SQ = HOMING_SEARCH_RADIUS * HOMING_SEARCH_RADIUS
         private const val GOLEM_TARGET_RADIUS_SQ = 24.0 * 24.0
+        private const val SHIFTER_MAX_TRACK_CORRIDOR = 5.0
+        private const val SHIFTER_MAX_TRACK_CORRIDOR_SQ =
+                SHIFTER_MAX_TRACK_CORRIDOR * SHIFTER_MAX_TRACK_CORRIDOR
     }
 
     val activeMobs = ConcurrentHashMap<UUID, TDMob>()
@@ -225,15 +230,17 @@ class MobHandler(
 
             if (tdMob.dodgeCooldownTicks > 0) tdMob.dodgeCooldownTicks--
 
-            val aggroTarget = findNearbyPlayer(tdMob)
+            if (tdMob.archetype == MobArchetype.SHIFTER) {
+                clampShifterToTrackCorridor(tdMob, route)
+            }
+
+            val aggroTarget =
+                    if (tdMob.archetype == MobArchetype.SHIFTER) null else findNearbyPlayer(tdMob)
             updateMobTarget(entity, aggroTarget)
             handleRangedCollateral(tdMob)
 
             val result =
-                    if (aggroTarget != null &&
-                                    tdMob.archetype.hoverHeight <= 0.0 &&
-                                    tdMob.archetype != MobArchetype.SHIFTER
-                    ) {
+                    if (aggroTarget != null && tdMob.archetype.hoverHeight <= 0.0) {
                         stepTowardPlayer(entity, aggroTarget, tdMob.archetype, difficulty)
                     } else {
                         Pathfinding.step(
@@ -245,6 +252,10 @@ class MobHandler(
                         )
                     }
 
+            if (tdMob.archetype == MobArchetype.SHIFTER) {
+                clampShifterToTrackCorridor(tdMob, route)
+            }
+
             if (result == PathStepResult.REACHED_EXIT) {
                 iterator.remove()
                 entity.remove()
@@ -254,6 +265,63 @@ class MobHandler(
         }
 
         applyHomingPullToPrimedTnt()
+    }
+
+    private fun clampShifterToTrackCorridor(tdMob: TDMob, route: List<Location>) {
+        if (route.size < 2) return
+        val entity = tdMob.entity
+        val loc = entity.location
+        val p = loc.toVector().setY(0.0)
+
+        var bestClosestHoriz = route.first().toVector().setY(0.0)
+        var bestDistSq = Double.MAX_VALUE
+        var bestSegEndIdx = 1
+
+        for (i in 0 until route.lastIndex) {
+            val a = route[i].toVector().setY(0.0)
+            val b = route[i + 1].toVector().setY(0.0)
+            val ab = b.subtract(a)
+            val lenSq = ab.lengthSquared()
+            val t =
+                    if (lenSq > 1e-6) {
+                        p.subtract(a).dot(ab).div(lenSq).coerceIn(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+            val closestHoriz = a.add(ab.multiply(t))
+            val distSq = p.distanceSquared(closestHoriz)
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq
+                bestClosestHoriz = closestHoriz
+                bestSegEndIdx = i + 1
+            }
+        }
+
+        if (bestDistSq > SHIFTER_MAX_TRACK_CORRIDOR_SQ) {
+            val offset = p.subtract(bestClosestHoriz)
+            val clampedHoriz =
+                    if (offset.lengthSquared() > 1e-6) {
+                        bestClosestHoriz.add(
+                                offset.normalize().multiply(SHIFTER_MAX_TRACK_CORRIDOR)
+                        )
+                    } else {
+                        bestClosestHoriz
+                    }
+            val clampedLoc =
+                    Location(
+                            loc.world,
+                            clampedHoriz.x,
+                            loc.y,
+                            clampedHoriz.z,
+                            loc.yaw,
+                            loc.pitch
+                    )
+            entity.teleport(clampedLoc)
+        }
+
+        if (tdMob.pathState.waypointIndex < bestSegEndIdx) {
+            tdMob.pathState.waypointIndex = bestSegEndIdx.coerceIn(0, route.lastIndex)
+        }
     }
 
     private fun updateIronGolems(world: World?) {
@@ -435,9 +503,17 @@ class MobHandler(
             }
         }
 
-        // Prevent mob AoE/explosions from damaging other mobs (while allowing player TNT /
-        // explosion hooks)
         if (isExplosion) {
+            val isMobSource =
+                    when (event) {
+                        is EntityDamageByEntityEvent -> isMobExplosionEntity(event.damager)
+                        else -> true
+                    }
+            if (isMobSource) {
+                event.isCancelled = true
+                return
+            }
+
             val bypassImmunity = gamemode.upgradeManager.hasConcussionTnt()
             if (tdMob.archetype.onExplosionHit(tdMob, routeProvider(), bypassImmunity)) {
                 event.isCancelled = true
@@ -490,11 +566,6 @@ class MobHandler(
         }
     }
 
-    private fun isBoomerExplosion(entity: Entity): Boolean {
-        if (entity is Creeper) return true
-        return activeMobs[entity.uniqueId]?.archetype == MobArchetype.BOOMER
-    }
-
     private fun isAllowedMobExplosionTarget(block: Block): Boolean {
         return block.type == Material.DISPENSER || block.type == Material.TNT
     }
@@ -511,6 +582,15 @@ class MobHandler(
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     fun onExplosionCaptureOwned(event: EntityExplodeEvent) {
+        val sampleTypes = event.blockList().take(6).map { it.type.name }
+        TNTWars.instance.logger.info(
+                "[Bastion-DBG] CaptureOwned fired: entity=${event.entityType} " +
+                        "(${event.entity.uniqueId}, class=${event.entity::class.qualifiedName}), " +
+                        "inActiveMobs=${activeMobs.containsKey(event.entity.uniqueId)}, " +
+                        "world=${event.location.world?.name} (matchWorld=${worldProvider()?.name}), " +
+                        "isActive=${gamemode.isActive}, cancelled=${event.isCancelled}, yield=${event.yield}, " +
+                        "blocks=${event.blockList().size}, sample=$sampleTypes"
+        )
         if (!gamemode.isActive || event.location.world != worldProvider()) return
         if (!isMobExplosionEntity(event.entity)) return
 
@@ -525,7 +605,7 @@ class MobHandler(
         if (!gamemode.isActive || event.location.world != worldProvider()) return
 
         val ownedSnapshot = pendingMobExplosionOwnedBlocks.remove(event.entity.uniqueId)
-        if (!isMobExplosionEntity(event.entity) && ownedSnapshot == null) return
+        if (!isMobExplosionEntity(event.entity)) return
 
         event.blockList().removeIf { block -> !isAllowedMobExplosionTarget(block) }
 
@@ -537,9 +617,14 @@ class MobHandler(
             }
         }
 
-        if (event.blockList().isEmpty()) {
-            event.blockList().clear()
-        }
+        event.isCancelled = event.blockList().isEmpty()
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    fun onBastionBlockExplode(event: BlockExplodeEvent) {
+        if (!gamemode.isActive || event.block.world != worldProvider()) return
+        event.blockList().clear()
+        event.isCancelled = true
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
