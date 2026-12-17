@@ -13,10 +13,12 @@ import org.bukkit.entity.Enderman
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Fireball
 import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Phantom
 import org.bukkit.entity.Player
 import org.bukkit.entity.SmallFireball
-import org.bukkit.entity.WitherSkull
 import org.bukkit.inventory.ItemStack
+import org.bukkit.potion.PotionEffect
+import org.bukkit.potion.PotionEffectType
 
 enum class MobArchetype(
     val displayName: String,
@@ -27,6 +29,8 @@ enum class MobArchetype(
     val baseBounty: Int,
     val aggroRadius: Double = 5.5,
     val knockbackResistance: Double = 0.0,
+    val armorClassResistance: Int = 0, // 0 = none; 1 = ~20% DR, 2 = ~40% DR (D&D high AC feel)
+    val regenAmplifier: Int = -1,      // >= 0 applies Regeneration effect to simulate recovery/healing
     val breaksCannons: Boolean = false,
     val isChargedCreeper: Boolean = false,
     val hoverHeight: Double = 0.0,           // > 0.0 for flying units hovering above track Y
@@ -95,7 +99,7 @@ enum class MobArchetype(
         breaksCannons = true,
         isChargedCreeper = true,
         aggroRadius = 20.0,
-        introDescription = "Charged creepers that rush your cannons and detonate on contact!"
+        introDescription = "Charged creepers that rush your cannons and detonate without wrecking terrain!"
     ) {
         override fun applyGearAndAppearance(entity: LivingEntity) {
             if (entity is Creeper) {
@@ -119,7 +123,7 @@ enum class MobArchetype(
             val eyeLoc = entity.eyeLocation
             val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
             val smallFireball = entity.launchProjectile(SmallFireball::class.java, direction.multiply(1.1))
-            smallFireball.setIsIncendiary(true)
+            smallFireball.setIsIncendiary(false)
         }
     },
     BOMBARDIER(
@@ -133,7 +137,7 @@ enum class MobArchetype(
         breaksCannons = true,
         hoverHeight = 6.0,
         rangedCollateralIntervalTicks = 100, // fires every 5s
-        introDescription = "High-altitude ghasts that bombard player cannons with explosive fireballs!"
+        introDescription = "High-altitude ghasts that bombard player targets without griefing terrain!"
     ) {
         override fun performRangedAttack(entity: LivingEntity, target: Player) {
             val eyeLoc = entity.eyeLocation
@@ -211,20 +215,37 @@ enum class MobArchetype(
                 }
             }
 
-            // Blink forward or backward along the current lane segment
+            // Blink forward or backward along the current lane segment (within 5 blocks of the track)
             val directionSign = if (Random.nextBoolean()) 1.0 else -1.0
-            val blinkDistance = Random.nextDouble(2.0, 4.5) * directionSign
+            val blinkDistance = Random.nextDouble(1.5, 3.5) * directionSign
             val candidate = oldLoc.clone().add(laneDir.clone().multiply(blinkDistance))
-            candidate.y = targetWp.y
 
-            // Keep within 10 blocks of the current track waypoint/segment
-            val maxTrackRadiusSq = 10.0 * 10.0
-            val anchor = targetWp.toVector().setY(candidate.y)
-            val offsetFromTrack = candidate.toVector().subtract(anchor)
-            if (offsetFromTrack.lengthSquared() > maxTrackRadiusSq) {
-                candidate.x = anchor.x + offsetFromTrack.normalize().x * 10.0
-                candidate.z = anchor.z + offsetFromTrack.normalize().z * 10.0
+            // Closest point on horizontal segment [prevWp, targetWp]
+            val a = prevWp.toVector().setY(0.0)
+            val b = targetWp.toVector().setY(0.0)
+            val p = candidate.toVector().setY(0.0)
+            val ab = b.subtract(a)
+            val abLenSq = ab.lengthSquared()
+            val t = if (abLenSq > 1e-6) {
+                p.subtract(a).dot(ab).div(abLenSq).coerceIn(0.0, 1.0)
+            } else {
+                0.0
             }
+            val closestTrackPoint = a.add(ab.multiply(t))
+
+            // Clamp strictly within 5.0 blocks of the track point
+            val maxTrackRadius = 5.0
+            val maxTrackRadiusSq = maxTrackRadius * maxTrackRadius
+            val offsetFromTrack = p.subtract(closestTrackPoint)
+            val clampedHoriz = if (offsetFromTrack.lengthSquared() > maxTrackRadiusSq) {
+                closestTrackPoint.add(offsetFromTrack.normalize().multiply(maxTrackRadius))
+            } else {
+                p
+            }
+
+            candidate.x = clampedHoriz.x
+            candidate.z = clampedHoriz.z
+            candidate.y = prevWp.y + (targetWp.y - prevWp.y) * t
 
             entity.world.spawnParticle(Particle.PORTAL, oldLoc.add(0.0, 1.0, 0.0), 25, 0.4, 0.8, 0.4, 0.1)
             entity.world.playSound(oldLoc, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.1f)
@@ -239,7 +260,7 @@ enum class MobArchetype(
     },
     CARRIER(
         displayName = "Carrier",
-        entityType = EntityType.IRON_GOLEM,
+        entityType = EntityType.CAVE_SPIDER,
         baseHp = 500.0,
         baseSpeed = 0.0975,
         leakCost = 12,
@@ -247,20 +268,34 @@ enum class MobArchetype(
         knockbackResistance = 1.0,
         splitInto = SPRINTER,
         splitCount = 4,
-        introDescription = "Massive juggernaut that releases 4 Sprinters when destroyed."
-    ),
+        introDescription = "Giant brood spider that releases 4 Sprinters when destroyed."
+    ) {
+        override fun applyGearAndAppearance(entity: LivingEntity) {
+            runCatching {
+                val scaleAttr = Attribute.valueOf("GENERIC_SCALE")
+                entity.getAttribute(scaleAttr)?.baseValue = 2.0
+            }.onFailure {
+                runCatching {
+                    val scaleAttr = Attribute.valueOf("SCALE")
+                    entity.getAttribute(scaleAttr)?.baseValue = 2.0
+                }
+            }
+        }
+    },
     BOSS_WITCH(
         displayName = "&a&lCoven Matron",
         entityType = EntityType.WITCH,
-        baseHp = 1100.0,
+        baseHp = 420.0,
         baseSpeed = 0.125,
         leakCost = 999,
         baseBounty = 500,
         aggroRadius = 16.0,
         knockbackResistance = 0.85,
+        armorClassResistance = 1,
+        regenAmplifier = 0,
         rangedCollateralIntervalTicks = 65,
         isFinalBoss = true,
-        introDescription = "Hex-weaving witch boss that hurls volatile bolts down the lane!"
+        introDescription = "Hex-weaving witch boss with high ward AC and slow regeneration!"
     ) {
         override fun performRangedAttack(entity: LivingEntity, target: Player) {
             val eyeLoc = entity.eyeLocation
@@ -272,17 +307,19 @@ enum class MobArchetype(
     BOSS_EVOKER(
         displayName = "&e&lGrand Warlock",
         entityType = EntityType.EVOKER,
-        baseHp = 2200.0,
+        baseHp = 520.0,
         baseSpeed = 0.13,
         leakCost = 999,
         baseBounty = 1000,
         aggroRadius = 18.0,
         knockbackResistance = 0.85,
+        armorClassResistance = 1,
+        regenAmplifier = 0,
         rangedCollateralIntervalTicks = 50,
         splitInto = SWARMER,
         splitCount = 6,
         isFinalBoss = true,
-        introDescription = "Master arcana warlock that hurls magic bolts and unleashes a swarm on death!"
+        introDescription = "Master arcana warlock that hurls bolts, regenerates, and unleashes a swarm on death!"
     ) {
         override fun performRangedAttack(entity: LivingEntity, target: Player) {
             val eyeLoc = entity.eyeLocation
@@ -291,50 +328,77 @@ enum class MobArchetype(
             fireball.setIsIncendiary(false)
         }
     },
-    BOSS_WARDEN(
-        displayName = "&c&lDread Warden",
-        entityType = EntityType.WARDEN,
-        baseHp = 3800.0,
-        baseSpeed = 0.12,
+    BOSS_VINDICATOR(
+        displayName = "&c&lDread Executioner",
+        entityType = EntityType.VINDICATOR,
+        baseHp = 760.0,
+        baseSpeed = 0.13,
         leakCost = 999,
         baseBounty = 1750,
-        aggroRadius = 14.0,
-        knockbackResistance = 1.0,
-        rangedCollateralIntervalTicks = 75,
+        aggroRadius = 16.0,
+        knockbackResistance = 0.95,
+        armorClassResistance = 2,
+        regenAmplifier = 1,
+        rangedCollateralIntervalTicks = 70,
         isFinalBoss = true,
-        introDescription = "Unstoppable subterranean colossus with crushing melee and sonic blasts!"
+        introDescription = "Heavy executioner boss with high AC, steady regeneration, and fierce strikes!"
     ) {
+        override fun applyGearAndAppearance(entity: LivingEntity) {
+            val axe = ItemStack(Material.NETHERITE_AXE).apply {
+                itemMeta = itemMeta?.apply { isUnbreakable = true }
+            }
+            entity.equipment?.let { eq ->
+                eq.setItemInMainHand(axe)
+                eq.itemInMainHandDropChance = 0f
+            }
+        }
+
         override fun performRangedAttack(entity: LivingEntity, target: Player) {
             val eyeLoc = entity.eyeLocation
             val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
-            entity.world.playSound(eyeLoc, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.5f, 1.0f)
-            entity.world.spawnParticle(Particle.SONIC_BOOM, eyeLoc.clone().add(direction.clone().multiply(2.0)), 1)
-            val fireball = entity.launchProjectile(Fireball::class.java, direction.multiply(1.35))
+            entity.world.playSound(eyeLoc, Sound.ENTITY_VINDICATOR_CELEBRATE, 1.3f, 0.85f)
+            val fireball = entity.launchProjectile(Fireball::class.java, direction.multiply(1.25))
             fireball.yield = 1.2f
             fireball.setIsIncendiary(false)
         }
     },
-    BOSS_WITHER(
-        displayName = "&4&lCataclysm Wither",
-        entityType = EntityType.WITHER,
-        baseHp = 5500.0,
-        baseSpeed = 0.125,
+    BOSS_PHANTOM(
+        displayName = "&4&lAstral Dreadwing",
+        entityType = EntityType.PHANTOM,
+        baseHp = 640.0,
+        baseSpeed = 0.14,
         leakCost = 999,
         baseBounty = 3000,
         aggroRadius = 24.0,
-        knockbackResistance = 1.0,
-        breaksCannons = true,
-        hoverHeight = 4.0,
-        rangedCollateralIntervalTicks = 45,
+        knockbackResistance = 0.9,
+        armorClassResistance = 2,
+        regenAmplifier = 1,
+        hoverHeight = 4.5,
+        rangedCollateralIntervalTicks = 50,
         isFinalBoss = true,
-        introDescription = "Apocalyptic three-headed terror that rains explosive skulls onto your defenses!"
+        introDescription = "Colossal dreadwing with high AC and regeneration that looms overhead and rains bolts!"
     ) {
+        override fun applyGearAndAppearance(entity: LivingEntity) {
+            if (entity is Phantom) {
+                entity.size = 6
+            }
+            runCatching {
+                val scaleAttr = Attribute.valueOf("GENERIC_SCALE")
+                entity.getAttribute(scaleAttr)?.baseValue = 4.5
+            }.onFailure {
+                runCatching {
+                    val scaleAttr = Attribute.valueOf("SCALE")
+                    entity.getAttribute(scaleAttr)?.baseValue = 4.5
+                }
+            }
+        }
+
         override fun performRangedAttack(entity: LivingEntity, target: Player) {
             val eyeLoc = entity.eyeLocation
             val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
-            val skull = entity.launchProjectile(WitherSkull::class.java, direction.multiply(1.15))
-            skull.isCharged = true
-            skull.yield = 1.8f
+            entity.world.playSound(eyeLoc, Sound.ENTITY_PHANTOM_SWOOP, 1.5f, 0.8f)
+            val fireball = entity.launchProjectile(SmallFireball::class.java, direction.multiply(1.3))
+            fireball.setIsIncendiary(false)
         }
     };
 
@@ -360,12 +424,12 @@ enum class MobArchetype(
 
             // Hard boss: round 80 on Hard and Extreme
             if (round == 80 && (difficulty == HoldoutDifficulty.HARD || difficulty == HoldoutDifficulty.EXTREME)) {
-                bosses += BOSS_WARDEN
+                bosses += BOSS_VINDICATOR
             }
 
             // Extreme boss: round 80 on Extreme
             if (round == 80 && difficulty == HoldoutDifficulty.EXTREME) {
-                bosses += BOSS_WITHER
+                bosses += BOSS_PHANTOM
             }
 
             return bosses
@@ -379,14 +443,42 @@ enum class MobArchetype(
         entity.removeWhenFarAway = false
         entity.isPersistent = true
 
-        entity.getAttribute(Attribute.MAX_HEALTH)?.baseValue = baseHp
-        entity.health = baseHp
+        val maxHpAttr = entity.getAttribute(Attribute.MAX_HEALTH)
+        val clampedHp = baseHp.coerceAtMost(1024.0)
+        maxHpAttr?.baseValue = clampedHp
+        entity.health = clampedHp.coerceAtMost(maxHpAttr?.value ?: clampedHp)
+
         entity.getAttribute(Attribute.KNOCKBACK_RESISTANCE)?.baseValue = knockbackResistance
         entity.getAttribute(Attribute.ATTACK_DAMAGE)?.let { attr ->
             attr.baseValue *= 2.0
         }
         entity.getAttribute(Attribute.FOLLOW_RANGE)?.let { attr ->
             attr.baseValue = attr.baseValue.coerceAtLeast(aggroRadius + 4.0)
+        }
+
+        if (armorClassResistance > 0) {
+            entity.addPotionEffect(
+                PotionEffect(
+                    PotionEffectType.RESISTANCE,
+                    PotionEffect.INFINITE_DURATION,
+                    (armorClassResistance - 1).coerceAtLeast(0),
+                    false,
+                    false,
+                    false
+                )
+            )
+        }
+        if (regenAmplifier >= 0) {
+            entity.addPotionEffect(
+                PotionEffect(
+                    PotionEffectType.REGENERATION,
+                    PotionEffect.INFINITE_DURATION,
+                    regenAmplifier,
+                    false,
+                    false,
+                    false
+                )
+            )
         }
 
         if (hoverHeight > 0.0) {

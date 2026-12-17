@@ -1,8 +1,8 @@
 package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
+import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.game.gamemodes.Bastion.RoundSchedule
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 import com.jeroenvdg.tntwars.player.PlayerManager
 import java.util.UUID
@@ -12,14 +12,18 @@ import kotlin.math.roundToInt
 import org.bukkit.Bukkit
 import org.bukkit.GameMode
 import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.attribute.Attribute
 import org.bukkit.block.Block
 import org.bukkit.entity.Creeper
 import org.bukkit.entity.Entity
+import org.bukkit.entity.EntityType
 import org.bukkit.entity.Fireball
+import org.bukkit.entity.IronGolem
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
+import org.bukkit.entity.Phantom
 import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
 import org.bukkit.entity.TNTPrimed
@@ -44,14 +48,17 @@ class MobHandler(
         private val difficultyProvider: () -> HoldoutDifficulty
 ) : Listener {
     companion object {
+        private const val MAX_ENTITY_HEALTH = 1024.0
         private const val HOMING_SEARCH_RADIUS = 14.0
         private const val HOMING_SEARCH_RADIUS_SQ = HOMING_SEARCH_RADIUS * HOMING_SEARCH_RADIUS
+        private const val GOLEM_TARGET_RADIUS_SQ = 24.0 * 24.0
     }
 
     val activeMobs = ConcurrentHashMap<UUID, TDMob>()
     val activeMobCount: Int
         get() = activeMobs.size
 
+    private val defenderGolems = ConcurrentHashMap<UUID, Int>()
     private val pendingMobExplosionOwnedBlocks = ConcurrentHashMap<UUID, List<Block>>()
 
     fun register() {
@@ -66,7 +73,93 @@ class MobHandler(
     fun clearAll() {
         activeMobs.values.forEach { if (it.entity.isValid) it.entity.remove() }
         activeMobs.clear()
+
+        defenderGolems.keys.forEach { id ->
+            Bukkit.getEntity(id)?.let { if (it.isValid) it.remove() }
+        }
+        defenderGolems.clear()
+
         pendingMobExplosionOwnedBlocks.clear()
+    }
+
+    fun hasActiveGolemBatch(batch: Int): Boolean {
+        if (batch <= 0) return false
+        pruneDeadGolems()
+        return defenderGolems.any { (id, b) ->
+            b == batch && Bukkit.getEntity(id)?.let { ent -> ent.isValid && !ent.isDead } == true
+        }
+    }
+
+    fun spawnGolemBatchAtPlayers(players: List<Player>, batch: Int): Int {
+        val world = worldProvider() ?: return 0
+        val clampedBatch = batch.coerceAtLeast(1)
+        val hp = UpgradePrices.ironGolemHealth(clampedBatch).coerceAtMost(MAX_ENTITY_HEALTH)
+        val dmg = UpgradePrices.ironGolemDamage(clampedBatch)
+
+        var spawnedCount = 0
+        for (player in players) {
+            if (!player.isOnline || player.isDead) continue
+            if (player.gameMode == GameMode.SPECTATOR || player.gameMode == GameMode.CREATIVE)
+                    continue
+            if (player.world != world) continue
+
+            val spawnLoc = player.location.clone().apply { y += 0.1 }
+            val golem = world.spawnEntity(spawnLoc, EntityType.IRON_GOLEM) as? IronGolem ?: continue
+            golem.customName(Textial.msg.format("&b&lBastion Golem &7(Batch $clampedBatch)"))
+            golem.isCustomNameVisible = true
+            golem.removeWhenFarAway = false
+            golem.isPersistent = true
+            golem.isPlayerCreated = true
+
+            golem.getAttribute(Attribute.MAX_HEALTH)?.let { attr ->
+                attr.baseValue = hp
+                golem.health = hp.coerceAtMost(attr.value)
+            }
+                    ?: run { golem.health = hp.coerceAtMost(MAX_ENTITY_HEALTH) }
+
+            golem.getAttribute(Attribute.ATTACK_DAMAGE)?.let { attr -> attr.baseValue = dmg }
+
+            defenderGolems[golem.uniqueId] = clampedBatch
+            spawnedCount++
+        }
+
+        return spawnedCount
+    }
+
+    private fun pruneDeadGolems() {
+        val iter = defenderGolems.entries.iterator()
+        while (iter.hasNext()) {
+            val (id, _) = iter.next()
+            val ent = Bukkit.getEntity(id)
+            if (ent == null || !ent.isValid || ent.isDead) {
+                iter.remove()
+            }
+        }
+    }
+
+    private fun applyBossVisualScale(entity: LivingEntity, archetype: MobArchetype) {
+        if (!archetype.isFinalBoss) return
+        if (archetype == MobArchetype.BOSS_PHANTOM && entity is Phantom) {
+            entity.size = 6
+        }
+        val targetScale =
+                when (archetype) {
+                    MobArchetype.BOSS_PHANTOM -> 4.5
+                    MobArchetype.BOSS_VINDICATOR -> 2.4
+                    MobArchetype.BOSS_EVOKER -> 2.3
+                    MobArchetype.BOSS_WITCH -> 2.2
+                    else -> 2.2
+                }
+        runCatching {
+            val scaleAttr = Attribute.valueOf("GENERIC_SCALE")
+            entity.getAttribute(scaleAttr)?.baseValue = targetScale
+        }
+                .onFailure {
+                    runCatching {
+                        val scaleAttr = Attribute.valueOf("SCALE")
+                        entity.getAttribute(scaleAttr)?.baseValue = targetScale
+                    }
+                }
     }
 
     fun spawnMob(
@@ -92,21 +185,18 @@ class MobHandler(
         val spawned =
                 world.spawnEntity(spawnLoc, archetype.entityType) as? LivingEntity ?: return null
         archetype.configureBaseStats(spawned)
+        applyBossVisualScale(spawned, archetype)
 
         val currentRound = gamemode.roundManager?.currentRound ?: 1
         val powerMult = RoundSchedule.getPowerMultiplier(archetype, currentRound)
         if (powerMult > 1.0) {
             spawned.getAttribute(Attribute.MAX_HEALTH)?.let { attr ->
-                attr.baseValue *= powerMult
-                spawned.health = attr.baseValue
+                val scaledHp = (attr.baseValue * powerMult).coerceAtMost(MAX_ENTITY_HEALTH)
+                attr.baseValue = scaledHp
+                spawned.health = scaledHp.coerceAtMost(attr.value)
             }
-
-            val introRound = RoundSchedule.introRoundByArchetype[archetype] ?: 1
-            // Linear damage scaling: +15% per 10 rounds after intro, capped at 2.2x
-            val steps = ((currentRound - introRound) / 10).coerceAtLeast(0)
-            val dmgMult = (1.0 + steps * 0.15).coerceAtMost(2.2)
             spawned.getAttribute(Attribute.ATTACK_DAMAGE)?.let { attr ->
-                attr.baseValue *= dmgMult
+                attr.baseValue *= powerMult
             }
         }
 
@@ -121,6 +211,7 @@ class MobHandler(
         if (route.size < 2) return
 
         val difficulty = difficultyProvider()
+        updateIronGolems(worldProvider())
         val iterator = activeMobs.values.iterator()
 
         while (iterator.hasNext()) {
@@ -139,7 +230,10 @@ class MobHandler(
             handleRangedCollateral(tdMob)
 
             val result =
-                    if (aggroTarget != null && tdMob.archetype.hoverHeight <= 0.0) {
+                    if (aggroTarget != null &&
+                                    tdMob.archetype.hoverHeight <= 0.0 &&
+                                    tdMob.archetype != MobArchetype.SHIFTER
+                    ) {
                         stepTowardPlayer(entity, aggroTarget, tdMob.archetype, difficulty)
                     } else {
                         Pathfinding.step(
@@ -160,6 +254,37 @@ class MobHandler(
         }
 
         applyHomingPullToPrimedTnt()
+    }
+
+    private fun updateIronGolems(world: World?) {
+        if (world == null) return
+        pruneDeadGolems()
+        if (activeMobs.isEmpty()) return
+
+        val aliveMobs =
+                activeMobs.values.map { it.entity }.filter {
+                    it.isValid && !it.isDead && it.world == world
+                }
+        if (aliveMobs.isEmpty()) return
+
+        for (golem in world.getEntitiesByClass(IronGolem::class.java)) {
+            if (!golem.isValid || golem.isDead) continue
+            val currentTarget = golem.target
+            val targetValid =
+                    currentTarget != null &&
+                            currentTarget.isValid &&
+                            !currentTarget.isDead &&
+                            activeMobs.containsKey(currentTarget.uniqueId)
+            if (targetValid) continue
+
+            val nextTarget =
+                    aliveMobs.minByOrNull { it.location.distanceSquared(golem.location) }?.takeIf {
+                        it.location.distanceSquared(golem.location) <= GOLEM_TARGET_RADIUS_SQ
+                    }
+            if (nextTarget != null) {
+                golem.target = nextTarget
+            }
+        }
     }
 
     private fun applyHomingPullToPrimedTnt() {
@@ -289,10 +414,16 @@ class MobHandler(
         if (!gamemode.isActive) return
         val tdMob = activeMobs[event.entity.uniqueId] ?: return
 
+        val isExplosion =
+                event.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION ||
+                        event.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
+
         if (event is EntityDamageByEntityEvent) {
             val damager = event.damager
             val isMobDamager =
                     activeMobs.containsKey(damager.uniqueId) ||
+                            damager is Creeper ||
+                            damager is Fireball ||
                             (damager is Projectile &&
                                     (damager.shooter as? LivingEntity)?.uniqueId?.let {
                                         activeMobs.containsKey(it)
@@ -304,10 +435,8 @@ class MobHandler(
             }
         }
 
-        val isExplosion =
-                event.cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION ||
-                        event.cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
-
+        // Prevent mob AoE/explosions from damaging other mobs (while allowing player TNT /
+        // explosion hooks)
         if (isExplosion) {
             val bypassImmunity = gamemode.upgradeManager.hasConcussionTnt()
             if (tdMob.archetype.onExplosionHit(tdMob, routeProvider(), bypassImmunity)) {
@@ -361,14 +490,33 @@ class MobHandler(
         }
     }
 
+    private fun isBoomerExplosion(entity: Entity): Boolean {
+        if (entity is Creeper) return true
+        return activeMobs[entity.uniqueId]?.archetype == MobArchetype.BOOMER
+    }
+
+    private fun isAllowedMobExplosionTarget(block: Block): Boolean {
+        return block.type == Material.DISPENSER || block.type == Material.TNT
+    }
+
+    private fun isMobExplosionEntity(source: Entity): Boolean {
+        if (source is Creeper || source is Fireball) return true
+        if (activeMobs.containsKey(source.uniqueId)) return true
+        if (source is Projectile) {
+            val shooterId = (source.shooter as? LivingEntity)?.uniqueId
+            if (shooterId != null && activeMobs.containsKey(shooterId)) return true
+        }
+        return false
+    }
+
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     fun onExplosionCaptureOwned(event: EntityExplodeEvent) {
         if (!gamemode.isActive || event.location.world != worldProvider()) return
         if (!isMobExplosionEntity(event.entity)) return
 
-        val ownedBlocks = event.blockList().filter { it.getOwner() != null }
-        if (ownedBlocks.isNotEmpty()) {
-            pendingMobExplosionOwnedBlocks[event.entity.uniqueId] = ownedBlocks
+        val allowedBlocks = event.blockList().filter(::isAllowedMobExplosionTarget)
+        if (allowedBlocks.isNotEmpty()) {
+            pendingMobExplosionOwnedBlocks[event.entity.uniqueId] = allowedBlocks
         }
     }
 
@@ -379,36 +527,34 @@ class MobHandler(
         val ownedSnapshot = pendingMobExplosionOwnedBlocks.remove(event.entity.uniqueId)
         if (!isMobExplosionEntity(event.entity) && ownedSnapshot == null) return
 
-        // Strip all unowned terrain/map blocks; keep only player-owned blocks
-        event.blockList().removeIf { block -> block.getOwner() == null }
+        event.blockList().removeIf { block -> !isAllowedMobExplosionTarget(block) }
 
         if (ownedSnapshot != null) {
             for (block in ownedSnapshot) {
-                if (block.getOwner() != null && block !in event.blockList()) {
+                if (isAllowedMobExplosionTarget(block) && block !in event.blockList()) {
                     event.blockList().add(block)
                 }
             }
         }
 
-        if (event.blockList().isNotEmpty()) {
-            event.isCancelled = false
+        if (event.blockList().isEmpty()) {
+            event.blockList().clear()
         }
-    }
-
-    private fun isMobExplosionEntity(source: Entity): Boolean {
-        if (activeMobs.containsKey(source.uniqueId)) return true
-        if (source is Creeper) return true
-        if (source is Fireball) {
-            val shooterId = (source.shooter as? LivingEntity)?.uniqueId
-            if (shooterId != null && activeMobs.containsKey(shooterId)) return true
-        }
-        return false
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onMobTarget(event: EntityTargetLivingEntityEvent) {
-        if (!gamemode.isActive || !activeMobs.containsKey(event.entity.uniqueId)) return
+        if (!gamemode.isActive) return
         val target = event.target ?: return
+
+        if (event.entity is IronGolem) {
+            if (!activeMobs.containsKey(target.uniqueId)) {
+                event.isCancelled = true
+            }
+            return
+        }
+
+        if (!activeMobs.containsKey(event.entity.uniqueId)) return
 
         if (target !is Player ||
                         target.gameMode == GameMode.SPECTATOR ||

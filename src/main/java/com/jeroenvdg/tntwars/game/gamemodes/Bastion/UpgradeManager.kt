@@ -14,24 +14,25 @@ import org.bukkit.potion.PotionEffectType
 data class SharedUpgradeState(
         var gold: Int = UpgradePrices.STARTING_GOLD,
         var speedTier: Int = 0, // 0..2 (Round 10+)
-        var strengthTier: Int = 0, // 0..10 (Round 10+)
+        var strengthTier: Int = 0, // 0..6 (Round 10+)
         var resistanceTier: Int = 0, // 0..3 (Round 10+)
         var regenerationTier: Int = 0, // 0..3 (Round 10+)
         var tntDamageTier: Int = 0, // 0..3 (+25% TNT damage per tier, Round 20+)
         var concussionTnt: Boolean = false, // Bypass explosion immunity / Shifter blink (Round 20+)
         var homingMissileTier: Int = 0, // 0..4 (20% -> 80% accuracy, Round 20+)
-        var sharpnessTier: Int = 0, // 0..10 (Round 30+)
-        var powerTier: Int = 0, // 0..10 (Round 30+)
-        var protectionTier: Int = 0, // 0..10 (Round 30+)
-        var sweepingEdgeTier: Int = 0, // 0..5 (Round 30+)
-        var piercingTier: Int = 0, // 0..10 (Round 30+)
+        var golemBatch: Int = 0, // Highest deployed Iron Golem batch (Round 20+)
+        var sharpnessTier: Int = 0, // 0..6 (Round 30+)
+        var powerTier: Int = 0, // 0..6 (Round 30+)
+        var protectionTier: Int = 0, // 0..4 (Round 30+)
+        var sweepingEdgeTier: Int = 0, // 0..4 (Round 30+)
+        var piercingTier: Int = 0, // 0..5 (Round 30+)
         var quickChargeTier: Int = 0, // 0..3 (Round 30+)
         var infinityBow: Boolean = false, // Round 30+
         var maxHealthTier: Int = 0, // 0..5 (Round 40+)
         var moveSpeedTier: Int = 0, // 0..4 (Round 40+)
         var attackDamageTier: Int = 0, // 0..5 (Round 40+)
         var attackSpeedTier: Int = 0, // 0..5 (Round 40+)
-        var toughnessTier: Int = 0 // 0..5 (Round 40+)
+        var toughnessTier: Int = 0 // 0..4 (Round 40+)
 )
 
 class UpgradeManager(private val gamemode: Bastion, private val gearManager: PlayerGearManager) {
@@ -46,6 +47,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         state.tntDamageTier = 0
         state.concussionTnt = false
         state.homingMissileTier = 0
+        state.golemBatch = 0
         state.sharpnessTier = 0
         state.powerTier = 0
         state.protectionTier = 0
@@ -299,6 +301,38 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                 )
             }
 
+    fun buyIronGolemBatch(player: Player): Boolean {
+        if (!checkRoundUnlocked(player, UpgradePrices.UNLOCK_ROUND_IRON_GOLEM)) return false
+        val mobHandler = gamemode.mobHandler
+        if (state.golemBatch > 0 && mobHandler.hasActiveGolemBatch(state.golemBatch)) {
+            player.sendMessage(
+                    Textial.msg.parse(
+                            "&cBatch &f${state.golemBatch} &cIron Golems are still active! Wait for them to fall first."
+                    )
+            )
+            return false
+        }
+
+        val nextBatch = state.golemBatch + 1
+        val cost = UpgradePrices.ironGolemCost(nextBatch, activePlayerCount())
+        if (!spendGold(player, cost)) return false
+
+        val spawnedCount = mobHandler.spawnGolemBatchAtPlayers(onlineBluePlayers(), nextBatch)
+        if (spawnedCount <= 0) {
+            state.gold += cost
+            player.sendMessage(
+                    Textial.msg.parse("&cNo eligible Blue Team players in the match world to deploy golems at!")
+            )
+            return false
+        }
+
+        state.golemBatch = nextBatch
+        broadcastMessage(
+                "&e${player.name} &7deployed &b&lIron Golems &7(Batch &f$nextBatch&7, &f$spawnedCount &7spawned)!"
+        )
+        return true
+    }
+
     // --- Round 30+ Enchantments (Shared) ---
     fun buySharpnessUpgrade(player: Player): Boolean =
             buyTiered(
@@ -473,22 +507,23 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                 )
             }
 
-        fun buyAttackSpeedUpgrade(player: Player): Boolean =
-                buyTiered(
-                        player = player,
-                        unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
-                        currentTier = state.attackSpeedTier,
-                        maxTier = UpgradePrices.MAX_ATTACK_DAMAGE_TIER,
-                        costSelector = {
-                                UpgradePrices.attackSpeedCost(state.attackSpeedTier + 1, activePlayerCount())
-                        }
-                ) {
-                        state.attackSpeedTier++
-                        gearManager.setAttackSpeedLevel(state.attackSpeedTier, onlineBluePlayers())
-                        broadcastMessage(
-                                "&e${player.name} &7upgraded team &fAttack Speed &7to Tier &f${state.attackSpeedTier}&7!"
-                        )
-                }
+    fun buyAttackSpeedUpgrade(player: Player): Boolean =
+            buyTiered(
+                    player = player,
+                    unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+                    currentTier = state.attackSpeedTier,
+                    maxTier = UpgradePrices.MAX_ATTACK_SPEED_TIER,
+                    costSelector = {
+                        UpgradePrices.attackSpeedCost(state.attackSpeedTier + 1, activePlayerCount())
+                    }
+            ) {
+                state.attackSpeedTier++
+                gearManager.setAttackSpeedLevel(state.attackSpeedTier, onlineBluePlayers())
+                broadcastMessage(
+                        "&e${player.name} &7upgraded team &fAttack Speed &7to Tier &f${state.attackSpeedTier}&7!"
+                )
+            }
+
     fun buyToughnessUpgrade(player: Player): Boolean =
             buyTiered(
                     player = player,
@@ -662,6 +697,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         gearManager.setMaxHealthLevel(state.maxHealthTier, players)
         gearManager.setMoveSpeedLevel(state.moveSpeedTier, players)
         gearManager.setAttackDamageLevel(state.attackDamageTier, players)
+        gearManager.setAttackSpeedLevel(state.attackSpeedTier, players)
         gearManager.setToughnessLevel(state.toughnessTier, players)
     }
 

@@ -31,7 +31,7 @@ internal object UpgradeEntries {
 
         return when (category) {
             BastionUpgradeInterface.UpgradeCategory.GEAR ->
-                gearEntries(player, gearManager, upgradeManager, effectiveRound, playerCount)
+                gearEntries(player, state, gearManager, upgradeManager, effectiveRound, playerCount)
 
             BastionUpgradeInterface.UpgradeCategory.EFFECTS ->
                 effectsEntries(player, state, roundAvailable, category.unlockRound, playerCount)
@@ -52,6 +52,7 @@ internal object UpgradeEntries {
 
     private fun gearEntries(
         player: Player,
+        state: SharedUpgradeState,
         gearManager: PlayerGearManager?,
         upgradeManager: UpgradeManager,
         effectiveRound: Int,
@@ -63,6 +64,17 @@ internal object UpgradeEntries {
         val armorCost = upgradeManager.getNextArmorCost() ?: 0
         val weaponReqRound = nextWeapon?.let { UpgradePrices.requiredRoundForWeapon(it) } ?: 1
         val armorReqRound = nextArmor?.let { UpgradePrices.requiredRoundForArmor(it) } ?: 1
+
+        val nextGolemBatch = state.golemBatch + 1
+        val golemActive = state.golemBatch > 0 &&
+            (Bastion.instance?.mobHandler?.hasActiveGolemBatch(state.golemBatch) == true)
+        val golemHp = UpgradePrices.ironGolemHealth(nextGolemBatch).toInt()
+        val golemDmg = UpgradePrices.ironGolemDamage(nextGolemBatch).toInt()
+        val golemStatusLine = if (golemActive) {
+            "&cBatch ${state.golemBatch} active (wait until defeated)."
+        } else {
+            "&aReady to deploy at player positions."
+        }
 
         return listOf(
             BastionUpgradeInterface.UpgradeTierEntry(
@@ -134,6 +146,20 @@ internal object UpgradeEntries {
                 maxed = gearManager?.hasShield() == true,
                 roundAvailable = true,
                 onPurchase = { it.buyShieldUnlock(player) }
+            ),
+            BastionUpgradeInterface.UpgradeTierEntry(
+                name = "Iron Golem Batch $nextGolemBatch",
+                description = listOf(
+                    "&7Spawns defender golems (${golemHp} HP, ${golemDmg} DMG).",
+                    golemStatusLine
+                ),
+                icon = Material.IRON_BLOCK,
+                tierNumber = nextGolemBatch,
+                cost = UpgradePrices.ironGolemCost(nextGolemBatch, playerCount),
+                maxed = false,
+                roundAvailable = effectiveRound >= UpgradePrices.UNLOCK_ROUND_IRON_GOLEM,
+                requiredRound = UpgradePrices.UNLOCK_ROUND_IRON_GOLEM,
+                onPurchase = { it.buyIronGolemBatch(player) }
             )
         )
     }

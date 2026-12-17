@@ -50,7 +50,7 @@ object RoundSchedule {
             val baseRound = when (archetype) {
                 MobArchetype.BOSS_WITCH -> 40
                 MobArchetype.BOSS_EVOKER -> 60
-                MobArchetype.BOSS_WARDEN, MobArchetype.BOSS_WITHER -> 80
+                MobArchetype.BOSS_VINDICATOR, MobArchetype.BOSS_PHANTOM -> 80
                 else -> 40
             }
             if (round <= baseRound) return 1.0
