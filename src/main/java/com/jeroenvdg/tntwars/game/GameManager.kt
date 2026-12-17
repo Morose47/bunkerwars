@@ -98,6 +98,7 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             val isDefense = activeGamemode is DefenseGameMode
             val isTestRound = activeGamemode is TestRound || mapData.gamemodeName.equals("Test Round", ignoreCase = true)
             val isQuad = mapData.gamemodeName.equals("Quad Chaos", ignoreCase = true) // or `activeGamemode is QuadChaosGameMode`
+            val isBastion = activeGamemode is Bastion || mapData.gamemodeName.equals("Bastion", ignoreCase = true)
 
             val teams = linkedMapOf<String, List<String>>()
             if (isDefense) {
@@ -108,6 +109,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
                 teams["Red"] = Team.Red.usersInTeam().map { it.bukkitPlayer.name }
                 teams["Yellow"] = Team.Yellow.usersInTeam().map { it.bukkitPlayer.name }
                 teams["Green"] = Team.Green.usersInTeam().map { it.bukkitPlayer.name }
+            } else if (isBastion) {
+                teams["Defender"] = Team.Blue.usersInTeam().map { it.bukkitPlayer.name }
             } else {
                 teams["Blue"] = Team.Blue.usersInTeam().map { it.bukkitPlayer.name }
                 teams["Red"] = Team.Red.usersInTeam().map { it.bukkitPlayer.name }

@@ -26,6 +26,10 @@ commands:
     description: Commands only used in Test Round
     usage: Type /testround
     aliases: [tr]
+  bastion:
+    description: Commands only used in Bastion
+    usage: Type /bastion
+    aliases: [bas]
   rules:
     description: See server and gamemode rules
     usage: Type /rules

@@ -67,8 +67,8 @@ object UpgradePrices {
 
     // Potion effect prices (nextTier = 1..maxTier)
     fun speedCost(nextTier: Int): Int = 120 + (nextTier - 1) * 100        // 120g, 220g (cap 2)
-    fun resistanceCost(nextTier: Int): Int = 200 + (nextTier - 1) * 160   // 200g, 360g, 520g (cap 3)
-    fun strengthCost(nextTier: Int): Int = 160 + (nextTier - 1) * 140     // 160g .. 720g (cap 5)
+    fun resistanceCost(nextTier: Int): Int = 200 + (nextTier - 1) * 200   // 200g, 400g, 600g (cap 3)
+    fun strengthCost(nextTier: Int): Int = 200 + (nextTier - 1) * 220     // 160g .. 720g (cap 5)
 
     // TNT & Ordnance prices & scaling
     fun tntDamageCost(nextTier: Int): Int = 240 + (nextTier - 1) * 160    // 240g, 400g, 560g (cap 3)

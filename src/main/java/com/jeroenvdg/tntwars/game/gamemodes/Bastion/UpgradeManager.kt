@@ -1,6 +1,7 @@
 package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.player.PlayerManager
 import java.util.UUID
@@ -37,6 +38,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         state.resistanceTier = 0
         state.tntDamageTier = 0
         state.concussionTnt = false
+        state.homingMissileTier = 0
         state.sharpnessTier = 0
         state.powerTier = 0
         state.protectionTier = 0
@@ -44,6 +46,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         state.piercingTier = 0
         state.quickChargeTier = 0
         state.infinityBow = false
+        applyTntStrength()
     }
 
     fun addGold(amount: Int, reason: String? = null) {
@@ -112,7 +115,6 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         return true
     }
 
-    // Under Gear Upgrades:
     fun buyCrossbowUnlock(player: Player): Boolean {
         if (!checkRoundUnlocked(player, UpgradePrices.UNLOCK_ROUND_CROSSBOW)) return false
         if (gearManager.hasCrossbow()) {
@@ -222,6 +224,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     costSelector = { UpgradePrices.tntDamageCost(state.tntDamageTier + 1) }
             ) {
                 state.tntDamageTier++
+                applyTntStrength()
                 broadcastMessage(
                         "&e${player.name} &7upgraded team &cTNT Damage &7to Tier &f${state.tntDamageTier}&7!"
                 )
@@ -238,6 +241,21 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         broadcastMessage("&e${player.name} &7unlocked &5Concussion Charges &7for the team!")
         return true
     }
+
+    fun buyHomingMissileUpgrade(player: Player): Boolean =
+            buyTiered(
+                    player = player,
+                    unlockRound = UpgradePrices.UNLOCK_ROUND_TNT,
+                    currentTier = state.homingMissileTier,
+                    maxTier = UpgradePrices.MAX_HOMING_MISSILE_TIER,
+                    costSelector = { UpgradePrices.homingMissileCost(state.homingMissileTier + 1) }
+            ) {
+                state.homingMissileTier++
+                val accuracyPct = (getHomingMissileAccuracy() * 100).toInt()
+                broadcastMessage(
+                        "&e${player.name} &7upgraded &6Homing Missile &7to Tier &f${state.homingMissileTier} &7(&e${accuracyPct}% &7accuracy)!"
+                )
+            }
 
     // --- Round 30+ Enchantments (Shared) ---
     fun buySharpnessUpgrade(player: Player): Boolean =
@@ -297,6 +315,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     costSelector = { UpgradePrices.sweepingEdgeCost(state.sweepingEdgeTier + 1) }
             ) {
                 state.sweepingEdgeTier++
+                gearManager.setSweepingEdgeLevel(state.sweepingEdgeTier, onlineBluePlayers())
                 applyUpgradesToAllPlayers()
                 broadcastMessage(
                         "&e${player.name} &7upgraded team &dSweeping Edge &7to Tier &f${state.sweepingEdgeTier}&7!"
@@ -312,6 +331,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     costSelector = { UpgradePrices.piercingCost(state.piercingTier + 1) }
             ) {
                 state.piercingTier++
+                gearManager.setPiercingLevel(state.piercingTier, onlineBluePlayers())
                 applyUpgradesToAllPlayers()
                 broadcastMessage(
                         "&e${player.name} &7upgraded team &dPiercing &7to Tier &f${state.piercingTier}&7!"
@@ -327,6 +347,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
                     costSelector = { UpgradePrices.quickChargeCost(state.quickChargeTier + 1) }
             ) {
                 state.quickChargeTier++
+                gearManager.setQuickChargeLevel(state.quickChargeTier, onlineBluePlayers())
                 applyUpgradesToAllPlayers()
                 broadcastMessage(
                         "&e${player.name} &7upgraded team &dQuick Charge &7to Tier &f${state.quickChargeTier}&7!"
@@ -417,6 +438,10 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         onlineBluePlayers().forEach(::applyUpgradesToPlayer)
     }
 
+    fun applyTntStrength() {
+        GameManager.instance.activeMap.tntStrength = (4.0 * getTntDamageMultiplier()).toFloat()
+    }
+
     fun getTntDamageMultiplier(): Double = 1.0 + (state.tntDamageTier * 0.25)
 
     fun hasConcussionTnt(): Boolean = state.concussionTnt
@@ -424,22 +449,6 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     fun getTntDamageMultiplier(playerId: UUID): Double = getTntDamageMultiplier()
 
     fun hasConcussionTnt(playerId: UUID): Boolean = hasConcussionTnt()
-
-    // Under Round 20+ TNT & Ordnance:
-    fun buyHomingMissileUpgrade(player: Player): Boolean =
-            buyTiered(
-                    player = player,
-                    unlockRound = UpgradePrices.UNLOCK_ROUND_TNT,
-                    currentTier = state.homingMissileTier,
-                    maxTier = UpgradePrices.MAX_HOMING_MISSILE_TIER,
-                    costSelector = { UpgradePrices.homingMissileCost(state.homingMissileTier + 1) }
-            ) {
-                state.homingMissileTier++
-                val accuracyPct = (getHomingMissileAccuracy() * 100).toInt()
-                broadcastMessage(
-                        "&e${player.name} &7upgraded &6Homing Missile &7to Tier &f${state.homingMissileTier} &7(&e${accuracyPct}% &7accuracy)!"
-                )
-            }
 
     fun getHomingMissileAccuracy(): Double =
             UpgradePrices.homingMissileAccuracy(state.homingMissileTier)

@@ -5,9 +5,10 @@ import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
-import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.interfaces.BastionDifficultyInterface
 import com.jeroenvdg.tntwars.managers.mapManager.BastionMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -41,6 +42,8 @@ class Bastion : Gamemode, Listener {
     var lives: Int = HoldoutDifficulty.NORMAL.startingLives
         private set
 
+    private var customDifficultySelected: Boolean = false
+
     val gearManager = PlayerGearManager()
     val upgradeManager = UpgradeManager(this, gearManager)
 
@@ -62,14 +65,29 @@ class Bastion : Gamemode, Listener {
     override val rules: List<GamemodeRuleEntry> =
             listOf(
                     GamemodeRuleEntry(
-                            header = "&f&lTeams",
+                            header = "&9&lTeams & Lives",
                             description =
-                                    "Everyone is on &9Blue Team &7and has to stop the mobs from getting to the exit"
+                                    "Everyone plays together on &9Blue Team &7to defend the exit.\nEach mob that reaches the exit deducts &cLives &7based on its threat level—if lives hit &c0&7, the team loses."
                     ),
                     GamemodeRuleEntry(
-                            header = "&6Mobs",
+                            header = "&6&lMobs & Waves",
                             description =
-                                    "The mobs move along the track towards the exit, if you get near them they will start to attack you, as the rounds progress they will try to break your cannons regardless\nSpecial mobs will be described before the start of the round they appear in"
+                                    "Mobs follow the track toward the exit and will aggro onto players who get too close.\nIn later rounds, specialized mobs will actively target and destroy player-built cannons.\nNew special mob types are introduced before the first round they appear."
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&e&lShared Gold & Upgrades",
+                            description =
+                                    "Killing mobs and clearing waves earns &6Gold &7into a shared team pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) to unlock weapons, armor, potion effects, TNT ordnance, and high-tier enchantments for the whole team."
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&d&lMilestone Progression",
+                            description =
+                                    "Stronger upgrades unlock as you survive deeper into the holdout:\n&7• &fRound 10+: &bSpeed&7, &cStrength&7, &9Resistance&7, & Crossbows\n&7• &fRound 20+: &cTNT Damage&7, &5Concussion Charges&7, & &6Homing Missiles\n&7• &fRound 30+: &dSharpness&7, &dPower&7, &dProtection&7, & more"
+                    ),
+                    GamemodeRuleEntry(
+                            header = "&c&lDifficulty",
+                            description =
+                                    "Vote on difficulty (&aEasy&7, &eNormal&7, &6Hard&7, or &cExtreme&7) in the lobby before the match starts.\nHigher difficulties reduce starting lives and gold bounties while increasing wave count and mob speed."
                     )
             )
 
@@ -78,15 +96,12 @@ class Bastion : Gamemode, Listener {
     fun setDifficulty(newDifficulty: HoldoutDifficulty) {
         difficulty = newDifficulty
         lives = newDifficulty.startingLives
+        customDifficultySelected = true
     }
 
-    fun getCurrentDifficulty(): String {
-        return when (difficulty) {
-            HoldoutDifficulty.EASY -> "Easy"
-            HoldoutDifficulty.NORMAL -> "Normal"
-            HoldoutDifficulty.HARD -> "Hard"
-            else -> "Extreme"
-        }
+    fun getCurrentDifficulty(): String = difficulty.displayName
+    fun getTeamGold(): String {
+        return upgradeManager.state.gold.toString()
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
@@ -97,12 +112,21 @@ class Bastion : Gamemode, Listener {
         instance = this
         activeMap = map
         matchWorld = world
+
+        val difficultyInterface = BastionDifficultyInterface.instance
+        if (!customDifficultySelected) {
+            difficulty = difficultyInterface.resolveWinningDifficulty()
+        }
+        customDifficultySelected = false
+        difficultyInterface.setVisible(false)
+
         lives = difficulty.startingLives
 
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
 
         gearManager.resetToDefaults()
         upgradeManager.reset()
+        upgradeManager.applyTntStrength()
         mobHandler.register()
 
         roundManager =
@@ -166,6 +190,10 @@ class Bastion : Gamemode, Listener {
         roundManager?.stop()
         roundManager = null
 
+        BastionDifficultyInterface.instance.resetVotes()
+        BastionDifficultyInterface.instance.setVisible(true)
+
+        difficulty = HoldoutDifficulty.NORMAL
         lives = difficulty.startingLives
         matchWorld = null
         activeMap = null

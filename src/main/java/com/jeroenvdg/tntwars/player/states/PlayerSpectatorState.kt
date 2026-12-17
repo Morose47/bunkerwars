@@ -9,11 +9,13 @@ import com.jeroenvdg.tntwars.interfaces.ProfileInterface
 import com.jeroenvdg.tntwars.interfaces.SettingsInterface
 import com.jeroenvdg.tntwars.interfaces.TeamSelector
 import com.jeroenvdg.tntwars.interfaces.SkipMap
+import com.jeroenvdg.tntwars.interfaces.BastionDifficultyInterface
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.TNTWarsPlayer
 import com.jeroenvdg.minigame_utilities.Scheduler
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 import org.bukkit.GameMode
 import org.bukkit.event.player.PlayerInteractEvent
 
@@ -63,6 +65,10 @@ class PlayerSpectatorState(tntWarsPlayer: TNTWarsPlayer) : BasePlayerState(tntWa
         if(!config.gameConfig.tournamentMode.enabled) {
             if (SkipMap.isVisible) {
                 player.inventory.setItem(1, SkipMap.mapSkipItem)
+            }
+
+            if (BastionDifficultyInterface.instance.isVisible && GameManager.instance.activeGamemode is Bastion) {
+                player.inventory.setItem(2, BastionDifficultyInterface.difficultyVoteItem)
             }
             
             player.inventory.setItem(4, ProfileInterface.makeProfileItem(player))

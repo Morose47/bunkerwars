@@ -126,7 +126,7 @@ object GamemodeMapSubcommands {
                 subCommand("setMapSurface") { execute(::setMapSurface) }
             }
 
-            commandGroup("Bastion") {
+            commandGroup("bastion") {
                 hasMapValidator()
                 validator { data, _ ->
                     val map = data.getParam<TNTWarsMap>("Map")

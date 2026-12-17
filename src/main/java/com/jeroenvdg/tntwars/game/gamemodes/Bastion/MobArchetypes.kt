@@ -15,6 +15,7 @@ import org.bukkit.entity.Fireball
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.entity.SmallFireball
+import org.bukkit.entity.WitherSkull
 import org.bukkit.inventory.ItemStack
 
 enum class MobArchetype(
@@ -34,6 +35,7 @@ enum class MobArchetype(
     val explosionImmune: Boolean = false,    // true for mobs that must be fought in PvP/melee/bow
     val splitInto: MobArchetype? = null,
     val splitCount: Int = 0,
+    val isFinalBoss: Boolean = false,
     val introDescription: String? = null
 ) {
     GRUNT(
@@ -144,7 +146,7 @@ enum class MobArchetype(
     BREACHER(
         displayName = "Breacher",
         entityType = EntityType.WITHER_SKELETON,
-        baseHp = 25.0,
+        baseHp = 15.0,
         baseSpeed = 0.195,
         leakCost = 6,
         baseBounty = 30,
@@ -246,10 +248,133 @@ enum class MobArchetype(
         splitInto = SPRINTER,
         splitCount = 4,
         introDescription = "Massive juggernaut that releases 4 Sprinters when destroyed."
-    );
+    ),
+    BOSS_WITCH(
+        displayName = "&a&lCoven Matron",
+        entityType = EntityType.WITCH,
+        baseHp = 1100.0,
+        baseSpeed = 0.125,
+        leakCost = 999,
+        baseBounty = 500,
+        aggroRadius = 16.0,
+        knockbackResistance = 0.85,
+        rangedCollateralIntervalTicks = 65,
+        isFinalBoss = true,
+        introDescription = "Hex-weaving witch boss that hurls volatile bolts down the lane!"
+    ) {
+        override fun performRangedAttack(entity: LivingEntity, target: Player) {
+            val eyeLoc = entity.eyeLocation
+            val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
+            val fireball = entity.launchProjectile(SmallFireball::class.java, direction.multiply(1.15))
+            fireball.setIsIncendiary(false)
+        }
+    },
+    BOSS_EVOKER(
+        displayName = "&e&lGrand Warlock",
+        entityType = EntityType.EVOKER,
+        baseHp = 2200.0,
+        baseSpeed = 0.13,
+        leakCost = 999,
+        baseBounty = 1000,
+        aggroRadius = 18.0,
+        knockbackResistance = 0.85,
+        rangedCollateralIntervalTicks = 50,
+        splitInto = SWARMER,
+        splitCount = 6,
+        isFinalBoss = true,
+        introDescription = "Master arcana warlock that hurls magic bolts and unleashes a swarm on death!"
+    ) {
+        override fun performRangedAttack(entity: LivingEntity, target: Player) {
+            val eyeLoc = entity.eyeLocation
+            val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
+            val fireball = entity.launchProjectile(SmallFireball::class.java, direction.multiply(1.25))
+            fireball.setIsIncendiary(false)
+        }
+    },
+    BOSS_WARDEN(
+        displayName = "&c&lDread Warden",
+        entityType = EntityType.WARDEN,
+        baseHp = 3800.0,
+        baseSpeed = 0.12,
+        leakCost = 999,
+        baseBounty = 1750,
+        aggroRadius = 14.0,
+        knockbackResistance = 1.0,
+        rangedCollateralIntervalTicks = 75,
+        isFinalBoss = true,
+        introDescription = "Unstoppable subterranean colossus with crushing melee and sonic blasts!"
+    ) {
+        override fun performRangedAttack(entity: LivingEntity, target: Player) {
+            val eyeLoc = entity.eyeLocation
+            val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
+            entity.world.playSound(eyeLoc, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.5f, 1.0f)
+            entity.world.spawnParticle(Particle.SONIC_BOOM, eyeLoc.clone().add(direction.clone().multiply(2.0)), 1)
+            val fireball = entity.launchProjectile(Fireball::class.java, direction.multiply(1.35))
+            fireball.yield = 1.2f
+            fireball.setIsIncendiary(false)
+        }
+    },
+    BOSS_WITHER(
+        displayName = "&4&lCataclysm Wither",
+        entityType = EntityType.WITHER,
+        baseHp = 5500.0,
+        baseSpeed = 0.125,
+        leakCost = 999,
+        baseBounty = 3000,
+        aggroRadius = 24.0,
+        knockbackResistance = 1.0,
+        breaksCannons = true,
+        hoverHeight = 4.0,
+        rangedCollateralIntervalTicks = 45,
+        isFinalBoss = true,
+        introDescription = "Apocalyptic three-headed terror that rains explosive skulls onto your defenses!"
+    ) {
+        override fun performRangedAttack(entity: LivingEntity, target: Player) {
+            val eyeLoc = entity.eyeLocation
+            val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
+            val skull = entity.launchProjectile(WitherSkull::class.java, direction.multiply(1.15))
+            skull.isCharged = true
+            skull.yield = 1.8f
+        }
+    };
+
+    companion object {
+        fun bossesForRound(difficulty: HoldoutDifficulty, round: Int): List<MobArchetype> {
+            if (round <= 0) return emptyList()
+            val bosses = mutableListOf<MobArchetype>()
+
+            // Easy boss: round 40 on Easy; rounds 40, 60, 80 on higher tiers
+            val easyAppears = when (difficulty) {
+                HoldoutDifficulty.EASY -> round == 40
+                else -> round in listOf(40, 60, 80)
+            }
+            if (easyAppears) bosses += BOSS_WITCH
+
+            // Normal boss: round 60 on Normal; rounds 60 and 80 on Hard/Extreme
+            val normalAppears = when (difficulty) {
+                HoldoutDifficulty.EASY -> false
+                HoldoutDifficulty.NORMAL -> round == 60
+                HoldoutDifficulty.HARD, HoldoutDifficulty.EXTREME -> round in listOf(60, 80)
+            }
+            if (normalAppears) bosses += BOSS_EVOKER
+
+            // Hard boss: round 80 on Hard and Extreme
+            if (round == 80 && (difficulty == HoldoutDifficulty.HARD || difficulty == HoldoutDifficulty.EXTREME)) {
+                bosses += BOSS_WARDEN
+            }
+
+            // Extreme boss: round 80 on Extreme
+            if (round == 80 && difficulty == HoldoutDifficulty.EXTREME) {
+                bosses += BOSS_WITHER
+            }
+
+            return bosses
+        }
+    }
 
     open fun configureBaseStats(entity: LivingEntity) {
-        entity.customName(Textial.msg.format("&c$displayName"))
+        val formattedName = if (isFinalBoss) displayName else "&c$displayName"
+        entity.customName(Textial.msg.format(formattedName))
         entity.isCustomNameVisible = true
         entity.removeWhenFarAway = false
         entity.isPersistent = true

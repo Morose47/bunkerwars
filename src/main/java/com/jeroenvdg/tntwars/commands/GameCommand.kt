@@ -165,55 +165,8 @@ class GameCommand : CommandHandler() {
                         execute(::refreshGUI)
                     }
 
-                    commandGroup("siege") {
-                        permissions("tntwars.game.admin")
-                        validator { _, _ ->
-                            if (GameManager.instance.activeGamemode !is Siege) {
-                                throw CommandError("The current gamemode is not Siege!")
-                            }
-                        }
-
-                        helpCommand()
-                        subCommand("setCoreHealth") {
-                            intParam("Health", true, positiveOnly = true)
-                            execute(::setSiegeCoreHealth)
-                        }
-                    }
+                    GamemodeSubcommands.register(this)
                     
-                    commandGroup("coredefense") {
-                        permissions("tntwars.game.admin")
-                        validator { _, _ ->
-                            if (GameManager.instance.activeGamemode !is CoreDefense) {
-                                throw CommandError("The current gamemode is not Core Defense!")
-                            }
-                        }
-                        
-                        helpCommand()
-                        subCommand("setCoreHealth") {
-                            teamParam("Team", true, includeSpectatorTeam = false)
-                            intParam("Health", true, positiveOnly = true)
-                            execute(::setCdCoreHealth)
-                        }
-                    }
-
-                    commandGroup("testround") {
-                        permissions("tntwars.game.admin")
-                        validator { _, _ ->
-                            if (GameManager.instance.activeGamemode !is TestRound) {
-                                throw CommandError("This is not a test round!")
-                            }
-                        }
-                        
-                        helpCommand()
-                        subCommand("regenTargets") {
-                            execute(::TRRegenTargets)
-                        }
-                        subCommand("regenWall") {
-                            execute(::TRRegenWall)
-                        }
-                    }
-
-
                     for (type in InfluenceType.entries) {
                         subCommand(type.name) {
                             for (param in type.params) {
@@ -380,35 +333,5 @@ class GameCommand : CommandHandler() {
     private fun skipGracePeriod(data: CommandData, sender: Player) {
         TNTWars.instance.gameManager.activeMap.gracePeriodTicks = -1
         sender.sendMessage(data.format("Skipped grace period"))
-    }
-
-    private fun setSiegeCoreHealth(data: CommandData, sender: Player) {
-        val newHealth = data.getParam<Int>("Health")
-        Siege.instance?.blueCore!!.setHealth(newHealth)
-        Siege.instance?.coreController?.updateBossBar()
-        sender.sendMessage(data.format("The siege core health is now &p${newHealth}"))
-    }
-
-    private fun setCdCoreHealth(data: CommandData, sender: Player) {
-        val team = data.getParam<Team>("Team")
-        val newHealth = data.getParam<Int>("Health")
-        if (team == Team.Blue) {
-            CoreDefense.instance?.coreManager!!.blueCore!!.setHealth(newHealth)
-        } else {
-            CoreDefense.instance?.coreManager!!.redCore!!.setHealth(newHealth)
-        }
-
-        CoreDefense.instance?.coreManager!!.updateBossBarValues()
-        sender.sendMessage(data.format("The &${team.primaryColor.char}${team.name} Core &rhealth is now &p${newHealth}"))
-    }
-
-    private fun TRRegenTargets(data: CommandData, sender: Player) {
-        TestRound.instance?.regenTargets()
-        sender.sendMessage(data.format("Force regenerated targets"))
-    }
-
-    private fun TRRegenWall(data: CommandData, sender: Player) {
-        TestRound.instance?.regenWall()
-        sender.sendMessage(data.format("Force regenerated wall"))
     }
 }

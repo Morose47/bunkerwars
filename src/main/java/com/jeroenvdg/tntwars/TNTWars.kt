@@ -146,6 +146,7 @@ class TNTWars : JavaPlugin() {
         addCommand(SurrenderCommand())
         addCommand(OvertimeCommand())
         addCommand(TestRoundCommand())
+        addCommand(BastionCommand())
         addCommand(RulesCommand())
         addCommand(ChangelogsCommand())
 
@@ -247,6 +248,7 @@ class TNTWars : JavaPlugin() {
         guiManager.add(AchievementsInterface())
         guiManager.add(BoosterInterface())
         guiManager.add(BastionUpgradeInterface())
+        guiManager.add(BastionDifficultyInterface())
     }
 
     fun addEventListener(listener: Listener) = server.pluginManager.registerEvents(listener, this)

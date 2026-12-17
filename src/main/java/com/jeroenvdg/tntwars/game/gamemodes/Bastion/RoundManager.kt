@@ -2,10 +2,10 @@ package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
-import com.jeroenvdg.tntwars.game.Team
-import com.jeroenvdg.tntwars.game.MatchEndReason
-import com.jeroenvdg.tntwars.player.PlayerManager
 import com.jeroenvdg.tntwars.game.GameManager
+import com.jeroenvdg.tntwars.game.MatchEndReason
+import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.player.PlayerManager
 import kotlin.math.roundToInt
 import org.bukkit.Bukkit
 import org.bukkit.boss.BarColor
@@ -21,10 +21,10 @@ enum class HoldoutDifficulty(
     val speedMultiplier: Double = 1.0,
     val spawnIntervalMultiplier: Double = 1.0
 ) {
-    EASY("Easy", 200, 40, 1.2, 0.95, 1.1),
-    NORMAL("Normal", 150, 60, 1.0, 1.0, 1.0),
-    HARD("Hard", 100, 80, 0.85, 1.05, 0.9),
-    EXTREME("Extreme", 1, 80, 0.8, 1.08, 0.85)
+    EASY("&aEasy", 200, 40, 1.2, 0.95, 1.1),
+    NORMAL("&eNormal", 150, 60, 1.0, 1.0, 1.0),
+    HARD("&cHard", 100, 80, 0.85, 1.05, 0.9),
+    EXTREME("&4Extreme", 1, 80, 0.8, 1.08, 0.85)
 }
 
 enum class RoundPhase {
@@ -41,6 +41,7 @@ class RoundManager(
     private val onRoundCleared: (round: Int, bonus: Int) -> Unit,
     private val onAllRoundsCleared: () -> Unit,
     private val activeMobCount: () -> Int,
+    private val onClearMobs: (() -> Unit)? = null,
     private val difficulty: HoldoutDifficulty = HoldoutDifficulty.NORMAL,
     private val livesProvider: () -> Int = { Bastion.instance?.lives ?: 0 },
 ) {
@@ -48,6 +49,7 @@ class RoundManager(
         const val INITIAL_BUILD_SECONDS = 60
         const val INTERMISSION_SECONDS = 60
         const val CHAT_COUNTDOWN_THRESHOLD = 5
+        const val BOSS_SPAWN_DELAY_TICKS = 60
     }
 
     var currentRound: Int = 0
@@ -61,6 +63,7 @@ class RoundManager(
     private var roundTotalSpawns: Int = 0
     private val spawnQueue: ArrayDeque<QueuedSpawn> = ArrayDeque()
     private val introducedArchetypes: MutableSet<MobArchetype> = mutableSetOf()
+    private val spawnedBossRounds: MutableSet<String> = mutableSetOf()
     private var bossBar: BossBar? = null
 
     private data class QueuedSpawn(
@@ -74,24 +77,8 @@ class RoundManager(
 
     fun getMobsRemaining(): Int = activeMobCount() + spawnQueue.size
 
-    fun getLives(): Int = livesProvider()
-
     fun getIntermissionSeconds(): Int =
         if (phase == RoundPhase.INTERMISSION) phaseSecondsRemaining.coerceAtLeast(0) else 0
-
-    // fun getPlaceholder(key: String): String = when (key.lowercase()) {
-    //     "round", "current_round" -> getCurrentRound().toString()
-    //     "max_round", "max_rounds", "total_rounds" -> getMaxRounds().toString()
-    //     "mobs_left", "mobs_remaining", "alive_mobs" -> getMobsRemaining().toString()
-    //     "active_mobs" -> activeMobCount().toString()
-    //     "queued_mobs" -> spawnQueue.size.toString()
-    //     "lives" -> getLives().toString()
-    //     "gold", "shared_gold" -> getSharedGold().toString()
-    //     "phase" -> getPhaseName()
-    //     "intermission", "countdown" -> getIntermissionSeconds().toString()
-    //     "difficulty" -> difficulty.displayName
-    //     else -> ""
-    // }
 
     private fun ensureBossBar(): BossBar {
         val existing = bossBar
@@ -170,6 +157,7 @@ class RoundManager(
         currentRound = 0
         roundTotalSpawns = 0
         introducedArchetypes.clear()
+        spawnedBossRounds.clear()
         spawnQueue.clear()
         ensureBossBar()
         enterIntermission(INITIAL_BUILD_SECONDS)
@@ -178,6 +166,7 @@ class RoundManager(
 
     fun stop() {
         spawnQueue.clear()
+        spawnedBossRounds.clear()
         roundTotalSpawns = 0
         phase = RoundPhase.IDLE
         destroyBossBar()
@@ -187,6 +176,26 @@ class RoundManager(
         if (phase == RoundPhase.INTERMISSION) {
             phaseSecondsRemaining = 0
         }
+    }
+
+    /** Jumps directly to [targetRound] (1-based) and starts it immediately. */
+    fun jumpToRound(targetRound: Int): Boolean {
+        val clampedRound = targetRound.coerceIn(1, difficulty.maxWaves)
+        onClearMobs?.invoke()
+        spawnQueue.clear()
+        roundTotalSpawns = 0
+        currentRound = clampedRound - 1
+        beginNextRound()
+        return true
+    }
+
+    /** Clears remaining wave spawns/mobs and finishes the active round. */
+    fun skipCurrentRound(): Boolean {
+        if (phase != RoundPhase.SPAWNING && phase != RoundPhase.CLEARING) return false
+        spawnQueue.clear()
+        onClearMobs?.invoke()
+        finishCurrentRound()
+        return true
     }
 
     /** Called once per second from Bastion.onTick() */
@@ -225,13 +234,12 @@ class RoundManager(
         val next = spawnQueue.firstOrNull()
         if (next == null) {
             phase = RoundPhase.CLEARING
-            updateBossBar()
-            return
-        }
-
-        if (--next.delayTicks <= 0) {
+        } else if (--next.delayTicks <= 0) {
             spawnQueue.removeFirst()
             onSpawnMob(next.archetype)
+            if (spawnQueue.isEmpty()) {
+                phase = RoundPhase.CLEARING
+            }
         }
 
         if (phase == RoundPhase.CLEARING && activeMobCount() <= 0) {
@@ -251,17 +259,21 @@ class RoundManager(
     private fun beginNextRound() {
         currentRound++
         val definition = RoundSchedule.forRound(currentRound) ?: return
+        val scheduledBosses = MobArchetype.bossesForRound(difficulty, currentRound)
+            .filter { spawnedBossRounds.add("$currentRound:${it.name}") }
 
         onlineBluePlayers().forEach { gearManager.topUpWaveConsumables(it) }
 
-        val newIntros = definition.groups
-            .map { it.archetype }
+        val newIntros = (definition.groups.map { it.archetype } + scheduledBosses)
             .distinct()
             .filter { it.introDescription != null && introducedArchetypes.add(it) }
 
-        broadcast("&6&lRound $currentRound &8/ &7${RoundSchedule.totalRounds} &ehas started! &7(&e${difficulty.displayName}&7)")
+        broadcast("&6&lRound $currentRound &8/ &7${difficulty.maxWaves} &ehas started! &7(&e${difficulty.displayName}&7)")
         for (archetype in newIntros) {
             broadcast("&c&lNEW ENEMY - ${archetype.displayName}: &7${archetype.introDescription}")
+        }
+        for (boss in scheduledBosses) {
+            broadcast("&4&lBOSS INCOMING: ${boss.displayName}&4&l!")
         }
 
         Soundial.playAll(Soundial.MatchStarted, 1f)
@@ -284,6 +296,11 @@ class RoundManager(
             }
         }
 
+        for (boss in scheduledBosses) {
+            spawnQueue.addLast(QueuedSpawn(boss, BOSS_SPAWN_DELAY_TICKS))
+            roundTotalSpawns++
+        }
+
         phase = RoundPhase.SPAWNING
         updateBossBar()
     }
@@ -293,11 +310,11 @@ class RoundManager(
         Soundial.playAll(Soundial.RoundOver, 1f)
         onRoundCleared(currentRound, 0)
 
-        if (currentRound >= RoundSchedule.totalRounds) {
+        if (currentRound >= difficulty.maxWaves) {
             phase = RoundPhase.COMPLETE
             roundTotalSpawns = 0
             updateBossBar()
-            broadcast("&6&lVICTORY! &eAll ${RoundSchedule.totalRounds} rounds cleared!")
+            broadcast("&6&lVICTORY! &eAll ${difficulty.maxWaves} rounds cleared!")
             GameManager.instance.endMatch(MatchEndReason.BastionWin)
             onAllRoundsCleared()
         } else {

@@ -73,10 +73,11 @@ class PlaceholderAPI(val plugin: Plugin) : PlaceholderExpansion() {
         placeholders["siege_core_status"] = { Siege.instance?.blueCore?.getStatus() ?: "&4&lDESTROYED"}
         placeholders["ctf_blue_flags"] = { CTF.instance?.getCapturedFlagsString(Team.Blue) ?: "0/0"}
         placeholders["ctf_red_flags"] = { CTF.instance?.getCapturedFlagsString(Team.Red) ?: "0/0"}
-        placeholders["ad_current_round"] = { Bastion.instance?.roundManager?.currentRound.toString()}
-        placeholders["ad_difficulty"] = { Bastion.instance?.getCurrentDifficulty() }
-        placeholders["ad_team_gold"] = { Bastion.instance?.upgradeManager?.state?.gold.toString() }
-        placeholders["ad_current_lives"] = { Bastion.instance?.lives.toString() }
+        placeholders["bas_current_round"] = { Bastion.instance?.roundManager?.currentRound.toString()}
+        placeholders["bas_max_rounds"] = { Bastion.instance?.difficulty?.maxWaves.toString()}
+        placeholders["bas_difficulty"] = { Bastion.instance?.getCurrentDifficulty() ?: "&cTBD" }
+        placeholders["bas_team_gold"] = { Bastion.instance?.getTeamGold() ?: "0"}
+        placeholders["bas_current_lives"] = { Bastion.instance?.lives.toString()}
     }
 
     private fun formatTime(seconds: Int): String {
