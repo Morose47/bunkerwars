@@ -36,10 +36,10 @@ object RoundSchedule {
         MobWaveProfile(MobArchetype.BOOMER, introRound = 9, baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 24, baseDelayTicks = 40),
         MobWaveProfile(MobArchetype.BREACHER, introRound = 12, baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 24, baseDelayTicks = 65),
         MobWaveProfile(MobArchetype.SHIFTER, introRound = 15, baseCount = 4, perRoundGrowth = 1, maxCount = 12, intervalTicks = 20, baseDelayTicks = 30),
-        MobWaveProfile(MobArchetype.BRUTE, introRound = 18, baseCount = 2, perRoundGrowth = 1, maxCount = 8, intervalTicks = 34, baseDelayTicks = 45),
-        MobWaveProfile(MobArchetype.CARRIER, introRound = 20, baseCount = 2, perRoundGrowth = 1, maxCount = 5, intervalTicks = 58, baseDelayTicks = 55),
-        MobWaveProfile(MobArchetype.BOMBARDIER, introRound = 25, baseCount = 2, perRoundGrowth = 1, maxCount = 8, intervalTicks = 42, baseDelayTicks = 35),
-        MobWaveProfile(MobArchetype.SCORCHER, introRound = 25, baseCount = 4, perRoundGrowth = 1, maxCount = 14, intervalTicks = 24, baseDelayTicks = 65)
+        MobWaveProfile(MobArchetype.BRUTE, introRound = 20, baseCount = 2, perRoundGrowth = 1, maxCount = 8, intervalTicks = 34, baseDelayTicks = 45),
+        MobWaveProfile(MobArchetype.CARRIER, introRound = 22, baseCount = 2, perRoundGrowth = 1, maxCount = 5, intervalTicks = 58, baseDelayTicks = 55),
+        MobWaveProfile(MobArchetype.SCORCHER, introRound = 25, baseCount = 4, perRoundGrowth = 1, maxCount = 14, intervalTicks = 24, baseDelayTicks = 65),
+        MobWaveProfile(MobArchetype.BOMBARDIER, introRound = 28, baseCount = 2, perRoundGrowth = 1, maxCount = 8, intervalTicks = 42, baseDelayTicks = 35)
     )
 
     val introRoundByArchetype: Map<MobArchetype, Int> =
@@ -61,7 +61,7 @@ object RoundSchedule {
         val introRound = introRoundByArchetype[archetype] ?: return 1.0
         if (round < introRound) return 1.0
         val doublingSteps = ((round - introRound) / 10).coerceAtLeast(0)
-        return 1.5.pow(doublingSteps)
+        return 1.25.pow(doublingSteps)
     }
 
     fun forRound(round: Int, maxRound: Int = totalRounds): RoundDefinition? {

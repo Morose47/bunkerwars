@@ -116,7 +116,7 @@ class GameCommand : CommandHandler() {
 
                     subCommand("setTntCount") {
                         permissions("tntwars.game.admin")
-                        intParam("Ticks", true)
+                        intParam("Count", true)
                         execute { data, sender ->
                             val count = data.getParam<Int>("Count")
                             if (count < 0) {

@@ -86,27 +86,27 @@ class Bastion : Gamemode, Listener {
                     GamemodeRuleEntry(
                             header = "&b&lPrep Phases & Navigation",
                             description =
-                                    "Each wave starts after a &e60s prep phase&7—upgrades for an upcoming round unlock right when its prep phase begins.\nUse &f/bastion warp &7(or &fentrance&7 / &fexit&7) to cross the map quickly, and &f/bastion ready &7to skip prep early."
+                                    "Each wave starts after a &e60s prep phase&7—upgrades for an upcoming round unlock right when its prep phase begins.\nUse &f/bastion warp ENTRANCE/EXIT&7 to cross the map quickly, and &f/bastion ready &7to skip prep early."
                     ),
                     GamemodeRuleEntry(
                             header = "&e&lShared Gold & Upgrades",
                             description =
-                                    "Killing mobs earns &6Gold &7into a shared team pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) to unlock weapons, armor, potion effects, TNT ordnance, and high-tier enchantments for the whole team."
+                                    "Killing mobs earns &6Gold &7into a shared team pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) to unlock weapons, armor, potion effects, TNT & dispenser upgrades, and enchantments for the whole team."
                     ),
                     GamemodeRuleEntry(
                             header = "&d&lMilestone Progression",
                             description =
-                                    "Stronger upgrades unlock as you survive deeper into the holdout:\n&7• &fRound 10+: &bSpeed&7, &cStrength&7, &9Resistance&7 & Crossbows\n&7• &fRound 20+: &cTNT Damage&7, &5Concussion Charges&7 & &6Homing Missiles\n&7• &fRound 30+: &dSharpness&7, &dPower&7, &dProtection&7 & Infinity Bow"
+                                    "Stronger gear and upgrades unlock as you survive deeper into the holdout:\n&7• &fRound 10+: &bSpeed&7, &cStrength&7, &9Resistance&7, &fIron Gear & Crossbows\n&7• &fRound 15–20+: &bDiamond & Netherite Gear&7, &cTNT Damage&7, &eDispenser Capacity&7, &5Concussion&7 & &6Homing TNT\n&7• &fRound 30+: &dSharpness&7, &dPower&7, &dProtection&7, &dSweeping&7, &dPiercing & Quick Charge"
                     ),
                     GamemodeRuleEntry(
                             header = "&5&lLate-Game Attributes & Potions",
                             description =
-                                    "Push into the deepest rounds for permanent stat scaling and tactical splash potions:\n&7• &fRound 40+: &cMax Health&7, &bMove Speed&7, &6Attack Damage&7 & &9Armor Toughness\n&7• &fRound 60+: Repeatable &bSlowness&7, &8Wither&7 & &7Weakness &7splash potions"
+                                    "Push into the deepest rounds for permanent stat scaling and tactical splash potions:\n&7• &fRound 40+: &cMax Health&7, &bMove Speed&7, &6Attack Damage&7, &9Toughness & &eAttack Speed\n&7• &fRound 60+: Repeatable &bSlowness&7, &8Wither & &7Weakness &7splash potions"
                     ),
                     GamemodeRuleEntry(
                             header = "&c&lDifficulty",
                             description =
-                                    "Vote on difficulty (&aEasy&7, &eNormal&7, &6Hard&7, or &cExtreme&7) in the lobby before the match starts.\nHigher difficulties reduce starting lives and gold bounties while increasing wave count and mob speed."
+                                    "Vote on difficulty (&aEasy&7, &eNormal&7, &6Hard&7, or &cExtreme&7) in the lobby before the match starts.\nHigher difficulties reduce starting lives and gold bounties while scaling wave counts (&a40&7 / &e60&7 / &c80&7) and mob speed."
                     )
             )
 

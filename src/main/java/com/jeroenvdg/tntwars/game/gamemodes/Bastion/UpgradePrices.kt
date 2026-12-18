@@ -29,6 +29,7 @@ object UpgradePrices {
     // Max tiers — TNT & Ordnance
     const val MAX_TNT_DAMAGE_TIER = 3
     const val MAX_HOMING_MISSILE_TIER = 4 // 20%, 40%, 60%, 80% accuracy
+    const val MAX_DISPENSER_TNT_TIER = 3 // +96 TNT per tier: 288 -> 384 -> 480 -> 576
 
     // Max tiers — Enchantments
     const val MAX_SHARPNESS_TIER = 6
@@ -144,6 +145,12 @@ object UpgradePrices {
     fun tntDamageCost(nextTier: Int, playerCount: Int = 1): Int =
         scaleCost(570 + (nextTier - 1).coerceAtLeast(0) * 350, playerCount)
 
+    fun dispenserTntCost(nextTier: Int, playerCount: Int = 1): Int =
+        scaleCost(750 + (nextTier - 1).coerceAtLeast(0) * 550, playerCount)
+
+    fun dispenserTntAmount(tier: Int): Int =
+        288 + tier.coerceIn(0, MAX_DISPENSER_TNT_TIER) * 96
+
     fun homingMissileCost(nextTier: Int, playerCount: Int = 1): Int =
         scaleCost(690 + (nextTier - 1).coerceAtLeast(0) * 440, playerCount)
 
@@ -208,12 +215,32 @@ object UpgradePrices {
     fun attackSpeedBonusMultiplier(tier: Int): Double =
         tier.coerceIn(0, MAX_ATTACK_SPEED_TIER) * 0.08 // +8% attack speed per tier
 
+    // --- Round 60+ Repeatable Splash Potions (3 bottles per purchase) ---
+
     fun splashSlownessCost(playerCount: Int = 1): Int =
-        scaleCost(690, playerCount)
+        scaleCost(720, playerCount)
 
     fun splashWitherCost(playerCount: Int = 1): Int =
-        scaleCost(790, playerCount)
+        scaleCost(860, playerCount)
 
     fun splashWeaknessCost(playerCount: Int = 1): Int =
-        scaleCost(630, playerCount)
+        scaleCost(680, playerCount)
+
+    fun splashPoisonCost(playerCount: Int = 1): Int =
+        scaleCost(640, playerCount)
+
+    fun splashGlowingCost(playerCount: Int = 1): Int =
+        scaleCost(460, playerCount)
+
+    fun splashLevitationCost(playerCount: Int = 1): Int =
+        scaleCost(820, playerCount)
+
+    fun splashPotionCost(kind: SplashPotionKind, playerCount: Int = 1): Int = when (kind) {
+        SplashPotionKind.SLOWNESS -> splashSlownessCost(playerCount)
+        SplashPotionKind.WITHER -> splashWitherCost(playerCount)
+        SplashPotionKind.WEAKNESS -> splashWeaknessCost(playerCount)
+        SplashPotionKind.POISON -> splashPoisonCost(playerCount)
+        SplashPotionKind.GLOWING -> splashGlowingCost(playerCount)
+        SplashPotionKind.LEVITATION -> splashLevitationCost(playerCount)
+    }
 }

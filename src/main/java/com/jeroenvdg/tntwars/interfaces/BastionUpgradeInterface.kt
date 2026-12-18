@@ -29,7 +29,7 @@ class BastionUpgradeInterface : IPlayerGUI {
             title = "Gear",
             icon = Material.IRON_SWORD,
             unlockRound = 1,
-            summary = "Weapons, armor, bow, crossbow & shield"
+            summary = "Weapons, armor, bow, crossbow, shield, and Bastion Golems"
         ),
         EFFECTS(
             title = "Effects",
@@ -41,7 +41,7 @@ class BastionUpgradeInterface : IPlayerGUI {
             title = "TNT & Ordnance",
             icon = Material.TNT,
             unlockRound = UpgradePrices.UNLOCK_ROUND_TNT,
-            summary = "Blast damage, homing & concussion"
+            summary = "Blast damage, dispenser TNT count, homing & concussion"
         ),
         ENCHANTMENTS(
             title = "Enchantments",
@@ -53,13 +53,13 @@ class BastionUpgradeInterface : IPlayerGUI {
             title = "Attributes",
             icon = Material.NETHER_STAR,
             unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
-            summary = "Health, speed, damage, atk speed & toughness"
+            summary = "Health, speed, damage, attack speed & toughness"
         ),
         POTIONS(
             title = "Splash Potions",
             icon = Material.SPLASH_POTION,
             unlockRound = UpgradePrices.UNLOCK_ROUND_SPLASH_POTIONS,
-            summary = "Repeatable Slowness, Wither & Weakness"
+            summary = "Repeatable wither, poison, slowness, weakness, levitation & glowing"
         )
     }
 

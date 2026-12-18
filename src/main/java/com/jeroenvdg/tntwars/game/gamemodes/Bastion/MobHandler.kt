@@ -31,7 +31,6 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import com.destroystokyo.paper.event.block.BlockDestroyEvent
 import org.bukkit.event.block.BlockExplodeEvent
 import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
@@ -167,6 +166,33 @@ class MobHandler(
                 }
     }
 
+    private fun updateMobNameplate(tdMob: TDMob, overrideCurrentHp: Double? = null) {
+        val entity = tdMob.entity
+        if (!entity.isValid || entity.isDead) return
+
+        val maxHp =
+                (entity.getAttribute(Attribute.MAX_HEALTH)?.value ?: entity.maxHealth)
+                        .coerceAtLeast(1.0)
+        val currentHp = (overrideCurrentHp ?: entity.health).coerceIn(0.0, maxHp)
+
+        val currentDisplay = kotlin.math.ceil(currentHp).toInt()
+        val maxDisplay = kotlin.math.ceil(maxHp).toInt()
+
+        val hpColor =
+                when {
+                    currentHp / maxHp > 0.5 -> "&a"
+                    currentHp / maxHp > 0.25 -> "&e"
+                    else -> "&c"
+                }
+
+        entity.customName(
+                Textial.msg.format(
+                        "&c${tdMob.archetype.displayName} &7[$hpColor$currentDisplay&7/&f$maxDisplay&c❤&7]"
+                )
+        )
+        entity.isCustomNameVisible = true
+    }
+
     fun spawnMob(
             archetype: MobArchetype,
             customLocation: Location? = null,
@@ -208,6 +234,7 @@ class MobHandler(
         val clampedIndex = startWaypointIndex.coerceIn(0, route.lastIndex)
         val tdMob = TDMob(spawned.uniqueId, spawned, archetype, clampedIndex)
         activeMobs[spawned.uniqueId] = tdMob
+        updateMobNameplate(tdMob)
         return tdMob
     }
 
@@ -308,14 +335,7 @@ class MobHandler(
                         bestClosestHoriz
                     }
             val clampedLoc =
-                    Location(
-                            loc.world,
-                            clampedHoriz.x,
-                            loc.y,
-                            clampedHoriz.z,
-                            loc.yaw,
-                            loc.pitch
-                    )
+                    Location(loc.world, clampedHoriz.x, loc.y, clampedHoriz.z, loc.yaw, loc.pitch)
             entity.teleport(clampedLoc)
         }
 
@@ -523,6 +543,8 @@ class MobHandler(
 
         val isMelee = event is EntityDamageByEntityEvent && event.damager is Player
         tdMob.recordDamage(event.finalDamage, isMelee)
+        val predictedHp = (tdMob.entity.health - event.finalDamage).coerceAtLeast(0.0)
+        updateMobNameplate(tdMob, predictedHp)
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -583,14 +605,7 @@ class MobHandler(
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     fun onExplosionCaptureOwned(event: EntityExplodeEvent) {
         val sampleTypes = event.blockList().take(6).map { it.type.name }
-        TNTWars.instance.logger.info(
-                "[Bastion-DBG] CaptureOwned fired: entity=${event.entityType} " +
-                        "(${event.entity.uniqueId}, class=${event.entity::class.qualifiedName}), " +
-                        "inActiveMobs=${activeMobs.containsKey(event.entity.uniqueId)}, " +
-                        "world=${event.location.world?.name} (matchWorld=${worldProvider()?.name}), " +
-                        "isActive=${gamemode.isActive}, cancelled=${event.isCancelled}, yield=${event.yield}, " +
-                        "blocks=${event.blockList().size}, sample=$sampleTypes"
-        )
+
         if (!gamemode.isActive || event.location.world != worldProvider()) return
         if (!isMobExplosionEntity(event.entity)) return
 

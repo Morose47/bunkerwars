@@ -45,7 +45,7 @@ enum class MobArchetype(
     GRUNT(
         displayName = "Grunt",
         entityType = EntityType.HUSK,
-        baseHp = 40.0,
+        baseHp = 36.0,
         baseSpeed = 0.165,
         leakCost = 1,
         baseBounty = 5
@@ -63,7 +63,7 @@ enum class MobArchetype(
     SPRINTER(
         displayName = "Sprinter",
         entityType = EntityType.STRAY,
-        baseHp = 32.0,
+        baseHp = 28.0,
         baseSpeed = 0.285,
         leakCost = 2,
         baseBounty = 8,
@@ -82,7 +82,7 @@ enum class MobArchetype(
     BRUTE(
         displayName = "Brute",
         entityType = EntityType.RAVAGER,
-        baseHp = 240.0,
+        baseHp = 170.0,
         baseSpeed = 0.1125,
         leakCost = 5,
         baseBounty = 25,
@@ -92,7 +92,7 @@ enum class MobArchetype(
     BOOMER(
         displayName = "Boomer",
         entityType = EntityType.CREEPER,
-        baseHp = 45.0,
+        baseHp = 42.0,
         baseSpeed = 0.1875,
         leakCost = 3,
         baseBounty = 15,
@@ -111,7 +111,7 @@ enum class MobArchetype(
     SCORCHER(
         displayName = "Scorcher",
         entityType = EntityType.BLAZE,
-        baseHp = 100.0,
+        baseHp = 85.0,
         baseSpeed = 0.165,
         leakCost = 4,
         baseBounty = 18,
@@ -129,7 +129,7 @@ enum class MobArchetype(
     BOMBARDIER(
         displayName = "Bombardier",
         entityType = EntityType.GHAST,
-        baseHp = 220.0,
+        baseHp = 98.0,
         baseSpeed = 0.105,
         leakCost = 8,
         baseBounty = 35,
@@ -150,7 +150,7 @@ enum class MobArchetype(
     BREACHER(
         displayName = "Breacher",
         entityType = EntityType.WITHER_SKELETON,
-        baseHp = 15.0,
+        baseHp = 52.0,
         baseSpeed = 0.195,
         leakCost = 6,
         baseBounty = 30,
@@ -184,7 +184,7 @@ enum class MobArchetype(
     SHIFTER(
         displayName = "Shifter",
         entityType = EntityType.ENDERMAN,
-        baseHp = 170.0,
+        baseHp = 46.0,
         baseSpeed = 0.2175,
         leakCost = 5,
         baseBounty = 28,
@@ -261,7 +261,7 @@ enum class MobArchetype(
     CARRIER(
         displayName = "Carrier",
         entityType = EntityType.CAVE_SPIDER,
-        baseHp = 500.0,
+        baseHp = 110.0,
         baseSpeed = 0.0975,
         leakCost = 12,
         baseBounty = 50,
@@ -285,7 +285,7 @@ enum class MobArchetype(
     BOSS_WITCH(
         displayName = "&a&lCoven Matron",
         entityType = EntityType.WITCH,
-        baseHp = 420.0,
+        baseHp = 340.0,
         baseSpeed = 0.125,
         leakCost = 999,
         baseBounty = 500,
@@ -307,7 +307,7 @@ enum class MobArchetype(
     BOSS_EVOKER(
         displayName = "&e&lGrand Warlock",
         entityType = EntityType.EVOKER,
-        baseHp = 520.0,
+        baseHp = 560.0,
         baseSpeed = 0.13,
         leakCost = 999,
         baseBounty = 1000,
@@ -331,7 +331,7 @@ enum class MobArchetype(
     BOSS_VINDICATOR(
         displayName = "&c&lDread Executioner",
         entityType = EntityType.VINDICATOR,
-        baseHp = 760.0,
+        baseHp = 940.0,
         baseSpeed = 0.13,
         leakCost = 999,
         baseBounty = 1750,
@@ -365,7 +365,7 @@ enum class MobArchetype(
     BOSS_PHANTOM(
         displayName = "&4&lAstral Dreadwing",
         entityType = EntityType.PHANTOM,
-        baseHp = 640.0,
+        baseHp = 1024.0,
         baseSpeed = 0.14,
         leakCost = 999,
         baseBounty = 3000,

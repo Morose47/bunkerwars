@@ -232,6 +232,7 @@ internal object UpgradeEntries {
         playerCount: Int
     ): List<BastionUpgradeInterface.UpgradeTierEntry> {
         val nextTntDamage = (state.tntDamageTier + 1).coerceAtMost(UpgradePrices.MAX_TNT_DAMAGE_TIER)
+        val nextTntCount = (state.tntCountTier + 1).coerceAtMost(UpgradePrices.MAX_DISPENSER_TNT_TIER)
         val nextHoming = (state.homingMissileTier + 1).coerceAtMost(UpgradePrices.MAX_HOMING_MISSILE_TIER)
         val homingAccuracyPct = (UpgradePrices.homingMissileAccuracy(nextHoming) * 100).toInt()
 
@@ -246,6 +247,17 @@ internal object UpgradeEntries {
                 roundAvailable = roundAvailable,
                 requiredRound = unlockRound,
                 onPurchase = { it.buyTntDamageUpgrade(player) }
+            ),
+            BastionUpgradeInterface.UpgradeTierEntry(
+                name = if (state.tntCountTier >= UpgradePrices.MAX_DISPENSER_TNT_TIER) "Dispenser TNT Count Maxed" else "Dispenser TNT Count Tier $nextTntDamage",
+                description = listOf("&7+96 TNT inside dispensers (Max ${UpgradePrices.MAX_DISPENSER_TNT_TIER})."),
+                icon = Material.DISPENSER,
+                tierNumber = nextTntCount,
+                cost = UpgradePrices.dispenserTntCost(nextTntDamage, playerCount),
+                maxed = state.tntCountTier >= UpgradePrices.MAX_DISPENSER_TNT_TIER,
+                roundAvailable = roundAvailable,
+                requiredRound = unlockRound,
+                onPurchase = { it.buyTntCountUpgrade(player) }
             ),
             BastionUpgradeInterface.UpgradeTierEntry(
                 name = if (state.homingMissileTier >= UpgradePrices.MAX_HOMING_MISSILE_TIER) "Homing Missile Maxed" else "Homing Missile Tier $nextHoming",
@@ -452,18 +464,24 @@ internal object UpgradeEntries {
         unlockRound: Int,
         playerCount: Int
     ): List<BastionUpgradeInterface.UpgradeTierEntry> {
+        val batch = PlayerGearManager.SPLASH_POTION_BATCH_SIZE
+        val maxCap = PlayerGearManager.MAX_SPLASH_POTION_CAP
+
         val slowCount = gearManager?.countSplashPotion(player, SplashPotionKind.SLOWNESS) ?: 0
         val witherCount = gearManager?.countSplashPotion(player, SplashPotionKind.WITHER) ?: 0
         val weakCount = gearManager?.countSplashPotion(player, SplashPotionKind.WEAKNESS) ?: 0
+        val poisonCount = gearManager?.countSplashPotion(player, SplashPotionKind.POISON) ?: 0
+        val glowingCount = gearManager?.countSplashPotion(player, SplashPotionKind.GLOWING) ?: 0
+        val levitationCount = gearManager?.countSplashPotion(player, SplashPotionKind.LEVITATION) ?: 0
 
         return listOf(
             BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Slowness",
-                description = listOf("&7Repeatable Slowness II splash potion for crowd control."),
+                name = "Splash Frostbite (x$batch)",
+                description = listOf("&7Slowness IV (20s) splash potions to stall late-game rushes."),
                 icon = Material.SPLASH_POTION,
                 tierNumber = 1,
                 cost = UpgradePrices.splashSlownessCost(playerCount),
-                maxed = slowCount >= PlayerGearManager.MAX_SPLASH_POTION_CAP,
+                maxed = slowCount >= maxCap,
                 roundAvailable = roundAvailable,
                 requiredRound = unlockRound,
                 repeatable = true,
@@ -471,12 +489,12 @@ internal object UpgradeEntries {
                 onPurchase = { it.buySplashSlowness(player) }
             ),
             BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Wither",
-                description = listOf("&7Repeatable Wither II splash potion for heavy targets."),
+                name = "Splash Decay (x$batch)",
+                description = listOf("&7Wither IV (16s) splash potions for heavy DoT vs. all mobs."),
                 icon = Material.SPLASH_POTION,
                 tierNumber = 1,
                 cost = UpgradePrices.splashWitherCost(playerCount),
-                maxed = witherCount >= PlayerGearManager.MAX_SPLASH_POTION_CAP,
+                maxed = witherCount >= maxCap,
                 roundAvailable = roundAvailable,
                 requiredRound = unlockRound,
                 repeatable = true,
@@ -484,17 +502,56 @@ internal object UpgradeEntries {
                 onPurchase = { it.buySplashWither(player) }
             ),
             BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Weakness",
-                description = listOf("&7Repeatable Weakness I splash potion to cut mob damage."),
+                name = "Splash Fatigue (x$batch)",
+                description = listOf("&7Weakness III (24s) splash potions to cut mob melee damage."),
                 icon = Material.SPLASH_POTION,
                 tierNumber = 1,
                 cost = UpgradePrices.splashWeaknessCost(playerCount),
-                maxed = weakCount >= PlayerGearManager.MAX_SPLASH_POTION_CAP,
+                maxed = weakCount >= maxCap,
                 roundAvailable = roundAvailable,
                 requiredRound = unlockRound,
                 repeatable = true,
                 heldCount = weakCount,
                 onPurchase = { it.buySplashWeakness(player) }
+            ),
+            BastionUpgradeInterface.UpgradeTierEntry(
+                name = "Splash Venom (x$batch)",
+                description = listOf("&7Poison III (18s) splash potions for non-undead targets."),
+                icon = Material.SPLASH_POTION,
+                tierNumber = 1,
+                cost = UpgradePrices.splashPoisonCost(playerCount),
+                maxed = poisonCount >= maxCap,
+                roundAvailable = roundAvailable,
+                requiredRound = unlockRound,
+                repeatable = true,
+                heldCount = poisonCount,
+                onPurchase = { it.buySplashPoison(player) }
+            ),
+            BastionUpgradeInterface.UpgradeTierEntry(
+                name = "Splash Tracking (x$batch)",
+                description = listOf("&7Glowing (30s) splash potions to reveal bosses & stragglers."),
+                icon = Material.SPLASH_POTION,
+                tierNumber = 1,
+                cost = UpgradePrices.splashGlowingCost(playerCount),
+                maxed = glowingCount >= maxCap,
+                roundAvailable = roundAvailable,
+                requiredRound = unlockRound,
+                repeatable = true,
+                heldCount = glowingCount,
+                onPurchase = { it.buySplashGlowing(player) }
+            ),
+            BastionUpgradeInterface.UpgradeTierEntry(
+                name = "Splash Disruption (x$batch)",
+                description = listOf("&7Levitation I (4s) splash potions to lift & cluster waves."),
+                icon = Material.SPLASH_POTION,
+                tierNumber = 1,
+                cost = UpgradePrices.splashLevitationCost(playerCount),
+                maxed = levitationCount >= maxCap,
+                roundAvailable = roundAvailable,
+                requiredRound = unlockRound,
+                repeatable = true,
+                heldCount = levitationCount,
+                onPurchase = { it.buySplashLevitation(player) }
             )
         )
     }

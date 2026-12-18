@@ -95,25 +95,46 @@ enum class SplashPotionKind(
     val amplifier: Int
 ) {
     SLOWNESS(
-        displayName = "&bSplash Potion of Slowness",
-        color = Color.fromRGB(122, 135, 150),
+        displayName = "&bSplash Potion of Frostbite",
+        color = Color.fromRGB(90, 175, 225),
         effectType = PotionEffectType.SLOWNESS,
-        durationTicks = 20 * 14, // 14s
-        amplifier = 1 // Slowness II
+        durationTicks = 20 * 20, // 20s
+        amplifier = 3 // Slowness IV (~60% slow — actually stalls late-game rushes)
     ),
     WITHER(
-        displayName = "&8Splash Potion of Wither",
+        displayName = "&8Splash Potion of Decay",
         color = Color.fromRGB(53, 42, 39),
         effectType = PotionEffectType.WITHER,
-        durationTicks = 20 * 10, // 10s
-        amplifier = 1 // Wither II
+        durationTicks = 20 * 16, // 16s
+        amplifier = 3 // Wither IV (heavy sustained DoT that melts high-HP mobs)
     ),
     WEAKNESS(
-        displayName = "&7Splash Potion of Weakness",
-        color = Color.fromRGB(72, 77, 72),
+        displayName = "&7Splash Potion of Fatigue",
+        color = Color.fromRGB(95, 100, 95),
         effectType = PotionEffectType.WEAKNESS,
-        durationTicks = 20 * 16, // 16s
-        amplifier = 0 // Weakness I
+        durationTicks = 20 * 24, // 24s
+        amplifier = 2 // Weakness III (-12 melee dmg — huge survival boost vs bosses)
+    ),
+    POISON(
+        displayName = "&2Splash Potion of Venom",
+        color = Color.fromRGB(78, 147, 49),
+        effectType = PotionEffectType.POISON,
+        durationTicks = 20 * 18, // 18s
+        amplifier = 2 // Poison III (great chunking DoT on living mobs)
+    ),
+    GLOWING(
+        displayName = "&eSplash Potion of Tracking",
+        color = Color.fromRGB(235, 200, 65),
+        effectType = PotionEffectType.GLOWING,
+        durationTicks = 20 * 30, // 30s (highlights fast/flying mobs & bosses through terrain)
+        amplifier = 0
+    ),
+    LEVITATION(
+        displayName = "&dSplash Potion of Disruption",
+        color = Color.fromRGB(200, 170, 230),
+        effectType = PotionEffectType.LEVITATION,
+        durationTicks = 20 * 4, // 4s (hard-stalls ground waves & clusters them for TNT)
+        amplifier = 0
     )
 }
 
@@ -182,6 +203,7 @@ class PlayerGearManager(
         const val MELEE_KILL_ARROW_REWARD = 8
         const val MAX_APPLE_CAP = 16
         const val MAX_ARROW_CAP = 64
+        const val SPLASH_POTION_BATCH_SIZE = 3
         const val MAX_SPLASH_POTION_CAP = 16
     }
 
@@ -415,6 +437,7 @@ class PlayerGearManager(
         removeModifier(player, Attribute.MOVEMENT_SPEED, moveSpeedModKey)
         removeModifier(player, Attribute.ATTACK_DAMAGE, attackDamageModKey)
         removeModifier(player, Attribute.ARMOR_TOUGHNESS, toughnessModKey)
+        removeModifier(player, Attribute.ATTACK_SPEED, attackSpeedModKey)
 
         val maxHp = player.getAttribute(Attribute.MAX_HEALTH)?.value
         if (maxHp != null && player.health > maxHp) {
@@ -448,7 +471,7 @@ class PlayerGearManager(
     fun purchaseSplashPotion(
         player: Player,
         kind: SplashPotionKind,
-        amount: Int = 1,
+        amount: Int = SPLASH_POTION_BATCH_SIZE,
         maxCap: Int = MAX_SPLASH_POTION_CAP
     ): Boolean {
         if (amount <= 0) return false
