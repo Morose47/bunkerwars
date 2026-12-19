@@ -21,6 +21,7 @@ import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 import com.jeroenvdg.tntwars.game.gamemodes.TurfWars.TurfWars
 import com.jeroenvdg.tntwars.game.gamemodes.BunkerWars.BunkerWars
+import com.jeroenvdg.tntwars.game.gamemodes.SingleTeamGameMode
 import com.jeroenvdg.tntwars.managers.mapManager.RegionType
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -542,16 +543,16 @@ class MatchState : BaseGameState() {
         }
 
         // Match only ends if fewer than 2 teams remain
-        if (remainingTeamsCount < 2 && (gameManager.activeGamemode !is TestRound || gameManager.activeGamemode !is Bastion)) {
+        if (remainingTeamsCount < 2 && gameManager.activeGamemode !is SingleTeamGameMode) {
             gameManager.endMatch(MatchEndReason.NotEnoughPlayers)
         }
 
-        if (gameManager.activeGamemode is TestRound) {
-            val activePlayers: Int = Team.Red.usersInTeam().size
-
-            if (activePlayers < 1) {
-                gameManager.endMatch(MatchEndReason.TestRoundOver)
+        val activeMode = gameManager.activeGamemode
+        if (activeMode is SingleTeamGameMode) {
+            if (activeMode.team.usersInTeam().isEmpty()) {
+                gameManager.endMatch(activeMode.endReasonOnEmpty())
             }
+            return
         }
     }
 

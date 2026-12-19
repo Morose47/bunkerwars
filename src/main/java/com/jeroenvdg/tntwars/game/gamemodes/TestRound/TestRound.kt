@@ -5,6 +5,8 @@ import com.jeroenvdg.tntwars.TNTWars
 import com.jeroenvdg.tntwars.game.Gamemode
 import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.SingleTeamGameMode
+import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
 import com.sk89q.worldedit.WorldEdit
@@ -38,7 +40,7 @@ import org.bukkit.event.player.PlayerQuitEvent
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwnerAsPlayer
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
 
-class TestRound : Gamemode, Listener {
+class TestRound : Gamemode, SingleTeamGameMode, Listener {
     companion object {
         var instance: TestRound? = null
             private set
@@ -100,6 +102,9 @@ class TestRound : Gamemode, Listener {
     override val displayName = "§a§lTest Round"
     override val isActive: Boolean
         get() = instance == this
+
+    override val team = Team.Red
+    override fun endReasonOnEmpty() = MatchEndReason.TestRoundOver
 
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null

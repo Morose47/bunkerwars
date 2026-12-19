@@ -27,6 +27,7 @@ import org.bukkit.entity.Phantom
 import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
 import org.bukkit.entity.TNTPrimed
+import org.bukkit.entity.Enderman
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
@@ -38,6 +39,7 @@ import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.entity.EntityExplodeEvent
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent
+import org.bukkit.event.entity.EntityTeleportEvent
 import org.bukkit.event.player.PlayerGameModeChangeEvent
 import org.bukkit.util.Vector
 
@@ -307,15 +309,15 @@ class MobHandler(
         for (i in 0 until route.lastIndex) {
             val a = route[i].toVector().setY(0.0)
             val b = route[i + 1].toVector().setY(0.0)
-            val ab = b.subtract(a)
+            val ab = b.clone().subtract(a)
             val lenSq = ab.lengthSquared()
             val t =
                     if (lenSq > 1e-6) {
-                        p.subtract(a).dot(ab).div(lenSq).coerceIn(0.0, 1.0)
+                        p.clone().subtract(a).dot(ab).div(lenSq).coerceIn(0.0, 1.0)
                     } else {
                         0.0
                     }
-            val closestHoriz = a.add(ab.multiply(t))
+            val closestHoriz = a.clone().add(ab.clone().multiply(t))
             val distSq = p.distanceSquared(closestHoriz)
             if (distSq < bestDistSq) {
                 bestDistSq = distSq
@@ -325,12 +327,12 @@ class MobHandler(
         }
 
         if (bestDistSq > SHIFTER_MAX_TRACK_CORRIDOR_SQ) {
-            val offset = p.subtract(bestClosestHoriz)
+            val offset = p.clone().subtract(bestClosestHoriz)
             val clampedHoriz =
                     if (offset.lengthSquared() > 1e-6) {
-                        bestClosestHoriz.add(
-                                offset.normalize().multiply(SHIFTER_MAX_TRACK_CORRIDOR)
-                        )
+                        bestClosestHoriz
+                                .clone()
+                                .add(offset.normalize().multiply(SHIFTER_MAX_TRACK_CORRIDOR))
                     } else {
                         bestClosestHoriz
                     }
@@ -660,6 +662,19 @@ class MobHandler(
                         target.gameMode == GameMode.SPECTATOR ||
                         target.gameMode == GameMode.CREATIVE
         ) {
+            event.isCancelled = true
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    fun onEndermanTeleport(event: EntityTeleportEvent) {
+        val entity = event.entity
+        if (entity !is Enderman) return
+
+        val tdMob = activeMobs[entity.uniqueId] ?: return
+        if (tdMob.archetype != MobArchetype.SHIFTER) return
+
+        if (!tdMob.allowControlledTeleport) {
             event.isCancelled = true
         }
     }

@@ -9,6 +9,7 @@ import com.jeroenvdg.tntwars.game.GamemodeRuleEntry
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.game.gamemodes.SingleTeamGameMode
 import com.jeroenvdg.tntwars.interfaces.BastionDifficultyInterface
 import com.jeroenvdg.tntwars.managers.mapManager.BastionMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
@@ -25,7 +26,7 @@ import org.bukkit.potion.PotionEffectType
 import org.bukkit.scheduler.BukkitRunnable
 import org.bukkit.scheduler.BukkitTask
 
-class Bastion : Gamemode, Listener {
+class Bastion : Gamemode, SingleTeamGameMode, Listener {
     companion object {
         var instance: Bastion? = null
             private set
@@ -43,6 +44,8 @@ class Bastion : Gamemode, Listener {
     override val isActive: Boolean
         get() = instance == this
 
+    override val team = Team.Blue
+    
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
 
