@@ -7,8 +7,11 @@ import com.jeroenvdg.minigame_utilities.gui.slots.addButton
 import com.jeroenvdg.minigame_utilities.gui.slots.addItem
 import com.jeroenvdg.minigame_utilities.makeItem
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.HoldoutDifficulty
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.PlayerGearManager
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.RoundPhase
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.SharedUpgradeState
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.UpgradeCategory as PriceCategory
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.UpgradeManager
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.UpgradePrices
 import org.bukkit.Material
@@ -23,44 +26,77 @@ class BastionUpgradeInterface : IPlayerGUI {
         val title: String,
         val icon: Material,
         val unlockRound: Int,
-        val summary: String
+        val summary: String,
+        val priceCategory: PriceCategory?
     ) {
         GEAR(
             title = "Gear",
             icon = Material.IRON_SWORD,
             unlockRound = 1,
-            summary = "Weapons, armor, bow, crossbow, shield, and Bastion Golems"
+            summary = "Weapons, armor, bow, crossbow, shield, and Bastion Golems",
+            priceCategory = null
         ),
         EFFECTS(
             title = "Effects",
             icon = Material.BLAZE_POWDER,
             unlockRound = UpgradePrices.UNLOCK_ROUND_EFFECTS,
-            summary = "Shared Speed, Strength, Resistance & Regen"
+            summary = "Shared Speed, Strength, Resistance & Regen",
+            priceCategory = PriceCategory.EFFECTS
         ),
         TNT(
             title = "TNT & Ordnance",
             icon = Material.TNT,
             unlockRound = UpgradePrices.UNLOCK_ROUND_TNT,
-            summary = "Blast damage, dispenser TNT count, homing & concussion"
+            summary = "Blast damage, dispenser TNT count, homing & concussion",
+            priceCategory = PriceCategory.TNT
         ),
         ENCHANTMENTS(
             title = "Enchantments",
             icon = Material.ENCHANTED_BOOK,
             unlockRound = UpgradePrices.UNLOCK_ROUND_ENCHANTS,
-            summary = "Melee, bow, crossbow & armor enchants"
+            summary = "Melee, bow, crossbow & armor enchants",
+            priceCategory = PriceCategory.ENCHANTS
         ),
         ATTRIBUTES(
             title = "Attributes",
             icon = Material.NETHER_STAR,
             unlockRound = UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
-            summary = "Health, speed, damage, attack speed & toughness"
+            summary = "Health, speed, damage, attack speed & toughness",
+            priceCategory = PriceCategory.ATTRIBUTES
         ),
         POTIONS(
             title = "Splash Potions",
             icon = Material.SPLASH_POTION,
             unlockRound = UpgradePrices.UNLOCK_ROUND_SPLASH_POTIONS,
-            summary = "Repeatable wither, poison, slowness, weakness, levitation & glowing"
-        )
+            summary = "Repeatable wither, poison, slowness, weakness, levitation & glowing",
+            priceCategory = PriceCategory.SPLASH_POTIONS
+        );
+
+        fun isSupportedByDifficulty(difficulty: HoldoutDifficulty): Boolean {
+            return when (priceCategory) {
+                null -> true
+                PriceCategory.EFFECTS -> UpgradePrices.maxEffectTier(difficulty) > 0
+                PriceCategory.TNT -> UpgradePrices.maxTntTier(difficulty) > 0
+                PriceCategory.ENCHANTS -> UpgradePrices.maxEnchantTier(difficulty) > 0
+                PriceCategory.ATTRIBUTES -> UpgradePrices.maxAttributeTier(difficulty) > 0
+                PriceCategory.SPLASH_POTIONS -> UpgradePrices.isCategoryUnlocked(
+                    PriceCategory.SPLASH_POTIONS,
+                    difficulty.maxWaves,
+                    difficulty
+                )
+                PriceCategory.IRON_GOLEM -> UpgradePrices.isCategoryUnlocked(
+                    PriceCategory.IRON_GOLEM,
+                    difficulty.maxWaves,
+                    difficulty
+                )
+            }
+        }
+
+        fun isUnlockedForRound(difficulty: HoldoutDifficulty, round: Int): Boolean {
+            val mapped = priceCategory ?: return true
+            if (!isSupportedByDifficulty(difficulty)) return false
+            return UpgradePrices.isCategoryUnlocked(mapped, round, difficulty)
+        }
     }
 
     internal data class UpgradeTierEntry(
@@ -87,6 +123,9 @@ class BastionUpgradeInterface : IPlayerGUI {
         return if (rm.phase == RoundPhase.INTERMISSION) rm.currentRound + 1 else base
     }
 
+    private fun currentDifficulty(gamemode: Bastion): HoldoutDifficulty =
+        gamemode.difficulty
+
     override fun open(player: Player) {
         val gamemode = Bastion.instance
         val upgradeManager = gamemode?.upgradeManager
@@ -97,9 +136,14 @@ class BastionUpgradeInterface : IPlayerGUI {
         }
 
         val state = upgradeManager.state
+        val difficulty = currentDifficulty(gamemode)
         val currentRound = gamemode.roundManager?.currentRound ?: 0
         val inPrep = gamemode.roundManager?.phase == RoundPhase.INTERMISSION
         val effectiveRound = computeEffectiveRound(gamemode)
+
+        val visibleCategories = UpgradeCategory.entries.filter { category ->
+            category.isSupportedByDifficulty(difficulty)
+        }
 
         val menu = ChestMenu("Quartermaster Upgrades", 3) {
             val pane = makeItem(Material.GRAY_STAINED_GLASS_PANE) { named(" ") }
@@ -117,6 +161,7 @@ class BastionUpgradeInterface : IPlayerGUI {
                         } else {
                             line("&7Current Round: &f${currentRound.coerceAtLeast(1)}")
                         }
+                        line("&7Difficulty: &f${difficulty.name}")
                         line("&7Shared across Blue Team. Gapples,")
                         line("&7arrows & potions are per player.")
                     }
@@ -124,31 +169,26 @@ class BastionUpgradeInterface : IPlayerGUI {
             )
 
             val categorySlots = listOf(10, 11, 12, 14, 15, 16)
-            UpgradeCategory.entries.forEachIndexed { idx, category ->
+            visibleCategories.forEachIndexed { idx, category ->
                 val slot = categorySlots.getOrElse(idx) { 10 + idx }
-                val entries = UpgradeEntries.forCategory(category, player, state, effectiveRound, upgradeManager)
+                val entries = entriesForDifficulty(category, player, state, effectiveRound, upgradeManager)
                 val maxedCount = entries.count { it.maxed }
-                val isLockedByRound = effectiveRound < category.unlockRound
+                val unlocked = category.isUnlockedForRound(difficulty, effectiveRound)
 
                 addButton(slot) {
-                    displayItem = makeItem(if (isLockedByRound) Material.BARRIER else category.icon) {
-                        named(
-                            if (isLockedByRound) "&c&l${category.title} &7(Round ${category.unlockRound}+)"
-                            else "&e&l${category.title}"
-                        )
+                    displayItem = makeItem(if (unlocked) category.icon else Material.BARRIER) {
+                        named(if (unlocked) "&e&l${category.title}" else "&8&l${category.title} &7(Locked)")
                         setLore {
                             line("&7${category.summary}")
-                            if (category == UpgradeCategory.POTIONS) {
+                            if (!unlocked) {
+                                line("&cUnlocks at Round &f${category.unlockRound}&c.")
+                            } else if (category == UpgradeCategory.POTIONS) {
                                 line("&7Repeatable coin sink (&eRound ${category.unlockRound}+&7)")
                             } else {
-                                line("&7Maxed / Unlocked: &f$maxedCount / ${entries.size}")
+                                line("&7Maxed / Available: &f$maxedCount / ${entries.size}")
                             }
                             line("")
-                            if (isLockedByRound) {
-                                line("&cUnlocks at Round &6${category.unlockRound}&c!")
-                            } else {
-                                line("&eClick to view upgrades!")
-                            }
+                            line(if (unlocked) "&eClick to view upgrades!" else "&7Click to preview upgrades.")
                         }
                         flag(ItemFlag.HIDE_ATTRIBUTES)
                     }
@@ -170,12 +210,23 @@ class BastionUpgradeInterface : IPlayerGUI {
         Soundial.play(player, Soundial.UIOpen)
     }
 
+    private fun entriesForDifficulty(
+        category: UpgradeCategory,
+        player: Player,
+        state: SharedUpgradeState,
+        effectiveRound: Int,
+        upgradeManager: UpgradeManager
+    ): List<UpgradeTierEntry> =
+        UpgradeEntries.forCategory(category, player, state, effectiveRound, upgradeManager)
+
     private fun openCategoryDetail(player: Player, category: UpgradeCategory) {
         val gamemode = Bastion.instance ?: return
         val upgradeManager = gamemode.upgradeManager ?: return
         val state = upgradeManager.state
         val effectiveRound = computeEffectiveRound(gamemode)
-        val entries = UpgradeEntries.forCategory(category, player, state, effectiveRound, upgradeManager)
+        val difficulty = currentDifficulty(gamemode)
+        val entries = entriesForDifficulty(category, player, state, effectiveRound, upgradeManager)
+        
 
         val rows = 4
         val menu = ChestMenu("${category.title} Upgrades", rows) {
@@ -223,17 +274,19 @@ class BastionUpgradeInterface : IPlayerGUI {
                                 !entry.roundAvailable -> line("&c&lLOCKED &7(Round ${entry.requiredRound}+)")
                                 else -> {
                                     line("&6Cost: &e${entry.cost}g")
-                                    if (entry.repeatable) {
-                                        line(if (canAfford) "&eClick to buy another!" else "&cNot enough gold")
-                                    } else {
-                                        line(if (canAfford) "&eClick to purchase!" else "&cNot enough gold")
-                                    }
+                                    line(if (canAfford) "&eClick to purchase!" else "&cNot enough gold")
                                 }
                             }
                         }
                         flag(ItemFlag.HIDE_ATTRIBUTES)
                     }
                     onClick {
+                        if (!category.isSupportedByDifficulty(difficulty) || !category.isUnlockedForRound(difficulty, effectiveRound)) {
+                            Soundial.play(player, Soundial.Fail)
+                            player.sendMessage(Textial.msg.parse("&cThis category is locked for ${difficulty.name} or this round!"))
+                            return@onClick
+                        }
+
                         if (entry.maxed) {
                             Soundial.play(player, Soundial.Fail)
                             return@onClick

@@ -14,6 +14,8 @@ import com.jeroenvdg.tntwars.interfaces.BastionDifficultyInterface
 import com.jeroenvdg.tntwars.managers.mapManager.BastionMapData
 import com.jeroenvdg.tntwars.managers.mapManager.TNTWarsMap
 import com.jeroenvdg.tntwars.player.PlayerManager
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.World
@@ -45,7 +47,7 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         get() = instance == this
 
     override val team = Team.Blue
-    
+
     var activeMap: TNTWarsMap? = null
     var matchWorld: World? = null
 
@@ -55,6 +57,10 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         private set
 
     private var customDifficultySelected: Boolean = false
+    private var endingMatch: Boolean = false
+    private val joinedSyncIds = ConcurrentHashMap.newKeySet<UUID>()
+
+    var elapsedSeconds = 0
 
     val gearManager = PlayerGearManager()
     val upgradeManager = UpgradeManager(this, gearManager)
@@ -84,32 +90,27 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
                     GamemodeRuleEntry(
                             header = "&6&lMobs & Waves",
                             description =
-                                    "Mobs follow the track toward the exit and will aggro onto players who get too close.\nIn later rounds, specialized mobs will actively target and destroy player-built cannons.\nNew special mob types are introduced before the first round they appear."
+                                    "Mobs follow the track toward the exit and aggro onto nearby players.\nSpecialized mobs target cannons, and difficulty-gated bosses/encores escalate into each tier's finale."
                     ),
                     GamemodeRuleEntry(
                             header = "&b&lPrep Phases & Navigation",
                             description =
-                                    "Each wave starts after a &e60s prep phase&7—upgrades for an upcoming round unlock right when its prep phase begins.\nUse &f/bastion warp ENTRANCE/EXIT&7 to cross the map quickly, and &f/bastion ready &7to skip prep early."
+                                    "Matches open with a &e30s &7build phase, &e8s &7intermissions, and &e15s &7before the final boss.\nUse &f/bastion warp ENTRANCE/EXIT&7 to cross the map, and &f/bastion ready &7to skip prep early."
                     ),
                     GamemodeRuleEntry(
                             header = "&e&lShared Gold & Upgrades",
                             description =
-                                    "Killing mobs earns &6Gold &7into a shared team pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) to unlock weapons, armor, potion effects, TNT & dispenser upgrades, and enchantments for the whole team."
+                                    "Kills and round clears feed a shared &6Gold &7pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) for survival gear, ordnance, enchants, and attributes."
                     ),
                     GamemodeRuleEntry(
-                            header = "&d&lMilestone Progression",
+                            header = "&d&lDifficulty-Gated Progression",
                             description =
-                                    "Stronger gear and upgrades unlock as you survive deeper into the holdout:\n&7• &fRound 10+: &bSpeed&7, &cStrength&7, &9Resistance&7, &fIron Gear & Crossbows\n&7• &fRound 15–20+: &bDiamond & Netherite Gear&7, &cTNT Damage&7, &eDispenser Capacity&7, &5Concussion&7 & &6Homing TNT\n&7• &fRound 30+: &dSharpness&7, &dPower&7, &dProtection&7, &dSweeping&7, &dPiercing & Quick Charge"
+                                    "Upgrades are capped and gated by difficulty and round milestones:\n&7• &fRound 15+: &cTNT Damage &7& &eDispenser Capacity\n&7• &fRound 20+: &5Concussion &7& &6Homing TNT\n&7• &fRound 25–30+: &dGear, Enchants & Attributes &7(tier-locked)"
                     ),
                     GamemodeRuleEntry(
-                            header = "&5&lLate-Game Attributes & Potions",
+                            header = "&c&lDifficulty & Finales",
                             description =
-                                    "Push into the deepest rounds for permanent stat scaling and tactical splash potions:\n&7• &fRound 40+: &cMax Health&7, &bMove Speed&7, &6Attack Damage&7, &9Toughness & &eAttack Speed\n&7• &fRound 60+: Repeatable &bSlowness&7, &8Wither & &7Weakness &7splash potions"
-                    ),
-                    GamemodeRuleEntry(
-                            header = "&c&lDifficulty",
-                            description =
-                                    "Vote on difficulty (&aEasy&7, &eNormal&7, &6Hard&7, or &cExtreme&7) in the lobby before the match starts.\nHigher difficulties reduce starting lives and gold bounties while scaling wave counts (&a40&7 / &e60&7 / &c80&7) and mob speed."
+                                    "Vote on &aEasy &7(20 rounds), &eNormal &7(30), &6Hard &7(40), or &cExtreme &7(50, with boss encores).\nHigher tiers reduce starting lives and gold multipliers while speeding up waves."
                     )
             )
 
@@ -126,12 +127,21 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         return upgradeManager.state.gold.toString()
     }
 
+    private fun formatTime(seconds: Int): String {
+        val minutes = seconds / 60
+        val remainingSeconds = seconds % 60
+        return String.format("%02d:%02d", minutes, remainingSeconds)
+    }
+
     override fun onStart(map: TNTWarsMap, world: World) {
-        if (instance != null && instance != this) {
-            instance?.onEnd()
+        val previous = instance
+        if (previous != null && previous !== this) {
+            previous.onEnd()
         }
 
         instance = this
+        endingMatch = false
+        joinedSyncIds.clear()
         activeMap = map
         matchWorld = world
 
@@ -158,10 +168,11 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
                                 onRoundCleared = { _, bonus -> upgradeManager.addGold(bonus) },
                                 onAllRoundsCleared = {
                                     broadcast(
-                                            "&a&lVictory! &7All waves defeated with &c$lives &7lives left."
+                                            "&a&lVictory! &7All ${difficulty.maxWaves} waves defeated with &c$lives &7lives left in &e${formatTime(elapsedSeconds)}."
                                     )
                                 },
                                 activeMobCount = { mobHandler.activeMobCount },
+                                onClearMobs = { mobHandler.clearAll() },
                                 difficulty = difficulty
                         )
                         .also { it.start() }
@@ -186,6 +197,8 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
 
     /** Called every 1 second by the minigame framework */
     override fun onTick() {
+        elapsedSeconds++
+
         syncBlueTeam(giveGear = false)
         if (lives <= 0) return
 
@@ -201,6 +214,8 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
     }
 
     override fun onEnd() {
+        val isCurrentInstance = instance === this
+
         fastTickTask?.cancel()
         fastTickTask = null
 
@@ -212,25 +227,28 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         clearPlayerEffectsAndGear(activePlayers)
         gearManager.resetToDefaults(activePlayers)
         upgradeManager.reset()
-        BastionCommand.clearAllWarpState()
+        joinedSyncIds.clear()
 
         roundManager?.stop()
         roundManager = null
 
-        BastionDifficultyInterface.instance.resetVotes()
-        BastionDifficultyInterface.instance.setVisible(true)
-
-        difficulty = HoldoutDifficulty.NORMAL
+        customDifficultySelected = false
+        endingMatch = false
         lives = difficulty.startingLives
         matchWorld = null
         activeMap = null
 
-        if (instance == this) {
+        if (isCurrentInstance) {
+            BastionCommand.clearAllWarpState()
+            BastionDifficultyInterface.instance.resetVotes()
+            BastionDifficultyInterface.instance.setVisible(true)
             instance = null
         }
     }
 
     fun handleMobLeak(tdMob: TDMob) {
+        if (endingMatch) return
+
         lives = (lives - tdMob.archetype.leakCost).coerceAtLeast(0)
         Soundial.playAll(Soundial.LostLife, 0.8f)
         broadcast(
@@ -238,6 +256,7 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         )
 
         if (lives <= 0) {
+            endingMatch = true
             broadcast("&4&lDEFEAT! &cThe mobs breached your defenses!")
             roundManager?.stop()
             GameManager.instance.endMatch(MatchEndReason.BastionLose)
@@ -249,8 +268,10 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         if (!isActive) return
         val user = PlayerManager.instance.get(event.player) ?: return
         user.team = Team.Blue
-        gearManager.refreshPlayer(event.player)
-        upgradeManager.applyUpgradesToPlayer(event.player)
+        if (joinedSyncIds.add(event.player.uniqueId)) {
+            gearManager.refreshPlayer(event.player)
+            upgradeManager.applyUpgradesToPlayer(event.player)
+        }
     }
 
     private fun clearPlayerEffectsAndGear(players: List<Player>) {
@@ -290,8 +311,10 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
             }
             if (giveGear) {
                 user.bukkitPlayer?.let { p ->
-                    gearManager.refreshPlayer(p)
-                    upgradeManager.applyUpgradesToPlayer(p)
+                    if (joinedSyncIds.add(p.uniqueId)) {
+                        gearManager.refreshPlayer(p)
+                        upgradeManager.applyUpgradesToPlayer(p)
+                    }
                 }
             }
         }

@@ -141,9 +141,10 @@ object GamemodeMapSubcommands {
                 subCommand("setExit") { execute(::setBastionExit) }
                 subCommand("setWarpEntrance") { execute(::setBastionWarpEntrance) }
                 subCommand("setWarpExit") { execute(::setBastionWarpExit) }
+                subCommand("setWarpMiddle") { execute(::setBastionWarpMiddle) }
                 subCommand("addUpgradeLocation") { execute(::addBastionUpgradeLoc) }
                 subCommand("addWaypoint") { execute(::addBastionWaypoint) }
-                subCommand("clearWaypoints") { execute(::clearAdWaypoints) }
+                subCommand("clearWaypoints") { execute(::clearBasWaypoints) }
                 subCommand("addTrack") {
                     enumParam<Material>("Material", true)
                     stringParam("Name", true)
@@ -524,6 +525,25 @@ object GamemodeMapSubcommands {
         )
     }
 
+    private fun setBastionWarpMiddle(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val bastion =
+                map.modeData<BastionMapData>()
+                        ?: throw CommandError("This map is not configured for &pBastion&r!")
+        val location = getTargetOrStandingBlock(sender)
+
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        bastion.warpMiddle = LocationLike(location)
+        map.saveToConfig()
+        val coordinates = "${bastion.warpMiddle?.x}, ${bastion.warpMiddle?.y}, ${bastion.warpMiddle?.z}"
+        sender.sendMessage(
+                data.format("Set warp exit location to &8(&7${coordinates}&8)")
+        )
+    }
+
     private fun addBastionUpgradeLoc(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val bastion =
@@ -570,7 +590,7 @@ object GamemodeMapSubcommands {
         )
     }
 
-    private fun clearAdWaypoints(data: CommandData, sender: Player) {
+    private fun clearBasWaypoints(data: CommandData, sender: Player) {
         val map = data.getParam<TNTWarsMap>("Map")
         val bastion =
                 map.modeData<BastionMapData>()

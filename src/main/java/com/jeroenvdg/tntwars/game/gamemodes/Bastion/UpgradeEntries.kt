@@ -3,155 +3,173 @@ package com.jeroenvdg.tntwars.interfaces
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.ArmorTier
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.HoldoutDifficulty
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.PlayerGearManager
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.SharedUpgradeState
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.SplashPotionKind
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.UpgradeCategory
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.UpgradeId
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.UpgradeManager
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.UpgradePrices
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.WeaponTier
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.WeaponType
 import com.jeroenvdg.tntwars.player.PlayerManager
 import org.bukkit.Material
 import org.bukkit.entity.Player
 
+private typealias TierEntry = BastionUpgradeInterface.UpgradeTierEntry
+private typealias UiCategory = BastionUpgradeInterface.UpgradeCategory
+
 internal object UpgradeEntries {
 
     fun forCategory(
-        category: BastionUpgradeInterface.UpgradeCategory,
+        category: UiCategory,
         player: Player,
         state: SharedUpgradeState,
         effectiveRound: Int,
         upgradeManager: UpgradeManager
-    ): List<BastionUpgradeInterface.UpgradeTierEntry> {
-        val gearManager = Bastion.instance?.gearManager
-        val playerCount = PlayerManager.instance.findUsersInTeam(Team.Blue)
-            .mapNotNull { it.bukkitPlayer }
-            .size
-            .coerceAtLeast(1)
+    ): List<TierEntry> {
+        val bastion = Bastion.instance
+        val gearManager = bastion?.gearManager
+        val difficulty = bastion?.difficulty ?: HoldoutDifficulty.NORMAL
+        val bluePlayers = onlineBluePlayers()
+        val playerCount = bluePlayers.size.coerceAtLeast(1)
         val roundAvailable = effectiveRound >= category.unlockRound
 
         return when (category) {
-            BastionUpgradeInterface.UpgradeCategory.GEAR ->
-                gearEntries(player, state, gearManager, upgradeManager, effectiveRound, playerCount)
-
-            BastionUpgradeInterface.UpgradeCategory.EFFECTS ->
-                effectsEntries(player, state, roundAvailable, category.unlockRound, playerCount)
-
-            BastionUpgradeInterface.UpgradeCategory.TNT ->
-                tntEntries(player, state, roundAvailable, category.unlockRound, playerCount)
-
-            BastionUpgradeInterface.UpgradeCategory.ENCHANTMENTS ->
-                enchantmentEntries(player, state, roundAvailable, category.unlockRound, playerCount)
-
-            BastionUpgradeInterface.UpgradeCategory.ATTRIBUTES ->
-                attributeEntries(player, state, roundAvailable, category.unlockRound, playerCount)
-
-            BastionUpgradeInterface.UpgradeCategory.POTIONS ->
-                potionEntries(player, gearManager, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.GEAR -> gearEntries(player, bluePlayers, state, gearManager, upgradeManager, difficulty, effectiveRound, playerCount)
+            UiCategory.EFFECTS -> effectsEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.TNT -> tntEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.ENCHANTMENTS -> enchantmentEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.ATTRIBUTES -> attributeEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.POTIONS -> potionEntries(player, gearManager, difficulty, roundAvailable, category.unlockRound, playerCount)
         }
+    }
+
+    private fun onlineBluePlayers(): List<Player> =
+        PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
+
+    private fun tierEntry(
+        id: UpgradeId,
+        label: String,
+        icon: Material,
+        currentTier: Int,
+        globalMax: Int,
+        difficultyCap: Int?,
+        cost: (Int) -> Int,
+        description: (Int) -> List<String>,
+        roundAvailable: Boolean,
+        unlockRound: Int,
+        player: Player
+    ): TierEntry {
+        val effectiveMax = (difficultyCap ?: globalMax).coerceAtMost(globalMax)
+        val maxed = currentTier >= effectiveMax
+        val next = (currentTier + 1).coerceAtMost(effectiveMax)
+        val capNote = if (effectiveMax < globalMax) "&8(Cap: $effectiveMax on current difficulty)" else null
+        return TierEntry(
+            name = if (maxed) "$label Maxed" else "$label Tier $next",
+            description = description(next) + listOfNotNull(capNote),
+            icon = icon,
+            tierNumber = next,
+            cost = cost(next),
+            maxed = maxed,
+            roundAvailable = roundAvailable,
+            requiredRound = unlockRound,
+            onPurchase = { it.buyUpgrade(player, id) }
+        )
     }
 
     private fun gearEntries(
         player: Player,
+        bluePlayers: List<Player>,
         state: SharedUpgradeState,
         gearManager: PlayerGearManager?,
         upgradeManager: UpgradeManager,
+        difficulty: HoldoutDifficulty,
         effectiveRound: Int,
         playerCount: Int
-    ): List<BastionUpgradeInterface.UpgradeTierEntry> {
+    ): List<TierEntry> {
         val nextWeapon = gearManager?.getNextWeaponTier()
         val nextArmor = gearManager?.getNextArmorTier()
-        val weaponCost = upgradeManager.getNextWeaponCost() ?: 0
-        val armorCost = upgradeManager.getNextArmorCost() ?: 0
-        val weaponReqRound = nextWeapon?.let { UpgradePrices.requiredRoundForWeapon(it) } ?: 1
-        val armorReqRound = nextArmor?.let { UpgradePrices.requiredRoundForArmor(it) } ?: 1
+        val weaponAllowed = nextWeapon?.let { UpgradePrices.isWeaponAllowed(it, difficulty) } ?: true
+        val armorAllowed = nextArmor?.let { UpgradePrices.isArmorAllowed(it, difficulty) } ?: true
+        val weaponReqRound = nextWeapon?.let(UpgradePrices::requiredRoundForWeapon) ?: 1
+        val armorReqRound = nextArmor?.let(UpgradePrices::requiredRoundForArmor) ?: 1
+
+        val nextWeaponCost = upgradeManager.getNextWeaponCost()
+        val nextArmorCost = upgradeManager.getNextArmorCost()
 
         val nextGolemBatch = state.golemBatch + 1
         val golemActive = state.golemBatch > 0 &&
             (Bastion.instance?.mobHandler?.hasActiveGolemBatch(state.golemBatch) == true)
         val golemHp = UpgradePrices.ironGolemHealth(nextGolemBatch).toInt()
         val golemDmg = UpgradePrices.ironGolemDamage(nextGolemBatch).toInt()
-        val golemStatusLine = if (golemActive) {
-            "&cBatch ${state.golemBatch} active (wait until defeated)."
-        } else {
-            "&aReady to deploy at player positions."
-        }
+
+        fun unlockEntry(
+            name: String,
+            desc: String,
+            icon: Material,
+            baseCost: Int,
+            owned: Boolean,
+            unlockRound: Int = 1,
+            grant: (PlayerGearManager, List<Player>) -> Unit
+        ) = TierEntry(
+            name = name,
+            description = listOf(desc),
+            icon = icon,
+            tierNumber = 1,
+            cost = UpgradePrices.scaleCost(baseCost, playerCount),
+            maxed = owned,
+            roundAvailable = effectiveRound >= unlockRound,
+            requiredRound = if (unlockRound > 1) unlockRound else 0,
+            onPurchase = { mgr ->
+                mgr.buyUnlock(
+                    player = player,
+                    name = name,
+                    baseCost = baseCost,
+                    unlockRound = unlockRound,
+                    alreadyOwned = { owned },
+                    grant = { players ->
+                        val targets = if (players.isNotEmpty()) players else bluePlayers
+                        gearManager?.let { grant(it, targets) }
+                    }
+                )
+            }
+        )
 
         return listOf(
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = nextWeapon?.let {
-                    "Upgrade Weapon (${it.name.lowercase().replaceFirstChar { c -> c.uppercase() }})"
-                } ?: "Weapon Maxed",
+            TierEntry(
+                name = nextWeapon?.let { "Upgrade Weapon (${it.name.lowercase().replaceFirstChar(Char::uppercase)})" } ?: "Weapon Maxed",
                 description = listOf("&7Upgrades team sword & axe tier for all players."),
                 icon = nextWeapon?.sword ?: Material.NETHERITE_SWORD,
-                tierNumber = nextWeapon?.ordinal ?: WeaponTier.entries.size,
-                cost = weaponCost,
-                maxed = nextWeapon == null,
-                roundAvailable = effectiveRound >= weaponReqRound,
+                tierNumber = nextWeapon?.let { it.ordinal + 1 } ?: WeaponTier.entries.size,
+                cost = nextWeaponCost ?: 0,
+                maxed = nextWeapon == null || !weaponAllowed || nextWeaponCost == null,
+                roundAvailable = effectiveRound >= weaponReqRound && weaponAllowed,
                 requiredRound = weaponReqRound,
                 onPurchase = { it.buyWeaponUpgrade(player) }
             ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = nextArmor?.let {
-                    "Upgrade Armor (${it.name.lowercase().replaceFirstChar { c -> c.uppercase() }})"
-                } ?: "Armor Maxed",
+            TierEntry(
+                name = nextArmor?.let { "Upgrade Armor (${it.name.lowercase().replaceFirstChar(Char::uppercase)})" } ?: "Armor Maxed",
                 description = listOf("&7Upgrades team armor tier for all players."),
                 icon = nextArmor?.chestplate ?: Material.NETHERITE_CHESTPLATE,
-                tierNumber = nextArmor?.ordinal ?: ArmorTier.entries.size,
-                cost = armorCost,
-                maxed = nextArmor == null,
-                roundAvailable = effectiveRound >= armorReqRound,
+                tierNumber = nextArmor?.let { it.ordinal + 1 } ?: ArmorTier.entries.size,
+                cost = nextArmorCost ?: 0,
+                maxed = nextArmor == null || !armorAllowed || nextArmorCost == null,
+                roundAvailable = effectiveRound >= armorReqRound && armorAllowed,
                 requiredRound = armorReqRound,
                 onPurchase = { it.buyArmorUpgrade(player) }
             ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Bow & Arrows",
-                description = listOf("&7Unlocks bow for team; arrows stay personal."),
-                icon = Material.BOW,
-                tierNumber = 1,
-                cost = UpgradePrices.scaleCost(UpgradePrices.BOW_UNLOCK, playerCount),
-                maxed = gearManager?.hasBow() == true,
-                roundAvailable = true,
-                onPurchase = { it.buyBowUnlock(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Crossbow",
-                description = listOf(
-                    "&7Unlocks a crossbow for the team.",
-                    "&7Unlocks at Round ${UpgradePrices.UNLOCK_ROUND_CROSSBOW}."
-                ),
-                icon = Material.CROSSBOW,
-                tierNumber = 1,
-                cost = UpgradePrices.scaleCost(UpgradePrices.CROSSBOW_UNLOCK, playerCount),
-                maxed = gearManager?.hasCrossbow() == true,
-                roundAvailable = effectiveRound >= UpgradePrices.UNLOCK_ROUND_CROSSBOW,
-                requiredRound = UpgradePrices.UNLOCK_ROUND_CROSSBOW,
-                onPurchase = { it.buyCrossbowUnlock(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Battle Axe",
-                description = listOf("&7Unlocks a team axe scaling with weapon tier."),
-                icon = gearManager?.weaponTier?.axe ?: Material.IRON_AXE,
-                tierNumber = 1,
-                cost = UpgradePrices.scaleCost(UpgradePrices.AXE_UNLOCK, playerCount),
-                maxed = gearManager?.hasAxe() == true,
-                roundAvailable = true,
-                onPurchase = { it.buyAxeUnlock(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Shield",
-                description = listOf("&7Unlocks an off-hand shield for the team."),
-                icon = Material.SHIELD,
-                tierNumber = 1,
-                cost = UpgradePrices.scaleCost(UpgradePrices.SHIELD_UNLOCK, playerCount),
-                maxed = gearManager?.hasShield() == true,
-                roundAvailable = true,
-                onPurchase = { it.buyShieldUnlock(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
+            unlockEntry("Bow & Arrows", "&7Unlocks bow for team; arrows stay personal.", Material.BOW, UpgradePrices.BOW_UNLOCK, gearManager?.hasBow() == true) { gm, p -> gm.unlockBowForAll(p) },
+            unlockEntry("Crossbow", "&7Unlocks a crossbow for the team.", Material.CROSSBOW, UpgradePrices.CROSSBOW_UNLOCK, gearManager?.hasCrossbow() == true, UpgradePrices.UNLOCK_ROUND_CROSSBOW) { gm, p -> gm.unlockCrossbowForAll(p) },
+            unlockEntry("Battle Axe", "&7Unlocks a team axe scaling with weapon tier.", gearManager?.weaponTier?.axe ?: Material.IRON_AXE, UpgradePrices.AXE_UNLOCK, gearManager?.hasAxe() == true) { gm, p -> gm.unlockWeapon(WeaponType.AXE, p) },
+            unlockEntry("Shield", "&7Unlocks an off-hand shield for the team.", Material.SHIELD, UpgradePrices.SHIELD_UNLOCK, gearManager?.hasShield() == true) { gm, p -> gm.unlockWeapon(WeaponType.SHIELD, p) },
+            TierEntry(
                 name = "Iron Golem Batch $nextGolemBatch",
                 description = listOf(
                     "&7Spawns defender golems (${golemHp} HP, ${golemDmg} DMG).",
-                    golemStatusLine
+                    "&7Right-click with Golden Apples to heal & regen.",
+                    if (golemActive) "&cBatch ${state.golemBatch} active (wait until defeated)." else "&aReady to deploy at player positions."
                 ),
                 icon = Material.IRON_BLOCK,
                 tierNumber = nextGolemBatch,
@@ -167,123 +185,55 @@ internal object UpgradeEntries {
     private fun effectsEntries(
         player: Player,
         state: SharedUpgradeState,
+        difficulty: HoldoutDifficulty,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
-    ): List<BastionUpgradeInterface.UpgradeTierEntry> {
-        val nextSpeed = (state.speedTier + 1).coerceAtMost(UpgradePrices.MAX_SPEED_TIER)
-        val nextStrength = (state.strengthTier + 1).coerceAtMost(UpgradePrices.MAX_STRENGTH_TIER)
-        val nextResistance = (state.resistanceTier + 1).coerceAtMost(UpgradePrices.MAX_RESISTANCE_TIER)
-        val nextRegen = (state.regenerationTier + 1).coerceAtMost(UpgradePrices.MAX_REGENERATION_TIER)
-
+    ): List<TierEntry> {
+        val cap: Int? = UpgradePrices.maxEffectTier(difficulty)
         return listOf(
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.speedTier >= UpgradePrices.MAX_SPEED_TIER) "Speed Maxed" else "Speed Tier $nextSpeed",
-                description = listOf("&7Shared permanent Speed $nextSpeed buff (Max ${UpgradePrices.MAX_SPEED_TIER})."),
-                icon = Material.SUGAR,
-                tierNumber = nextSpeed,
-                cost = UpgradePrices.speedCost(nextSpeed, playerCount),
-                maxed = state.speedTier >= UpgradePrices.MAX_SPEED_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buySpeedUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.strengthTier >= UpgradePrices.MAX_STRENGTH_TIER) "Strength Maxed" else "Strength Tier $nextStrength",
-                description = listOf("&7Shared permanent Strength $nextStrength buff (Max ${UpgradePrices.MAX_STRENGTH_TIER})."),
-                icon = Material.BLAZE_POWDER,
-                tierNumber = nextStrength,
-                cost = UpgradePrices.strengthCost(nextStrength, playerCount),
-                maxed = state.strengthTier >= UpgradePrices.MAX_STRENGTH_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyStrengthUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.resistanceTier >= UpgradePrices.MAX_RESISTANCE_TIER) "Resistance Maxed" else "Resistance Tier $nextResistance",
-                description = listOf("&7Shared permanent Resistance $nextResistance buff (Max ${UpgradePrices.MAX_RESISTANCE_TIER})."),
-                icon = Material.SHIELD,
-                tierNumber = nextResistance,
-                cost = UpgradePrices.resistanceCost(nextResistance, playerCount),
-                maxed = state.resistanceTier >= UpgradePrices.MAX_RESISTANCE_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyResistanceUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.regenerationTier >= UpgradePrices.MAX_REGENERATION_TIER) "Regeneration Maxed" else "Regeneration Tier $nextRegen",
-                description = listOf("&7Shared permanent Regeneration $nextRegen buff (Max ${UpgradePrices.MAX_REGENERATION_TIER})."),
-                icon = Material.GLISTERING_MELON_SLICE,
-                tierNumber = nextRegen,
-                cost = UpgradePrices.regenerationCost(nextRegen, playerCount),
-                maxed = state.regenerationTier >= UpgradePrices.MAX_REGENERATION_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyRegenerationUpgrade(player) }
-            )
+            tierEntry(UpgradeId.SPEED, "Speed", Material.SUGAR, state.tier(UpgradeId.SPEED), UpgradePrices.MAX_SPEED_TIER, cap, { UpgradePrices.speedCost(it, playerCount) }, { listOf("&7Shared permanent Speed $it buff.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.STRENGTH, "Strength", Material.BLAZE_POWDER, state.tier(UpgradeId.STRENGTH), UpgradePrices.MAX_STRENGTH_TIER, cap, { UpgradePrices.strengthCost(it, playerCount) }, { listOf("&7Shared permanent Strength $it buff.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.RESISTANCE, "Resistance", Material.SHIELD, state.tier(UpgradeId.RESISTANCE), UpgradePrices.MAX_RESISTANCE_TIER, cap, { UpgradePrices.resistanceCost(it, playerCount) }, { listOf("&7Shared permanent Resistance $it buff.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.REGENERATION, "Regeneration", Material.GLISTERING_MELON_SLICE, state.tier(UpgradeId.REGENERATION), UpgradePrices.MAX_REGENERATION_TIER, cap, { UpgradePrices.regenerationCost(it, playerCount) }, { listOf("&7Shared permanent Regeneration $it buff.") }, roundAvailable, unlockRound, player)
         )
     }
 
     private fun tntEntries(
         player: Player,
         state: SharedUpgradeState,
+        difficulty: HoldoutDifficulty,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
-    ): List<BastionUpgradeInterface.UpgradeTierEntry> {
-        val nextTntDamage = (state.tntDamageTier + 1).coerceAtMost(UpgradePrices.MAX_TNT_DAMAGE_TIER)
-        val nextTntCount = (state.tntCountTier + 1).coerceAtMost(UpgradePrices.MAX_DISPENSER_TNT_TIER)
-        val nextHoming = (state.homingMissileTier + 1).coerceAtMost(UpgradePrices.MAX_HOMING_MISSILE_TIER)
-        val homingAccuracyPct = (UpgradePrices.homingMissileAccuracy(nextHoming) * 100).toInt()
+    ): List<TierEntry> {
+        val cap: Int? = UpgradePrices.maxTntTier(difficulty)
+        val concussionCap = UpgradePrices.maxConcussionTntTier(difficulty)
+        val concussionCurrent = state.concussionTntTier
+        val concussionMaxed = concussionCurrent >= concussionCap
+        val concussionNext = (concussionCurrent + 1).coerceAtMost(concussionCap.coerceAtLeast(1))
+        val concussionShredPct = (UpgradePrices.concussionResistanceShred(concussionNext) * 100).toInt()
+        val concussionCapNote = if (concussionCap < UpgradePrices.MAX_CONCUSSION_TNT_TIER) {
+            "&8(Cap: $concussionCap on current difficulty)"
+        } else {
+            null
+        }
 
         return listOf(
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.tntDamageTier >= UpgradePrices.MAX_TNT_DAMAGE_TIER) "High-Yield TNT Maxed" else "High-Yield TNT Tier $nextTntDamage",
-                description = listOf("&7+${nextTntDamage * 25}% total TNT blast damage to mobs (Max ${UpgradePrices.MAX_TNT_DAMAGE_TIER})."),
-                icon = Material.TNT,
-                tierNumber = nextTntDamage,
-                cost = UpgradePrices.tntDamageCost(nextTntDamage, playerCount),
-                maxed = state.tntDamageTier >= UpgradePrices.MAX_TNT_DAMAGE_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyTntDamageUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.tntCountTier >= UpgradePrices.MAX_DISPENSER_TNT_TIER) "Dispenser TNT Count Maxed" else "Dispenser TNT Count Tier $nextTntDamage",
-                description = listOf("&7+96 TNT inside dispensers (Max ${UpgradePrices.MAX_DISPENSER_TNT_TIER})."),
-                icon = Material.DISPENSER,
-                tierNumber = nextTntCount,
-                cost = UpgradePrices.dispenserTntCost(nextTntDamage, playerCount),
-                maxed = state.tntCountTier >= UpgradePrices.MAX_DISPENSER_TNT_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyTntCountUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.homingMissileTier >= UpgradePrices.MAX_HOMING_MISSILE_TIER) "Homing Missile Maxed" else "Homing Missile Tier $nextHoming",
+            tierEntry(UpgradeId.TNT_DAMAGE, "High-Yield TNT", Material.TNT, state.tier(UpgradeId.TNT_DAMAGE), UpgradePrices.MAX_TNT_DAMAGE_TIER, cap, { UpgradePrices.tntDamageCost(it, playerCount) }, { listOf("&7+${it * 25}% total TNT blast damage to mobs.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.TNT_COUNT, "Dispenser TNT Count", Material.DISPENSER, state.tier(UpgradeId.TNT_COUNT), UpgradePrices.MAX_DISPENSER_TNT_TIER, cap, { UpgradePrices.dispenserTntCost(it, playerCount) }, { listOf("&7+96 TNT inside dispensers.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.HOMING_MISSILE, "Homing Missile", Material.FIREWORK_ROCKET, state.tier(UpgradeId.HOMING_MISSILE), UpgradePrices.MAX_HOMING_MISSILE_TIER, UpgradePrices.MAX_HOMING_MISSILE_TIER, { UpgradePrices.homingMissileCost(it, playerCount) }, { listOf("&7Primed TNT magnetizes with &e${(UpgradePrices.homingMissileAccuracy(it) * 100).toInt()}% &7accuracy.") }, roundAvailable, unlockRound, player),
+            TierEntry(
+                name = if (concussionMaxed) "Concussion Charges Maxed" else "Concussion Charges Tier $concussionNext",
                 description = listOf(
-                    "&7Primed TNT magnetizes toward nearby mobs",
-                    "&7with &e${homingAccuracyPct}% &7accuracy (Max 80%)."
-                ),
-                icon = Material.FIREWORK_ROCKET,
-                tierNumber = nextHoming,
-                cost = UpgradePrices.homingMissileCost(nextHoming, playerCount),
-                maxed = state.homingMissileTier >= UpgradePrices.MAX_HOMING_MISSILE_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyHomingMissileUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Concussion Charges",
-                description = listOf(
-                    "&7TNT damages explosion-immune mobs",
-                    "&7and prevents Shifters from blinking."
-                ),
+                    "&7Shreds &e${concussionShredPct}% &7of mobs' 5-round blast armor.",
+                    "&7Breacher immunity & Shifter blinks stay intact."
+                ) + listOfNotNull(concussionCapNote),
                 icon = Material.ENDER_PEARL,
-                tierNumber = 1,
-                cost = UpgradePrices.concussionTntCost(playerCount),
-                maxed = state.concussionTnt,
-                roundAvailable = roundAvailable,
+                tierNumber = concussionNext,
+                cost = UpgradePrices.concussionTntCost(concussionNext, playerCount),
+                maxed = concussionMaxed || concussionCap <= 0,
+                roundAvailable = roundAvailable && concussionCap > 0,
                 requiredRound = unlockRound,
                 onPurchase = { it.buyConcussionTnt(player) }
             )
@@ -293,85 +243,20 @@ internal object UpgradeEntries {
     private fun enchantmentEntries(
         player: Player,
         state: SharedUpgradeState,
+        difficulty: HoldoutDifficulty,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
-    ): List<BastionUpgradeInterface.UpgradeTierEntry> {
-        val nextSharpness = (state.sharpnessTier + 1).coerceAtMost(UpgradePrices.MAX_SHARPNESS_TIER)
-        val nextSweeping = (state.sweepingEdgeTier + 1).coerceAtMost(UpgradePrices.MAX_SWEEPING_EDGE_TIER)
-        val nextPower = (state.powerTier + 1).coerceAtMost(UpgradePrices.MAX_POWER_TIER)
-        val nextPiercing = (state.piercingTier + 1).coerceAtMost(UpgradePrices.MAX_PIERCING_TIER)
-        val nextQuickCharge = (state.quickChargeTier + 1).coerceAtMost(UpgradePrices.MAX_QUICK_CHARGE_TIER)
-        val nextProtection = (state.protectionTier + 1).coerceAtMost(UpgradePrices.MAX_PROTECTION_TIER)
-
+    ): List<TierEntry> {
+        val cap: Int? = UpgradePrices.maxEnchantTier(difficulty)
         return listOf(
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.sharpnessTier >= UpgradePrices.MAX_SHARPNESS_TIER) "Sharpness Maxed" else "Sharpness $nextSharpness",
-                description = listOf("&7Enchants team swords & axes with Sharpness $nextSharpness (Max ${UpgradePrices.MAX_SHARPNESS_TIER})."),
-                icon = Material.ENCHANTED_BOOK,
-                tierNumber = nextSharpness,
-                cost = UpgradePrices.sharpnessCost(nextSharpness, playerCount),
-                maxed = state.sharpnessTier >= UpgradePrices.MAX_SHARPNESS_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buySharpnessUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.sweepingEdgeTier >= UpgradePrices.MAX_SWEEPING_EDGE_TIER) "Sweeping Edge Maxed" else "Sweeping Edge $nextSweeping",
-                description = listOf("&7Enchants team swords with Sweeping Edge $nextSweeping (Max ${UpgradePrices.MAX_SWEEPING_EDGE_TIER})."),
-                icon = Material.IRON_SWORD,
-                tierNumber = nextSweeping,
-                cost = UpgradePrices.sweepingEdgeCost(nextSweeping, playerCount),
-                maxed = state.sweepingEdgeTier >= UpgradePrices.MAX_SWEEPING_EDGE_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buySweepingEdgeUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.powerTier >= UpgradePrices.MAX_POWER_TIER) "Power Maxed" else "Power $nextPower",
-                description = listOf("&7Enchants team bows with Power $nextPower (Max ${UpgradePrices.MAX_POWER_TIER})."),
-                icon = Material.BOW,
-                tierNumber = nextPower,
-                cost = UpgradePrices.powerCost(nextPower, playerCount),
-                maxed = state.powerTier >= UpgradePrices.MAX_POWER_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyPowerUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.piercingTier >= UpgradePrices.MAX_PIERCING_TIER) "Piercing Maxed" else "Piercing $nextPiercing",
-                description = listOf("&7Enchants team crossbows with Piercing $nextPiercing (Max ${UpgradePrices.MAX_PIERCING_TIER})."),
-                icon = Material.CROSSBOW,
-                tierNumber = nextPiercing,
-                cost = UpgradePrices.piercingCost(nextPiercing, playerCount),
-                maxed = state.piercingTier >= UpgradePrices.MAX_PIERCING_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyPiercingUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.quickChargeTier >= UpgradePrices.MAX_QUICK_CHARGE_TIER) "Quick Charge Maxed" else "Quick Charge $nextQuickCharge",
-                description = listOf("&7Enchants team crossbows with Quick Charge $nextQuickCharge (Max ${UpgradePrices.MAX_QUICK_CHARGE_TIER})."),
-                icon = Material.CROSSBOW,
-                tierNumber = nextQuickCharge,
-                cost = UpgradePrices.quickChargeCost(nextQuickCharge, playerCount),
-                maxed = state.quickChargeTier >= UpgradePrices.MAX_QUICK_CHARGE_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyQuickChargeUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.protectionTier >= UpgradePrices.MAX_PROTECTION_TIER) "Protection Maxed" else "Protection $nextProtection",
-                description = listOf("&7Enchants team armor with Protection $nextProtection (Max ${UpgradePrices.MAX_PROTECTION_TIER})."),
-                icon = Material.DIAMOND_CHESTPLATE,
-                tierNumber = nextProtection,
-                cost = UpgradePrices.protectionCost(nextProtection, playerCount),
-                maxed = state.protectionTier >= UpgradePrices.MAX_PROTECTION_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyProtectionUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
+            tierEntry(UpgradeId.SHARPNESS, "Sharpness", Material.ENCHANTED_BOOK, state.tier(UpgradeId.SHARPNESS), UpgradePrices.MAX_SHARPNESS_TIER, cap, { UpgradePrices.sharpnessCost(it, playerCount) }, { listOf("&7Enchants team swords & axes with Sharpness $it.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.SWEEPING_EDGE, "Sweeping Edge", Material.IRON_SWORD, state.tier(UpgradeId.SWEEPING_EDGE), UpgradePrices.MAX_SWEEPING_EDGE_TIER, cap, { UpgradePrices.sweepingEdgeCost(it, playerCount) }, { listOf("&7Enchants team swords with Sweeping Edge $it.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.POWER, "Power", Material.BOW, state.tier(UpgradeId.POWER), UpgradePrices.MAX_POWER_TIER, cap, { UpgradePrices.powerCost(it, playerCount) }, { listOf("&7Enchants team bows with Power $it.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.PIERCING, "Piercing", Material.CROSSBOW, state.tier(UpgradeId.PIERCING), UpgradePrices.MAX_PIERCING_TIER, cap, { UpgradePrices.piercingCost(it, playerCount) }, { listOf("&7Enchants team crossbows with Piercing $it.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.QUICK_CHARGE, "Quick Charge", Material.CROSSBOW, state.tier(UpgradeId.QUICK_CHARGE), UpgradePrices.MAX_QUICK_CHARGE_TIER, cap, { UpgradePrices.quickChargeCost(it, playerCount) }, { listOf("&7Enchants team crossbows with Quick Charge $it.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.PROTECTION, "Protection", Material.DIAMOND_CHESTPLATE, state.tier(UpgradeId.PROTECTION), UpgradePrices.MAX_PROTECTION_TIER, cap, { UpgradePrices.protectionCost(it, playerCount) }, { listOf("&7Enchants team armor with Protection $it.") }, roundAvailable, unlockRound, player),
+            TierEntry(
                 name = "Infinity Bow",
                 description = listOf("&7Adds Infinity to team bows."),
                 icon = Material.SPECTRAL_ARROW,
@@ -388,171 +273,58 @@ internal object UpgradeEntries {
     private fun attributeEntries(
         player: Player,
         state: SharedUpgradeState,
+        difficulty: HoldoutDifficulty,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
-    ): List<BastionUpgradeInterface.UpgradeTierEntry> {
-        val nextHp = (state.maxHealthTier + 1).coerceAtMost(UpgradePrices.MAX_MAX_HEALTH_TIER)
-        val nextSpeed = (state.moveSpeedTier + 1).coerceAtMost(UpgradePrices.MAX_MOVE_SPEED_TIER)
-        val nextDmg = (state.attackDamageTier + 1).coerceAtMost(UpgradePrices.MAX_ATTACK_DAMAGE_TIER)
-        val nextAtkSpeed = (state.attackSpeedTier + 1).coerceAtMost(UpgradePrices.MAX_ATTACK_SPEED_TIER)
-        val nextTough = (state.toughnessTier + 1).coerceAtMost(UpgradePrices.MAX_TOUGHNESS_TIER)
-
+    ): List<TierEntry> {
+        val cap: Int? = UpgradePrices.maxAttributeTier(difficulty)
+        val allowed = UpgradePrices.isCategoryUnlocked(UpgradeCategory.ATTRIBUTES, unlockRound, difficulty)
         return listOf(
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.maxHealthTier >= UpgradePrices.MAX_MAX_HEALTH_TIER) "Max Health Maxed" else "Max Health Tier $nextHp",
-                description = listOf("&7+${UpgradePrices.maxHealthBonusHp(nextHp).toInt()} bonus max HP (Max ${UpgradePrices.MAX_MAX_HEALTH_TIER})."),
-                icon = Material.APPLE,
-                tierNumber = nextHp,
-                cost = UpgradePrices.maxHealthCost(nextHp, playerCount),
-                maxed = state.maxHealthTier >= UpgradePrices.MAX_MAX_HEALTH_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyMaxHealthUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.moveSpeedTier >= UpgradePrices.MAX_MOVE_SPEED_TIER) "Move Speed Maxed" else "Move Speed Tier $nextSpeed",
-                description = listOf("&7+${(UpgradePrices.moveSpeedBonusMultiplier(nextSpeed) * 100).toInt()}% base movement speed (Max ${UpgradePrices.MAX_MOVE_SPEED_TIER})."),
-                icon = Material.FEATHER,
-                tierNumber = nextSpeed,
-                cost = UpgradePrices.moveSpeedCost(nextSpeed, playerCount),
-                maxed = state.moveSpeedTier >= UpgradePrices.MAX_MOVE_SPEED_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyMoveSpeedUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.attackDamageTier >= UpgradePrices.MAX_ATTACK_DAMAGE_TIER) "Attack Damage Maxed" else "Attack Damage Tier $nextDmg",
-                description = listOf("&7+${(UpgradePrices.attackDamageBonusMultiplier(nextDmg) * 100).toInt()}% melee/attribute damage (Max ${UpgradePrices.MAX_ATTACK_DAMAGE_TIER})."),
-                icon = Material.DIAMOND_SWORD,
-                tierNumber = nextDmg,
-                cost = UpgradePrices.attackDamageCost(nextDmg, playerCount),
-                maxed = state.attackDamageTier >= UpgradePrices.MAX_ATTACK_DAMAGE_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyAttackDamageUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.attackSpeedTier >= UpgradePrices.MAX_ATTACK_SPEED_TIER) "Attack Speed Maxed" else "Attack Speed Tier $nextAtkSpeed",
-                description = listOf("&7+${(UpgradePrices.attackSpeedBonusMultiplier(nextAtkSpeed) * 100).toInt()}% attack speed (Max ${UpgradePrices.MAX_ATTACK_SPEED_TIER})."),
-                icon = Material.GOLDEN_SWORD,
-                tierNumber = nextAtkSpeed,
-                cost = UpgradePrices.attackSpeedCost(nextAtkSpeed, playerCount),
-                maxed = state.attackSpeedTier >= UpgradePrices.MAX_ATTACK_SPEED_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyAttackSpeedUpgrade(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = if (state.toughnessTier >= UpgradePrices.MAX_TOUGHNESS_TIER) "Armor Toughness Maxed" else "Toughness Tier $nextTough",
-                description = listOf("&7+${UpgradePrices.toughnessBonusValue(nextTough).toInt()} armor toughness (Max ${UpgradePrices.MAX_TOUGHNESS_TIER})."),
-                icon = Material.NETHERITE_CHESTPLATE,
-                tierNumber = nextTough,
-                cost = UpgradePrices.toughnessCost(nextTough, playerCount),
-                maxed = state.toughnessTier >= UpgradePrices.MAX_TOUGHNESS_TIER,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                onPurchase = { it.buyToughnessUpgrade(player) }
-            )
+            tierEntry(UpgradeId.MAX_HEALTH, "Max Health", Material.APPLE, state.tier(UpgradeId.MAX_HEALTH), UpgradePrices.MAX_MAX_HEALTH_TIER, cap, { UpgradePrices.maxHealthCost(it, playerCount) }, { listOf("&7+${UpgradePrices.maxHealthBonusHp(it).toInt()} bonus max HP.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.MOVE_SPEED, "Move Speed", Material.FEATHER, state.tier(UpgradeId.MOVE_SPEED), UpgradePrices.MAX_MOVE_SPEED_TIER, cap, { UpgradePrices.moveSpeedCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.moveSpeedBonusMultiplier(it) * 100).toInt()}% base movement speed.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.ATTACK_DAMAGE, "Attack Damage", Material.DIAMOND_SWORD, state.tier(UpgradeId.ATTACK_DAMAGE), UpgradePrices.MAX_ATTACK_DAMAGE_TIER, cap, { UpgradePrices.attackDamageCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.attackDamageBonusMultiplier(it) * 100).toInt()}% melee/attribute damage.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.ATTACK_SPEED, "Attack Speed", Material.GOLDEN_SWORD, state.tier(UpgradeId.ATTACK_SPEED), UpgradePrices.MAX_ATTACK_SPEED_TIER, cap, { UpgradePrices.attackSpeedCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.attackSpeedBonusMultiplier(it) * 100).toInt()}% attack speed.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.TOUGHNESS, "Toughness", Material.NETHERITE_CHESTPLATE, state.tier(UpgradeId.TOUGHNESS), UpgradePrices.MAX_TOUGHNESS_TIER, cap, { UpgradePrices.toughnessCost(it, playerCount) }, { listOf("&7+${UpgradePrices.toughnessBonusValue(it).toInt()} armor toughness.") }, roundAvailable && allowed, unlockRound, player)
         )
     }
 
     private fun potionEntries(
         player: Player,
         gearManager: PlayerGearManager?,
+        difficulty: HoldoutDifficulty,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
-    ): List<BastionUpgradeInterface.UpgradeTierEntry> {
+    ): List<TierEntry> {
         val batch = PlayerGearManager.SPLASH_POTION_BATCH_SIZE
         val maxCap = PlayerGearManager.MAX_SPLASH_POTION_CAP
+        val allowed = UpgradePrices.isCategoryUnlocked(UpgradeCategory.SPLASH_POTIONS, unlockRound, difficulty)
 
-        val slowCount = gearManager?.countSplashPotion(player, SplashPotionKind.SLOWNESS) ?: 0
-        val witherCount = gearManager?.countSplashPotion(player, SplashPotionKind.WITHER) ?: 0
-        val weakCount = gearManager?.countSplashPotion(player, SplashPotionKind.WEAKNESS) ?: 0
-        val poisonCount = gearManager?.countSplashPotion(player, SplashPotionKind.POISON) ?: 0
-        val glowingCount = gearManager?.countSplashPotion(player, SplashPotionKind.GLOWING) ?: 0
-        val levitationCount = gearManager?.countSplashPotion(player, SplashPotionKind.LEVITATION) ?: 0
-
-        return listOf(
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Frostbite (x$batch)",
-                description = listOf("&7Slowness IV (20s) splash potions to stall late-game rushes."),
-                icon = Material.SPLASH_POTION,
-                tierNumber = 1,
-                cost = UpgradePrices.splashSlownessCost(playerCount),
-                maxed = slowCount >= maxCap,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                repeatable = true,
-                heldCount = slowCount,
-                onPurchase = { it.buySplashSlowness(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Decay (x$batch)",
-                description = listOf("&7Wither IV (16s) splash potions for heavy DoT vs. all mobs."),
-                icon = Material.SPLASH_POTION,
-                tierNumber = 1,
-                cost = UpgradePrices.splashWitherCost(playerCount),
-                maxed = witherCount >= maxCap,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                repeatable = true,
-                heldCount = witherCount,
-                onPurchase = { it.buySplashWither(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Fatigue (x$batch)",
-                description = listOf("&7Weakness III (24s) splash potions to cut mob melee damage."),
-                icon = Material.SPLASH_POTION,
-                tierNumber = 1,
-                cost = UpgradePrices.splashWeaknessCost(playerCount),
-                maxed = weakCount >= maxCap,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                repeatable = true,
-                heldCount = weakCount,
-                onPurchase = { it.buySplashWeakness(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Venom (x$batch)",
-                description = listOf("&7Poison III (18s) splash potions for non-undead targets."),
-                icon = Material.SPLASH_POTION,
-                tierNumber = 1,
-                cost = UpgradePrices.splashPoisonCost(playerCount),
-                maxed = poisonCount >= maxCap,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                repeatable = true,
-                heldCount = poisonCount,
-                onPurchase = { it.buySplashPoison(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Tracking (x$batch)",
-                description = listOf("&7Glowing (30s) splash potions to reveal bosses & stragglers."),
-                icon = Material.SPLASH_POTION,
-                tierNumber = 1,
-                cost = UpgradePrices.splashGlowingCost(playerCount),
-                maxed = glowingCount >= maxCap,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                repeatable = true,
-                heldCount = glowingCount,
-                onPurchase = { it.buySplashGlowing(player) }
-            ),
-            BastionUpgradeInterface.UpgradeTierEntry(
-                name = "Splash Disruption (x$batch)",
-                description = listOf("&7Levitation I (4s) splash potions to lift & cluster waves."),
-                icon = Material.SPLASH_POTION,
-                tierNumber = 1,
-                cost = UpgradePrices.splashLevitationCost(playerCount),
-                maxed = levitationCount >= maxCap,
-                roundAvailable = roundAvailable,
-                requiredRound = unlockRound,
-                repeatable = true,
-                heldCount = levitationCount,
-                onPurchase = { it.buySplashLevitation(player) }
-            )
+        val specs = listOf(
+            Triple(SplashPotionKind.SLOWNESS, "Splash Frostbite", "&7Slowness IV (20s) splash potions to stall late-game rushes."),
+            Triple(SplashPotionKind.WITHER, "Splash Decay", "&7Wither IV (16s) splash potions for heavy DoT vs. all mobs."),
+            Triple(SplashPotionKind.WEAKNESS, "Splash Fatigue", "&7Weakness III (24s) splash potions to cut mob melee damage."),
+            Triple(SplashPotionKind.POISON, "Splash Venom", "&7Poison III (18s) splash potions for non-undead targets."),
+            Triple(SplashPotionKind.GLOWING, "Splash Tracking", "&7Glowing (30s) splash potions to reveal bosses & stragglers."),
+            Triple(SplashPotionKind.LEVITATION, "Splash Disruption", "&7Levitation I (4s) splash potions to lift & cluster waves.")
         )
+
+        return specs.map { (kind, title, desc) ->
+            val held = gearManager?.countSplashPotion(player, kind) ?: 0
+            TierEntry(
+                name = "$title (x$batch)",
+                description = listOf(desc),
+                icon = Material.SPLASH_POTION,
+                tierNumber = 1,
+                cost = UpgradePrices.splashPotionCost(kind, playerCount),
+                maxed = held >= maxCap,
+                roundAvailable = roundAvailable && allowed,
+                requiredRound = unlockRound,
+                repeatable = true,
+                heldCount = held,
+                onPurchase = { it.buySplashPotion(player, kind) }
+            )
+        }
     }
 }

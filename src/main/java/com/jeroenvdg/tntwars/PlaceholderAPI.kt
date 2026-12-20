@@ -78,6 +78,7 @@ class PlaceholderAPI(val plugin: Plugin) : PlaceholderExpansion() {
         placeholders["bas_difficulty"] = { Bastion.instance?.getCurrentDifficulty() ?: "&cTBD" }
         placeholders["bas_team_gold"] = { Bastion.instance?.getTeamGold() ?: "0"}
         placeholders["bas_current_lives"] = { Bastion.instance?.lives.toString()}
+        placeholders["bas_time"] = { formatTime(Bastion.instance?.elapsedSeconds ?: 0)}
     }
 
     private fun formatTime(seconds: Int): String {

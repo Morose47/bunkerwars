@@ -10,6 +10,8 @@ import com.jeroenvdg.minigame_utilities.gui.slots.addItem
 import com.jeroenvdg.minigame_utilities.makeItem
 import com.jeroenvdg.tntwars.game.gamemodes.Bastion.HoldoutDifficulty
 import com.jeroenvdg.tntwars.listeners.GenericItemListener
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import org.bukkit.Material
@@ -37,47 +39,50 @@ class BastionDifficultyInterface : IPlayerGUI {
         val difficulty: HoldoutDifficulty,
         val colorCode: String,
         val icon: Material,
-        val description: List<String>
+        val tagline: String
     ) {
         EASY(
             difficulty = HoldoutDifficulty.EASY,
             colorCode = "&a",
             icon = Material.LIME_DYE,
-            description = listOf(
-                "&7200 lives · 40 waves · 1.2x gold bounty",
-                "&7Slightly slower mobs and relaxed spawn pacing."
-            )
+            tagline = "Slightly slower mobs and relaxed spawn pacing."
         ),
         NORMAL(
             difficulty = HoldoutDifficulty.NORMAL,
             colorCode = "&e",
             icon = Material.YELLOW_DYE,
-            description = listOf(
-                "&7150 lives · 60 waves · 1.0x gold bounty",
-                "&7Standard Bastion holdout balance and pacing."
-            )
+            tagline = "Standard Bastion holdout balance and pacing."
         ),
         HARD(
             difficulty = HoldoutDifficulty.HARD,
             colorCode = "&6",
             icon = Material.ORANGE_DYE,
-            description = listOf(
-                "&7100 lives · 80 waves · 0.85x gold bounty",
-                "&7Faster mobs and quicker wave spawns."
-            )
+            tagline = "Faster mobs and quicker wave spawns."
         ),
         EXTREME(
             difficulty = HoldoutDifficulty.EXTREME,
             colorCode = "&c",
             icon = Material.RED_DYE,
-            description = listOf(
-                "&71 life · 80 waves · 0.8x gold bounty",
-                "&7One-leak sudden death with relentless spawns."
-            )
+            tagline = "Sudden-death pressure with boss encores."
         );
 
         val label: String
             get() = difficulty.displayName
+
+        val goldMultiplierLabel: String
+            get() {
+                val trimmed = BigDecimal.valueOf(difficulty.bountyMultiplier)
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .stripTrailingZeros()
+                    .toPlainString()
+                return "${trimmed}x"
+            }
+
+        val description: List<String>
+            get() = listOf(
+                "&7${difficulty.startingLives} lives · ${difficulty.maxWaves} waves · $goldMultiplierLabel gold bounty",
+                "&7$tagline"
+            )
     }
 
     data class DifficultyVote(val option: DifficultyOption, val amount: Int)
@@ -92,7 +97,7 @@ class BastionDifficultyInterface : IPlayerGUI {
 
     override fun create() {
         voteItemStack = makeItem(Material.KNOWLEDGE_BOOK) {
-            named("&e&lBastion Difficulty Vote")
+            named("&eBastion Difficulty Vote")
             setLore {
                 line("&7Vote on the difficulty for Bastion")
                 line("")

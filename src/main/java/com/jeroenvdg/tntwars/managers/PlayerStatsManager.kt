@@ -14,6 +14,8 @@ import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.Siege.Siege
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
 import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.HoldoutDifficulty
 import com.jeroenvdg.tntwars.misc.DeathReason
 import com.jeroenvdg.tntwars.misc.PlayerDeathContext
 import com.jeroenvdg.tntwars.player.PlayerManager
@@ -329,16 +331,42 @@ class PlayerStatsManager {
     }
 
     fun applyRewards(user: TNTWarsPlayer, reward: RewardConfig, refreshScoreboard: Boolean = true) {
-        if (GameManager.instance.activeGamemode is DefenseGameMode) {
+        val activeMode = GameManager.instance.activeGamemode
+        val booster = BoosterManager.instance.multiplier
+
+        if (activeMode is DefenseGameMode) {
             if (user.team == Team.Blue) {
-                addScore(user, reward.score * BoosterManager.instance.multiplier * 2)
-                addCoins(user, reward.coins * BoosterManager.instance.multiplier * 2)
+                addScore(user, (reward.score * booster * 2).toInt())
+                addCoins(user, (reward.coins * booster * 2).toInt())
                 return
             }
         }
 
-        addScore(user, reward.score * BoosterManager.instance.multiplier)
-        addCoins(user, reward.coins * BoosterManager.instance.multiplier)
+        if (activeMode is Bastion) {
+            val bastion = Bastion.instance
+            val difficulty = bastion?.difficulty ?: HoldoutDifficulty.NORMAL
+            val baseScore = 20.0
+            val baseCoins = 60.0
+
+            val (scoreMult, coinMult) = when (difficulty) {
+                HoldoutDifficulty.EASY -> 1.0 to 1.0
+                HoldoutDifficulty.NORMAL -> 1.5 to 1.4
+                HoldoutDifficulty.HARD -> 2.2 to 1.9
+                HoldoutDifficulty.EXTREME -> 3.2 to 2.6
+            }
+
+            val clearedRatio = bastion?.roundManager?.let { rm ->
+                (rm.currentRound.toDouble() / difficulty.maxWaves.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+            } ?: 1.0
+            val completionScale = if (bastion?.lives ?: 0 > 0) 1.0 else 0.35 * clearedRatio
+
+            addScore(user, (baseScore * scoreMult * completionScale * booster).toInt())
+            addCoins(user, (baseCoins * coinMult * completionScale * booster).toInt())
+            return
+        }
+
+        addScore(user, (reward.score * booster).toInt())
+        addCoins(user, (reward.coins * booster).toInt())
     }
 
     private fun addCoins(user: TNTWarsPlayer, coins: Int) {

@@ -318,6 +318,7 @@ class BastionMapData : GamemodeMapData {
     var upgradeLocations = mutableListOf<LocationLike>()
     var warpEntrance: LocationLike? = null
     var warpExit: LocationLike? = null
+    var warpMiddle: LocationLike? = null
 
     override fun load(section: ConfigurationSection, map: TNTWarsMap) {
         val bastionSection = section.getConfigurationSection(configKey) ?: return
@@ -326,6 +327,7 @@ class BastionMapData : GamemodeMapData {
         exit = bastionSection.getLocationLike("exit")
         warpEntrance = bastionSection.getLocationLike("warpEntrance")
         warpExit = bastionSection.getLocationLike("warpExit")
+        warpMiddle = bastionSection.getLocationLike("warpMiddle")
 
         upgradeLocations.clear()
         val upgradesSection = bastionSection.getConfigurationSection("upgradeLocations")
@@ -366,6 +368,7 @@ class BastionMapData : GamemodeMapData {
         bastionSection.setLocationLike("exit", exit)
         bastionSection.setLocationLike("warpEntrance", warpEntrance)
         bastionSection.setLocationLike("warpExit", warpExit)
+        bastionSection.setLocationLike("warpMiddle", warpMiddle)
 
         bastionSection.set(
                 "upgradeLocations",
@@ -395,6 +398,7 @@ class BastionMapData : GamemodeMapData {
 
         if (warpEntrance == null) return false
         if (warpExit == null) return false
+        if (warpMiddle == null) return false
 
         return true
     }
@@ -404,7 +408,7 @@ class BastionMapData : GamemodeMapData {
         val exitCoords = exit?.let { "${it.x}, ${it.y}, ${it.z}" }
         val warpEntranceCoords = warpEntrance?.let { "${it.x}, ${it.y}, ${it.z}" }
         val warpExitCoords = warpExit?.let { "${it.x}, ${it.y}, ${it.z}" }
-
+        val warpMiddleCoords = warpMiddle?.let { "${it.x}, ${it.y}, ${it.z}" }
 
         builder.append(Textial.line).appendNewline()
         builder.append(data.format("&6&lBastion Details:")).appendNewline()
@@ -412,6 +416,7 @@ class BastionMapData : GamemodeMapData {
         builder.append(data.format("exit: ${if (exitCoords == null) "&cUnset" else "&a Set &8(&7$exitCoords&8)"}")).appendNewline()
         builder.append(data.format("warp entrance: ${if (warpEntranceCoords == null) "&cUnset" else "&a Set &8(&7$warpEntranceCoords&8)"}")).appendNewline()
         builder.append(data.format("warp exit: ${if (warpExitCoords == null) "&cUnset" else "&a Set &8(&7$warpExitCoords&8)"}")).appendNewline()
+        builder.append(data.format("warp middle: ${if (warpMiddleCoords == null) "&cUnset" else "&a Set &8(&7$warpMiddleCoords&8)"}")).appendNewline()
         builder.append(data.format("upgrade locations: ${upgradeLocations.size}")).appendNewline()
         builder.append(data.format("track waypoints: ${trackWaypoints.size}")).appendNewline()
     }
