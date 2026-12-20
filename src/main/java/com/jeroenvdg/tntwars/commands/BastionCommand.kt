@@ -73,6 +73,7 @@ class BastionCommand : CommandHandler() {
 
     private enum class WarpTarget {
         ENTRANCE,
+        MIDDLE,
         EXIT
     }
 
@@ -206,6 +207,7 @@ class BastionCommand : CommandHandler() {
                 ?: throw CommandError("Bastion warp data is not configured on this map.")
 
         val entrance = modeData.warpEntrance?.toLocation(world)
+        val middle = modeData.warpMiddle?.toLocation(world)
         val exit = modeData.warpExit?.toLocation(world)
 
         val explicitTarget = parseWarpTarget(data.getParam<Any?>("Location"))
@@ -219,6 +221,14 @@ class BastionCommand : CommandHandler() {
                                 "Bastion warpEntrance is not configured on this map."
                             )
                     Triple(WarpTarget.ENTRANCE, loc, "entrance")
+                }
+                WarpTarget.MIDDLE -> {
+                    val loc =
+                        middle
+                            ?: throw CommandError(
+                                "Bastion warpMiddle is not configured on this map."
+                            )
+                    Triple(WarpTarget.MIDDLE, loc, "middle")
                 }
                 WarpTarget.EXIT -> {
                     val loc =
@@ -234,7 +244,7 @@ class BastionCommand : CommandHandler() {
                             "Both warpEntrance and warpExit must be configured to toggle."
                         )
                     }
-                    chooseToggleDestination(sender.uniqueId, sender.location, entrance, exit)
+                    chooseToggleDestination(sender.uniqueId, sender.location, entrance, middle, exit)
                 }
             }
 
@@ -255,28 +265,52 @@ class BastionCommand : CommandHandler() {
         playerId: UUID,
         current: Location,
         entrance: Location,
+        middle: Location?,
         exit: Location
     ): Triple<WarpTarget, Location, String> {
+        val cycle =
+            if (middle != null) {
+                listOf(
+                    Triple(WarpTarget.ENTRANCE, entrance, "entrance"),
+                    Triple(WarpTarget.MIDDLE, middle, "middle"),
+                    Triple(WarpTarget.EXIT, exit, "exit")
+                )
+            } else {
+                listOf(
+                    Triple(WarpTarget.ENTRANCE, entrance, "entrance"),
+                    Triple(WarpTarget.EXIT, exit, "exit")
+                )
+            }
+
         val previous = lastWarpTarget[playerId]
         if (previous != null) {
-            return if (previous == WarpTarget.ENTRANCE) {
-                Triple(WarpTarget.EXIT, exit, "exit")
-            } else {
-                Triple(WarpTarget.ENTRANCE, entrance, "entrance")
+            val idx = cycle.indexOfFirst { it.first == previous }
+            if (idx >= 0) {
+                return cycle[(idx + 1) % cycle.size]
             }
         }
 
-        val distEntrance =
-            if (current.world == entrance.world) current.distanceSquared(entrance)
-            else Double.MAX_VALUE
-        val distExit =
-            if (current.world == exit.world) current.distanceSquared(exit)
-            else Double.MAX_VALUE
+        val candidates =
+            if (middle != null) {
+                listOf(
+                    Triple(WarpTarget.ENTRANCE, entrance, "entrance"),
+                    Triple(WarpTarget.MIDDLE, middle, "middle"),
+                    Triple(WarpTarget.EXIT, exit, "exit")
+                )
+            } else {
+                listOf(
+                    Triple(WarpTarget.ENTRANCE, entrance, "entrance"),
+                    Triple(WarpTarget.EXIT, exit, "exit")
+                )
+            }
 
-        return if (distEntrance <= distExit) {
-            Triple(WarpTarget.EXIT, exit, "exit")
-        } else {
-            Triple(WarpTarget.ENTRANCE, entrance, "entrance")
-        }
+        val nearest =
+            candidates.minByOrNull { (_, loc, _) ->
+                if (current.world == loc.world) current.distanceSquared(loc)
+                else Double.MAX_VALUE
+            } ?: candidates.first()
+
+        val nearestIdx = candidates.indexOfFirst { it.first == nearest.first }
+        return candidates[(nearestIdx + 1) % candidates.size]
     }
 }

@@ -18,6 +18,7 @@ import org.bukkit.Sound
 import org.bukkit.World
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Enderman
+import org.bukkit.entity.Entity
 import org.bukkit.entity.IronGolem
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
@@ -61,6 +62,8 @@ class MobHandler(
     val activeMobs = ConcurrentHashMap<UUID, TDMob>()
     val activeMobCount: Int
         get() = activeMobs.size
+
+    private var boomerSpawnIndex = 0
 
     private data class BossShieldState(
             var charges: Int = 3,
@@ -108,6 +111,11 @@ class MobHandler(
         bossShields.clear()
         golems.clearAll()
         retaliationCooldowns.clear()
+        boomerSpawnIndex = 0
+    }
+
+    fun registerMobExplosionSource(entityId: UUID) {
+        explosionGuard.registerMobExplosionSource(entityId)
     }
 
     fun hasActiveGolemBatch(batch: Int): Boolean = golems.hasActiveBatch(batch)
@@ -124,13 +132,20 @@ class MobHandler(
         val route = routeProvider()
         if (route.isEmpty()) return null
 
-        val spawnLoc =
+        val clampedWaypoint = startWaypointIndex.coerceIn(0, route.lastIndex)
+        val baseSpawnLoc =
                 (customLocation ?: route.first().clone().apply { y += archetype.hoverHeight })
                         .clone()
                         .apply {
                             this.world = world
                             y += 1.0
                         }
+        val spawnLoc =
+                if (archetype == MobArchetype.BOOMER && customLocation == null) {
+                    spreadBoomerLocation(baseSpawnLoc, route, clampedWaypoint)
+                } else {
+                    baseSpawnLoc
+                }
 
         val spawned =
                 world.spawnEntity(spawnLoc, archetype.entityType) as? LivingEntity ?: return null
@@ -167,7 +182,7 @@ class MobHandler(
                         spawned.uniqueId,
                         spawned,
                         archetype,
-                        startWaypointIndex.coerceIn(0, route.lastIndex)
+                        clampedWaypoint
                 )
         activeMobs[spawned.uniqueId] = tdMob
         if (archetype.isFinalBoss) {
@@ -175,6 +190,31 @@ class MobHandler(
         }
         updateNameplate(tdMob)
         return tdMob
+    }
+
+    private fun spreadBoomerLocation(
+            base: Location,
+            route: List<Location>,
+            waypointIndex: Int
+    ): Location {
+        if (route.size < 2) return base
+        val a = route[(waypointIndex - 1).coerceAtLeast(0)]
+        val b = route[waypointIndex.coerceAtMost(route.lastIndex)]
+        val dir = b.toVector().setY(0.0).subtract(a.toVector().setY(0.0))
+        if (dir.lengthSquared() < 1e-4) return base
+
+        val perp = Vector(-dir.z, 0.0, dir.x).normalize()
+        val slot = boomerSpawnIndex++
+        val mag = ((slot + 1) / 2) * 2.25
+        val sign = if (slot == 0) 0.0 else if (slot % 2 == 1) 1.0 else -1.0
+        val offset = perp.multiply(mag * sign)
+        val forward = dir.normalize().multiply((slot % 3) * 1.4)
+
+        val candidate = base.clone().add(offset).add(forward)
+        if (candidate.block.isPassable && candidate.clone().add(0.0, 1.0, 0.0).block.isPassable) {
+            return candidate
+        }
+        return base
     }
 
     fun tickGame() {
@@ -449,6 +489,16 @@ class MobHandler(
         tdMob.archetype.performRangedAttack(tdMob.entity, target)
     }
 
+    private fun isBoomerExplosionSource(damager: Entity): Boolean {
+        if (damager is TNTPrimed) {
+            val src = damager.source
+            if (src != null && activeMobs[src.uniqueId]?.archetype == MobArchetype.BOOMER) {
+                return true
+            }
+        }
+        return false
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onMobDamaged(event: EntityDamageEvent) {
         if (!gamemode.isActive) return
@@ -467,7 +517,7 @@ class MobHandler(
         val tdMob = activeMobs[event.entity.uniqueId] ?: return
 
         if (event is EntityDamageByEntityEvent) {
-            if (explosionGuard.isMobOwned(event.damager)) {
+            if (explosionGuard.isMobOwned(event.damager) || isBoomerExplosionSource(event.damager)) {
                 event.isCancelled = true
                 return
             }
@@ -490,9 +540,18 @@ class MobHandler(
         }
 
         if (isExplosion) {
+            if (tdMob.archetype == MobArchetype.BREACHER) {
+                event.isCancelled = true
+                return
+            }
+
             val mobSource =
-                    if (event is EntityDamageByEntityEvent) explosionGuard.isMobOwned(event.damager)
-                    else true
+                    if (event is EntityDamageByEntityEvent) {
+                        explosionGuard.isMobOwned(event.damager) ||
+                                isBoomerExplosionSource(event.damager)
+                    } else {
+                        true
+                    }
             if (mobSource) {
                 event.isCancelled = true
                 return

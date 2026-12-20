@@ -12,6 +12,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Fireball
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Projectile
+import org.bukkit.entity.TNTPrimed
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
@@ -24,13 +25,23 @@ class ExplosionGuard(
     private val worldProvider: () -> World?,
     private val isActiveMobId: (UUID) -> Boolean
 ) : Listener {
+    companion object {
+        private const val SOURCE_TTL_MS = 10_000L
+    }
+
     private val pendingOwnedBlocks = ConcurrentHashMap<UUID, List<Block>>()
+    private val mobExplosionSources = ConcurrentHashMap<UUID, Long>()
 
     fun register() = Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
 
     fun unregister() {
         HandlerList.unregisterAll(this)
         pendingOwnedBlocks.clear()
+        mobExplosionSources.clear()
+    }
+
+    fun registerMobExplosionSource(entityId: UUID) {
+        mobExplosionSources[entityId] = System.currentTimeMillis() + SOURCE_TTL_MS
     }
 
     fun effectiveBlastMultiplier(
@@ -49,6 +60,15 @@ class ExplosionGuard(
 
     fun isMobOwned(source: Entity): Boolean {
         if (source is Creeper || source is Fireball || isActiveMobId(source.uniqueId)) return true
+        val expiry = mobExplosionSources[source.uniqueId]
+        if (expiry != null) {
+            if (System.currentTimeMillis() <= expiry) return true
+            mobExplosionSources.remove(source.uniqueId)
+        }
+        if (source is TNTPrimed) {
+            val src = source.source
+            if (src != null && isActiveMobId(src.uniqueId)) return true
+        }
         val shooterId = (source as? Projectile)?.shooter?.let { (it as? LivingEntity)?.uniqueId }
         return shooterId != null && isActiveMobId(shooterId)
     }

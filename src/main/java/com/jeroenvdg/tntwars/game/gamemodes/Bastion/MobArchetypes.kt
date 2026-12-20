@@ -192,7 +192,6 @@ enum class MobArchetype(
                 route: List<Location>,
                 bypassImmunity: Boolean
         ): Boolean {
-            if (bypassImmunity) return false
             val loc = tdMob.entity.location.clone().add(0.0, 1.1, 0.0)
             tdMob.entity.world.spawnParticle(Particle.ENCHANTED_HIT, loc, 12, 0.35, 0.5, 0.35, 0.05)
             tdMob.entity.world.playSound(loc, Sound.ITEM_SHIELD_BLOCK, 0.8f, 1.2f)
