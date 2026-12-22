@@ -16,6 +16,7 @@ class PlayerDeathHelper {
         val instance
             get() = TNTWars.instance.playerDeathHelper
     }
+    
 
     fun getDeathContext(behaviour: PlayerDamageBehaviour): PlayerDeathContext {
         val user = behaviour.user
@@ -45,6 +46,12 @@ class PlayerDeathHelper {
 
         val lastDamagingMob = behaviour.lastDamagingMobArchetype.value
 
+        fun mobLead(prefix: String): Component {
+            val mob = lastDamagingMob ?: return Component.empty()
+            val article = if (mob.isFinalBoss) "" else "a "
+            return Component.text("$prefix$article").color(Textial.Gray.color)
+        }
+        
         val myName = Textial.msg.parse("&${user.team.primaryColor.char}${player.name}")
         val enemyName: TextComponent =
             if (lastDamagedUser != null)
@@ -52,10 +59,10 @@ class PlayerDeathHelper {
                     "&${lastDamagedUser.team.primaryColor.char}${lastDamagedPlayer!!.name}"
                 )
             else Component.text("")
-        val mobName: TextComponent =
+        val mobName: Component =
             if (lastDamagingMob != null)
-                Component.text(lastDamagingMob.displayName).color(Textial.Red.color)
-            else Component.text("")
+                Textial.msg.parse(lastDamagingMob.displayName)
+            else Component.empty()
 
         when {
             // --- POINTED DRIPSTONE DEATHS ---

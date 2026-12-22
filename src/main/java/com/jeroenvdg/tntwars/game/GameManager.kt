@@ -5,12 +5,12 @@ import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.EventBus
 import com.jeroenvdg.tntwars.TNTWars
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 import com.jeroenvdg.tntwars.game.gamemodes.DefenseGameMode
+import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.QuadChaos.QuadChaos
 import com.jeroenvdg.tntwars.game.gamemodes.Scavenge.Scavenge
-import com.jeroenvdg.tntwars.game.gamemodes.PVPGameMode
 import com.jeroenvdg.tntwars.game.gamemodes.TestRound.TestRound
-import com.jeroenvdg.tntwars.game.gamemodes.Bastion.Bastion
 import com.jeroenvdg.tntwars.game.states.*
 import com.jeroenvdg.tntwars.interfaces.MapSelector
 import com.jeroenvdg.tntwars.interfaces.SkipMap
@@ -84,7 +84,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
     }
 
     fun startMatch(): Boolean {
-        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState) {
+        if (stateMachine.activeState !is WaitingState && stateMachine.activeState !is CountdownState
+        ) {
             return false
         }
 
@@ -96,9 +97,17 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         if (map != null && config.discordConfig.enabled) {
             val mapData = map.getMapData()
             val isDefense = activeGamemode is DefenseGameMode
-            val isTestRound = activeGamemode is TestRound || mapData.gamemodeName.equals("Test Round", ignoreCase = true)
-            val isQuad = mapData.gamemodeName.equals("Quad Chaos", ignoreCase = true) // or `activeGamemode is QuadChaosGameMode`
-            val isBastion = activeGamemode is Bastion || mapData.gamemodeName.equals("Bastion", ignoreCase = true)
+            val isTestRound =
+                    activeGamemode is TestRound ||
+                            mapData.gamemodeName.equals("Test Round", ignoreCase = true)
+            val isQuad =
+                    mapData.gamemodeName.equals(
+                            "Quad Chaos",
+                            ignoreCase = true
+                    ) // or `activeGamemode is QuadChaosGameMode`
+            val bastion = activeGamemode as? Bastion
+            val isBastion =
+                    bastion != null || mapData.gamemodeName.equals("Bastion", ignoreCase = true)
 
             val teams = linkedMapOf<String, List<String>>()
             if (isDefense) {
@@ -116,20 +125,34 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
                 teams["Red"] = Team.Red.usersInTeam().map { it.bukkitPlayer.name }
             }
 
-            val testers = PlayerManager.instance.players
-                .filter { !it.team.isSpectatorTeam }
-                .map { it.bukkitPlayer.name }
+            val testers =
+                    PlayerManager.instance.players.filter { !it.team.isSpectatorTeam }.map {
+                        it.bukkitPlayer.name
+                    }
 
             val mapCreator = mapData.creator.ifBlank { "Unknown" }
+            val discord = IDiscordBridge.current()
 
-            IDiscordBridge.current().announceMatchStart(
-                mapName = map.name,
-                mapCreator = mapCreator,
-                gamemodeName = mapData.gamemodeName,
-                isTestRound = isTestRound,
-                teams = teams,
-                testers = testers
-            )
+            if (isBastion) {
+                val difficulty = (bastion ?: Bastion.instance)?.getCurrentDifficulty() ?: "Normal"
+                discord.announceBastionMatchStart(
+                        mapName = map.name,
+                        mapCreator = mapCreator,
+                        difficulty = difficulty,
+                        isTestRound = isTestRound,
+                        teams = teams,
+                        testers = testers
+                )
+            } else {
+                discord.announceMatchStart(
+                        mapName = map.name,
+                        mapCreator = mapCreator,
+                        gamemodeName = mapData.gamemodeName,
+                        isTestRound = isTestRound,
+                        teams = teams,
+                        testers = testers
+                )
+            }
         }
 
         return true
@@ -197,18 +220,23 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             playerStatsManager.saveAllUsers()
             playerStatsManager.saveRoundSummary(roundData)
         }
-        
+
         playerStatsManager.resetRoundStatistics()
 
         if (config.discordConfig.enabled) {
             val isTestRound = activeGamemode is TestRound
-            IDiscordBridge.current().announceMatchEnd(
-                winningTeamName = winningTeam?.name,
-                gamemodeName = gamemodeName,
-                mapName = mapName,
-                mvpName = mvpName,
-                isTestRound = isTestRound
-            )
+            val bastion = activeGamemode as? Bastion
+            val elapsedTime = bastion?.let { it.formatTime(it.elapsedSeconds) }
+
+            IDiscordBridge.current()
+                    .announceMatchEnd(
+                            winningTeamName = winningTeam?.name,
+                            gamemodeName = gamemodeName,
+                            mapName = mapName,
+                            mvpName = mvpName,
+                            isTestRound = isTestRound,
+                            elapsedTime = elapsedTime
+                    )
         }
 
         // 2. NOW do the teardown and clean up activeGamemode at the end
@@ -314,9 +342,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
                 when {
                     isTestRound -> listOf(Team.Red)
                     isBastion -> listOf(Team.Blue)
-                    isQuadChaos ->
-                        QuadChaos.instance?.survivingTeams
-                                ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
+                    isQuadChaos -> QuadChaos.instance?.survivingTeams
+                                    ?: listOf(Team.Red, Team.Blue, Team.Green, Team.Yellow)
                     else -> listOf(Team.Red, Team.Blue)
                 }
 
@@ -338,7 +365,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
         }
         TeamSelector.instance.teamSelectPreferences.clear()
 
-        // 2. Distribute unselected queued players to the surviving team with the lowest projected count
+        // 2. Distribute unselected queued players to the surviving team with the lowest projected
+        // count
         unselectedPlayers.shuffle()
         for (unselectedPlayer in unselectedPlayers) {
             val targetTeam =
@@ -366,7 +394,8 @@ class GameManager(val mapManager: MapManager, val plugin: Plugin) {
             val minCount = minTeam.usersInTeam().size + (pendingJoins[minTeam]?.size ?: 0)
             val maxCount = maxTeam.usersInTeam().size + (pendingJoins[maxTeam]?.size ?: 0)
 
-            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to shift
+            // Stop if teams are balanced within 1 player or if maxTeam has no pending players to
+            // shift
             if (maxCount - minCount <= 1 || pendingJoins[maxTeam].isNullOrEmpty()) {
                 break
             }

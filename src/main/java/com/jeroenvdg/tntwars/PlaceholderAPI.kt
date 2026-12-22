@@ -82,9 +82,15 @@ class PlaceholderAPI(val plugin: Plugin) : PlaceholderExpansion() {
     }
 
     private fun formatTime(seconds: Int): String {
-        val minutes = seconds / 60
-        val remainingSeconds = seconds % 60
-        return String.format("%02d:%02d", minutes, remainingSeconds)
+        val safeSeconds = seconds.coerceAtLeast(0)
+        val hours = safeSeconds / 3600
+        val minutes = (safeSeconds % 3600) / 60
+        val remainingSeconds = safeSeconds % 60
+        return if (hours > 0) {
+            String.format("%02d:%02d:%02d", hours, minutes, remainingSeconds)
+        } else {
+            String.format("%02d:%02d", minutes, remainingSeconds)
+        }
     }
 
     override fun getIdentifier(): String {

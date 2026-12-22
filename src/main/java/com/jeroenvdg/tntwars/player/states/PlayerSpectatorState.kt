@@ -36,6 +36,8 @@ class PlayerSpectatorState(tntWarsPlayer: TNTWarsPlayer) : BasePlayerState(tntWa
         user.onTeamChanged += ::handleTeamChanged
         user.onInteract += ::handleInteract
         user.resetInventory()
+        user.heal()
+        player.clearActivePotionEffects()
 
         startCoroutine {
             val mode = joinMode

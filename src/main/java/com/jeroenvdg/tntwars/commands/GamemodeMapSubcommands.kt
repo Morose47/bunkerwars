@@ -492,7 +492,7 @@ object GamemodeMapSubcommands {
         val bastion =
                 map.modeData<BastionMapData>()
                         ?: throw CommandError("This map is not configured for &pBastion&r!")
-        val location = getTargetOrStandingBlock(sender)
+        val location = sender.location
 
         if (location.world != map.managedWorld.world) {
             throw CommandError("You must be in the same world as the map")
@@ -511,7 +511,7 @@ object GamemodeMapSubcommands {
         val bastion =
                 map.modeData<BastionMapData>()
                         ?: throw CommandError("This map is not configured for &pBastion&r!")
-        val location = getTargetOrStandingBlock(sender)
+        val location = sender.location
 
         if (location.world != map.managedWorld.world) {
             throw CommandError("You must be in the same world as the map")
@@ -530,7 +530,7 @@ object GamemodeMapSubcommands {
         val bastion =
                 map.modeData<BastionMapData>()
                         ?: throw CommandError("This map is not configured for &pBastion&r!")
-        val location = getTargetOrStandingBlock(sender)
+        val location = sender.location
 
         if (location.world != map.managedWorld.world) {
             throw CommandError("You must be in the same world as the map")

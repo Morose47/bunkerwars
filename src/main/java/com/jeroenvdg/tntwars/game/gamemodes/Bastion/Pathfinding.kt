@@ -2,7 +2,6 @@ package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import org.bukkit.Location
 import org.bukkit.entity.LivingEntity
-import org.bukkit.entity.Mob
 import org.bukkit.util.Vector
 import kotlin.math.hypot
 
@@ -22,6 +21,7 @@ data class PathFollowerState(
 
 object Pathfinding {
     private const val DEFAULT_ARRIVAL_RADIUS = 0.9
+    private const val KNOCKBACK_BLEND_SPEED_SQ = 0.22 * 0.22
 
     fun step(
         entity: LivingEntity,
@@ -85,13 +85,32 @@ object Pathfinding {
 
             if (isFlying) {
                 entity.setGravity(false)
-                entity.velocity = toGoal.normalize().multiply(moveSpeed)
+                val currentVel = entity.velocity
+                val desiredVel = toGoal.normalize().multiply(moveSpeed)
+                entity.velocity = currentVel.multiply(0.55).add(desiredVel.multiply(0.45))
             } else {
                 entity.setGravity(true)
-                val horizDir = Vector(goal.x - current.x, 0.0, goal.z - current.z).normalize().multiply(moveSpeed)
+                val desiredHoriz = Vector(goal.x - current.x, 0.0, goal.z - current.z).normalize().multiply(moveSpeed)
                 val currentVel = entity.velocity
-                val nextY = if (currentVel.y < -0.5) currentVel.y else currentVel.y.coerceAtMost(0.0)
-                entity.velocity = Vector(horizDir.x, nextY, horizDir.z)
+                val horizSpeedSq = currentVel.x * currentVel.x + currentVel.z * currentVel.z
+
+                // Let residual knockback decay naturally instead of snapping back on frame 1
+                val nextHoriz = if (horizSpeedSq > KNOCKBACK_BLEND_SPEED_SQ) {
+                    Vector(
+                        currentVel.x * 0.72 + desiredHoriz.x * 0.28,
+                        0.0,
+                        currentVel.z * 0.72 + desiredHoriz.z * 0.28
+                    )
+                } else {
+                    desiredHoriz
+                }
+
+                val nextY = when {
+                    currentVel.y > 0.05 -> currentVel.y * 0.85
+                    currentVel.y < -0.5 -> currentVel.y
+                    else -> currentVel.y.coerceAtMost(0.0)
+                }
+                entity.velocity = Vector(nextHoriz.x, nextY, nextHoriz.z)
             }
 
             val lookDir = Vector(goal.x - current.x, if (isFlying) goal.y - current.y else 0.0, goal.z - current.z)

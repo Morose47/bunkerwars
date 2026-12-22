@@ -91,7 +91,7 @@ enum class MobArchetype(
             baseSpeed = 0.1125,
             leakCost = 5,
             baseBounty = 25,
-            knockbackResistance = 0.85,
+            knockbackResistance = 0.75,
             introDescription =
                     "Heavily armored tanks that shrug off knockback and hit hard up close."
     ),
@@ -143,7 +143,7 @@ enum class MobArchetype(
             baseSpeed = 0.105,
             leakCost = 8,
             baseBounty = 45,
-            knockbackResistance = 0.75,
+            knockbackResistance = 0.65,
             breaksCannons = true,
             hoverHeight = 6.0,
             rangedCollateralIntervalTicks = 80, // fires every 4s
@@ -165,7 +165,7 @@ enum class MobArchetype(
             baseSpeed = 0.195,
             leakCost = 6,
             baseBounty = 30,
-            knockbackResistance = 0.5,
+            knockbackResistance = 0.35,
             explosionImmune = true,
             introDescription =
                     "Blast-warded dreadknights completely immune to TNT—engage them directly in combat!"
@@ -307,14 +307,14 @@ enum class MobArchetype(
     CARRIER(
             displayName = "Carrier",
             entityType = EntityType.CAVE_SPIDER,
-            baseHp = 110.0,
-            baseSpeed = 0.0975,
-            leakCost = 12,
+            baseHp = 100.0,
+            baseSpeed = 0.105,
+            leakCost = 10,
             baseBounty = 50,
-            knockbackResistance = 1.0,
+            knockbackResistance = 0.85,
             splitInto = SPRINTER,
-            splitCount = 4,
-            introDescription = "Giant brood spider that releases 4 Sprinters when destroyed."
+            splitCount = 3,
+            introDescription = "Giant brood spider that releases 3 Sprinters when destroyed."
     ) {
         override fun applyGearAndAppearance(entity: LivingEntity) {
             applyScaleAttribute(entity, 2.0)
@@ -323,18 +323,18 @@ enum class MobArchetype(
     BOSS_WITCH(
             displayName = "&a&lCoven Matron",
             entityType = EntityType.WITCH,
-            baseHp = 360.0,
+            baseHp = 320.0,
             baseSpeed = 0.125,
             leakCost = 999,
             baseBounty = 500,
             aggroRadius = 16.0,
-            knockbackResistance = 0.85,
-            armorClassResistance = 1,
-            regenAmplifier = 0,
-            rangedCollateralIntervalTicks = 55,
+            knockbackResistance = 0.75,
+            armorClassResistance = 0,
+            regenAmplifier = -1,
+            rangedCollateralIntervalTicks = 58,
             isFinalBoss = true,
             introDescription =
-                    "Hex-weaving witch boss that unleashes 20 Swarmers once when cornered in melee!"
+                    "Hex-weaving witch boss that unleashes a Swarmer pack once when cornered in melee!"
     ) {
         override fun performRangedAttack(entity: LivingEntity, target: Player) {
             val eyeLoc = entity.eyeLocation
@@ -345,10 +345,10 @@ enum class MobArchetype(
 
             if (target.location.distanceSquared(entity.location) <= 14.0 * 14.0) {
                 target.addPotionEffect(
-                        PotionEffect(PotionEffectType.POISON, 90, 1, false, true, true)
+                        PotionEffect(PotionEffectType.POISON, 60, 0, false, true, true)
                 )
                 target.addPotionEffect(
-                        PotionEffect(PotionEffectType.SLOWNESS, 60, 1, false, true, true)
+                        PotionEffect(PotionEffectType.SLOWNESS, 40, 0, false, true, true)
                 )
             }
             entity.world.spawnParticle(Particle.WITCH, eyeLoc, 14, 0.35, 0.35, 0.35, 0.05)
@@ -369,21 +369,18 @@ enum class MobArchetype(
                     attacker.location
                             .toVector()
                             .subtract(boss.location.toVector())
-                            .setY(0.46)
+                            .setY(0.42)
                             .normalize()
-                            .multiply(1.1)
+                            .multiply(0.95)
             attacker.velocity = push
-            attacker.damage((6.5 * damageMultiplier).coerceAtLeast(3.5), boss)
+            attacker.damage((4.5 * damageMultiplier).coerceAtLeast(2.5), boss)
             attacker.addPotionEffect(
-                    PotionEffect(PotionEffectType.POISON, 100, 1, false, true, true)
-            )
-            attacker.addPotionEffect(
-                    PotionEffect(PotionEffectType.WITHER, 50, 0, false, true, true)
+                    PotionEffect(PotionEffectType.POISON, 60, 0, false, true, true)
             )
 
             if (!tdMob.hasSummonedSwarmBurst) {
                 tdMob.hasSummonedSwarmBurst = true
-                repeat(20) {
+                repeat(10) {
                     val offset =
                             loc.clone()
                                     .add(
@@ -406,20 +403,20 @@ enum class MobArchetype(
     BOSS_EVOKER(
             displayName = "&e&lGrand Warlock",
             entityType = EntityType.EVOKER,
-            baseHp = 640.0,
+            baseHp = 520.0,
             baseSpeed = 0.135,
             leakCost = 999,
             baseBounty = 1000,
             aggroRadius = 18.0,
-            knockbackResistance = 0.85,
+            knockbackResistance = 0.78,
             armorClassResistance = 1,
-            regenAmplifier = 1,
-            rangedCollateralIntervalTicks = 34,
+            regenAmplifier = -1,
+            rangedCollateralIntervalTicks = 40,
             splitInto = SWARMER,
-            splitCount = 10,
+            splitCount = 6,
             isFinalBoss = true,
             introDescription =
-                    "Master arcana warlock with aggressive ground fangs, infecting vex swarms, and bolts!"
+                    "Master arcana warlock with telegraphed ground fangs, vex bursts, and bolts!"
     ) {
         override fun performRangedAttack(entity: LivingEntity, target: Player) {
             val world = entity.world
@@ -427,26 +424,25 @@ enum class MobArchetype(
             val toTarget = target.location.toVector().subtract(entity.location.toVector()).setY(0.0)
             val distSq = entity.location.distanceSquared(target.location)
 
-            // Ranged bolt + frequent ground-fang volley so players cannot stand still
             val dir = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
-            val bolt = entity.launchProjectile(SmallFireball::class.java, dir.multiply(1.35))
+            val bolt = entity.launchProjectile(SmallFireball::class.java, dir.multiply(1.3))
             bolt.setIsIncendiary(false)
 
             if (distSq <= 16.0 * 16.0 && toTarget.lengthSquared() > 1e-4) {
                 val step = toTarget.normalize()
                 val baseGround = target.location.clone()
-                for (i in -2..3) {
-                    val fangLoc = baseGround.clone().add(step.x * i * 1.1, 0.0, step.z * i * 1.1)
+                for (i in -2..2) {
+                    val fangLoc = baseGround.clone().add(step.x * i * 1.15, 0.0, step.z * i * 1.15)
                     world.spawnEntity(fangLoc, EntityType.EVOKER_FANGS)?.let { fang ->
                         if (fang is EvokerFangs) fang.owner = entity
                     }
                 }
-                if (distSq <= 5.5 * 5.5) {
-                    val knock = step.multiply(1.15).setY(0.45)
+                if (distSq <= 4.5 * 4.5) {
+                    val knock = step.multiply(0.95).setY(0.4)
                     target.velocity = knock
-                    target.damage(5.0, entity)
+                    target.damage(3.5, entity)
                     target.addPotionEffect(
-                            PotionEffect(PotionEffectType.SLOWNESS, 50, 1, false, true, true)
+                            PotionEffect(PotionEffectType.SLOWNESS, 35, 0, false, true, true)
                     )
                 }
                 world.playSound(entity.location, Sound.ENTITY_EVOKER_CAST_SPELL, 1.3f, 0.9f)
@@ -468,27 +464,22 @@ enum class MobArchetype(
                     attacker.location
                             .toVector()
                             .subtract(boss.location.toVector())
-                            .setY(0.52)
+                            .setY(0.45)
                             .normalize()
-                            .multiply(1.25)
+                            .multiply(1.05)
             attacker.velocity = push
-            attacker.damage((7.5 * damageMultiplier).coerceAtLeast(4.0), boss)
+            attacker.damage((5.0 * damageMultiplier).coerceAtLeast(3.0), boss)
             attacker.addPotionEffect(
-                    PotionEffect(PotionEffectType.WITHER, 80, 1, false, true, true)
-            )
-            attacker.addPotionEffect(
-                    PotionEffect(PotionEffectType.SLOWNESS, 60, 1, false, true, true)
+                    PotionEffect(PotionEffectType.SLOWNESS, 40, 0, false, true, true)
             )
 
-            // Spawn ground fangs around the melee attacker
-            for (i in 0 until 6) {
-                val angle = (i / 6.0) * Math.PI * 2.0
-                val fangLoc = attacker.location.clone().add(cos(angle) * 1.4, 0.0, sin(angle) * 1.4)
+            for (i in 0 until 4) {
+                val angle = (i / 4.0) * Math.PI * 2.0
+                val fangLoc = attacker.location.clone().add(cos(angle) * 1.5, 0.0, sin(angle) * 1.5)
                 (world.spawnEntity(fangLoc, EntityType.EVOKER_FANGS) as? EvokerFangs)?.owner = boss
             }
 
-            // Swarming vexes that rush and infect the attacker instead of drifting passively
-            val vexCount = if (!tdMob.hasSummonedSwarmBurst) 6 else 3
+            val vexCount = if (!tdMob.hasSummonedSwarmBurst) 4 else 2
             tdMob.hasSummonedSwarmBurst = true
             repeat(vexCount) {
                 val spawnLoc =
@@ -501,13 +492,7 @@ enum class MobArchetype(
                 val vex = world.spawnEntity(spawnLoc, EntityType.VEX) as? Vex ?: return@repeat
                 vex.isCharging = true
                 vex.target = attacker
-                vex.addPotionEffect(PotionEffect(PotionEffectType.SPEED, 200, 1, false, false, false))
-                vex.addPotionEffect(
-                        PotionEffect(PotionEffectType.STRENGTH, 200, 1, false, false, false)
-                )
-                attacker.addPotionEffect(
-                        PotionEffect(PotionEffectType.POISON, 90, 1, false, true, true)
-                )
+                vex.addPotionEffect(PotionEffect(PotionEffectType.SPEED, 160, 0, false, false, false))
             }
 
             world.playSound(loc, Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1.4f, 0.85f)
@@ -518,18 +503,18 @@ enum class MobArchetype(
     BOSS_VINDICATOR(
             displayName = "&c&lDread Executioner",
             entityType = EntityType.VINDICATOR,
-            baseHp = 1040.0,
+            baseHp = 760.0,
             baseSpeed = 0.135,
             leakCost = 999,
             baseBounty = 1750,
             aggroRadius = 16.0,
-            knockbackResistance = 0.95,
-            armorClassResistance = 2,
-            regenAmplifier = 1,
-            rangedCollateralIntervalTicks = 48,
+            knockbackResistance = 0.85,
+            armorClassResistance = 1,
+            regenAmplifier = -1,
+            rangedCollateralIntervalTicks = 52,
             isFinalBoss = true,
             introDescription =
-                    "Heavy executioner boss with high AC, steady regeneration, and fierce strikes!"
+                    "Heavy executioner boss with high AC, cleave pressure, and punishing strikes!"
     ) {
         override fun applyGearAndAppearance(entity: LivingEntity) {
             val axe =
@@ -546,7 +531,7 @@ enum class MobArchetype(
             val eyeLoc = entity.eyeLocation
             val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
             entity.world.playSound(eyeLoc, Sound.ENTITY_VINDICATOR_CELEBRATE, 1.3f, 0.85f)
-            val fireball = entity.launchProjectile(Fireball::class.java, direction.multiply(1.35))
+            val fireball = entity.launchProjectile(Fireball::class.java, direction.multiply(1.3))
             fireball.yield = 1.6f
             fireball.setIsIncendiary(false)
         }
@@ -563,13 +548,13 @@ enum class MobArchetype(
                     attacker.location
                             .toVector()
                             .subtract(boss.location.toVector())
-                            .setY(0.55)
+                            .setY(0.48)
                             .normalize()
-                            .multiply(1.35)
+                            .multiply(1.15)
             attacker.velocity = push
-            attacker.damage((9.5 * damageMultiplier).coerceAtLeast(5.0), boss)
+            attacker.damage((6.5 * damageMultiplier).coerceAtLeast(3.5), boss)
             attacker.addPotionEffect(
-                    PotionEffect(PotionEffectType.WITHER, 90, 1, false, true, true)
+                    PotionEffect(PotionEffectType.WITHER, 50, 0, false, true, true)
             )
             boss.world.playSound(boss.location, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.4f, 0.75f)
             boss.world.spawnParticle(Particle.SWEEP_ATTACK, boss.location.add(0.0, 1.0, 0.0), 6, 0.7, 0.4, 0.7, 0.0)
@@ -579,19 +564,19 @@ enum class MobArchetype(
     BOSS_PHANTOM(
             displayName = "&4&lAstral Dreadwing",
             entityType = EntityType.PHANTOM,
-            baseHp = 1024.0,
+            baseHp = 880.0,
             baseSpeed = 0.145,
             leakCost = 999,
             baseBounty = 3000,
             aggroRadius = 24.0,
-            knockbackResistance = 0.9,
-            armorClassResistance = 2,
-            regenAmplifier = 1,
+            knockbackResistance = 0.78,
+            armorClassResistance = 1,
+            regenAmplifier = -1,
             hoverHeight = 4.5,
-            rangedCollateralIntervalTicks = 36,
+            rangedCollateralIntervalTicks = 42,
             isFinalBoss = true,
             introDescription =
-                    "Colossal dreadwing with high AC and regeneration that looms overhead and rains bolts!"
+                    "Colossal dreadwing with high AC that looms overhead and rains bolts!"
     ) {
         override fun applyGearAndAppearance(entity: LivingEntity) {
             if (entity is Phantom) {
@@ -605,11 +590,11 @@ enum class MobArchetype(
             val direction = target.eyeLocation.toVector().subtract(eyeLoc.toVector()).normalize()
             entity.world.playSound(eyeLoc, Sound.ENTITY_PHANTOM_SWOOP, 1.5f, 0.8f)
             val fireball =
-                    entity.launchProjectile(SmallFireball::class.java, direction.multiply(1.45))
+                    entity.launchProjectile(SmallFireball::class.java, direction.multiply(1.4))
             fireball.setIsIncendiary(false)
             if (target.location.distanceSquared(entity.location) <= 18.0 * 18.0) {
                 target.addPotionEffect(
-                        PotionEffect(PotionEffectType.WITHER, 70, 1, false, true, true)
+                        PotionEffect(PotionEffectType.WITHER, 45, 0, false, true, true)
                 )
             }
         }
@@ -626,16 +611,13 @@ enum class MobArchetype(
                     attacker.location
                             .toVector()
                             .subtract(boss.location.toVector())
-                            .setY(0.55)
+                            .setY(0.48)
                             .normalize()
-                            .multiply(1.3)
+                            .multiply(1.1)
             attacker.velocity = push
-            attacker.damage((10.0 * damageMultiplier).coerceAtLeast(5.5), boss)
+            attacker.damage((7.0 * damageMultiplier).coerceAtLeast(4.0), boss)
             attacker.addPotionEffect(
-                    PotionEffect(PotionEffectType.BLINDNESS, 50, 0, false, true, true)
-            )
-            attacker.addPotionEffect(
-                    PotionEffect(PotionEffectType.WITHER, 100, 1, false, true, true)
+                    PotionEffect(PotionEffectType.BLINDNESS, 35, 0, false, true, true)
             )
             return true
         }
@@ -698,7 +680,7 @@ enum class MobArchetype(
         entity.health = clampedHp.coerceAtMost(maxHpAttr?.value ?: clampedHp)
 
         entity.getAttribute(Attribute.KNOCKBACK_RESISTANCE)?.baseValue = knockbackResistance
-        val attackMult = if (isFinalBoss) 2.75 else 2.0
+        val attackMult = if (isFinalBoss) 2.25 else 2.0
         entity.getAttribute(Attribute.ATTACK_DAMAGE)?.let { attr -> attr.baseValue *= attackMult }
         entity.getAttribute(Attribute.FOLLOW_RANGE)?.let { attr ->
             attr.baseValue = attr.baseValue.coerceAtLeast(aggroRadius + 4.0)

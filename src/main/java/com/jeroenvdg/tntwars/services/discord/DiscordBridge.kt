@@ -42,12 +42,22 @@ interface IDiscordBridge : IService {
             testers: List<String>
     )
 
+    fun announceBastionMatchStart(
+            mapName: String,
+            mapCreator: String,
+            difficulty: String,
+            isTestRound: Boolean = false,
+            teams: Map<String, List<String>> = emptyMap(),
+            testers: List<String> = emptyList()
+    )
+
     fun announceMatchEnd(
             winningTeamName: String?,
             gamemodeName: String,
             mapName: String,
             mvpName: String?,
-            isTestRound: Boolean = false
+            isTestRound: Boolean = false,
+            elapsedTime: String? = null
     )
 
     fun announcePlayerKill(
@@ -57,6 +67,11 @@ interface IDiscordBridge : IService {
 }
 
 class DiscordBridge : IDiscordBridge {
+    private val LEGACY_COLOR_REGEX = Regex("(?i)[&§]([0-9a-fk-or]|x(?:[&§][0-9a-f]){6})")
+    private val HEX_COLOR_REGEX = Regex("(?i)[&§]#[0-9a-f]{6}")
+
+    private fun String.stripMinecraftColors(): String =
+            HEX_COLOR_REGEX.replace(LEGACY_COLOR_REGEX.replace(this, ""), "")
 
     private val plugin
         get() = TNTWars.instance
@@ -152,6 +167,45 @@ class DiscordBridge : IDiscordBridge {
             teams: Map<String, List<String>>,
             testers: List<String>
     ) {
+        sendMatchStartEmbed(
+                mapName = mapName,
+                mapCreator = mapCreator,
+                gamemodeName = gamemodeName,
+                isTestRound = isTestRound,
+                teams = teams,
+                testers = testers,
+                difficulty = null
+        )
+    }
+
+    override fun announceBastionMatchStart(
+            mapName: String,
+            mapCreator: String,
+            difficulty: String,
+            isTestRound: Boolean,
+            teams: Map<String, List<String>>,
+            testers: List<String>
+    ) {
+        sendMatchStartEmbed(
+                mapName = mapName,
+                mapCreator = mapCreator,
+                gamemodeName = "Bastion",
+                isTestRound = isTestRound,
+                teams = teams,
+                testers = testers,
+                difficulty = difficulty
+        )
+    }
+
+    private fun sendMatchStartEmbed(
+            mapName: String,
+            mapCreator: String,
+            gamemodeName: String,
+            isTestRound: Boolean,
+            teams: Map<String, List<String>>,
+            testers: List<String>,
+            difficulty: String?
+    ) {
         val channel = getChannel("global") ?: return
 
         val embed = EmbedBuilder().setTimestamp(Instant.now())
@@ -161,13 +215,20 @@ class DiscordBridge : IDiscordBridge {
                     .setDescription("The server is currently in the firing range")
                     .setColor(Color(0x38, 0xBD, 0xF8))
                     .addField("Testers", testers.joinToString("\n").ifEmpty { "None" }, false)
+            if (!difficulty.isNullOrBlank()) {
+                embed.addField("Difficulty", difficulty.stripMinecraftColors(), true)
+            }
         } else {
-            embed.setTitle("Match Started")
+            val isBastion = difficulty != null
+            embed.setTitle(if (isBastion) "Bastion Match Started" else "Match Started")
                     .setDescription("Playing **$gamemodeName** on $mapName by $mapCreator")
-                    .setColor(Color(0x22, 0xC5, 0x5E))
+                    .setColor(if (isBastion) Color(0x3B, 0x82, 0xF6) else Color(0x22, 0xC5, 0x5E))
 
-            val entries = teams.entries.toList()
-            entries.forEachIndexed { _, (teamName, players) ->
+            if (!difficulty.isNullOrBlank()) {
+                embed.addField("Difficulty", difficulty, true)
+            }
+
+            teams.forEach { (teamName, players) ->
                 embed.addField(teamName, players.joinToString("\n").ifEmpty { "None" }, true)
             }
         }
@@ -180,7 +241,8 @@ class DiscordBridge : IDiscordBridge {
             gamemodeName: String,
             mapName: String,
             mvpName: String?,
-            isTestRound: Boolean
+            isTestRound: Boolean,
+            elapsedTime: String?
     ) {
         val channel = getChannel("global") ?: return
 
@@ -191,6 +253,11 @@ class DiscordBridge : IDiscordBridge {
                             .setTitle("Test Round Ended")
                             .setDescription("The server is out of the firing range")
                             .setColor(Color(0x64, 0x74, 0x8B))
+                            .apply {
+                                if (!elapsedTime.isNullOrBlank()) {
+                                    addField("Duration", elapsedTime, true)
+                                }
+                            }
                             .build()
                 } else {
                     val winnerText = winningTeamName ?: "No Team"
@@ -202,6 +269,11 @@ class DiscordBridge : IDiscordBridge {
                             .setDescription("$winnerText Won the $gamemodeName Match on $mapName")
                             .setColor(Color(0xF5, 0x9E, 0x0B))
                             .addField("MVP", mvpText, false)
+                            .apply {
+                                if (!elapsedTime.isNullOrBlank()) {
+                                    addField("Duration", elapsedTime, true)
+                                }
+                            }
                             .build()
                 }
 
@@ -218,7 +290,7 @@ class DiscordBridge : IDiscordBridge {
 
         val embed = EmbedBuilder()
                 .setColor(Color(0xFF, 0x00, 0x00))
-                .setAuthor(deathMessage, null, avatarUrl)
+                .setAuthor(deathMessage.stripMinecraftColors(), null, avatarUrl)
                 .build()
 
         channel.sendMessageEmbeds(embed).queue()

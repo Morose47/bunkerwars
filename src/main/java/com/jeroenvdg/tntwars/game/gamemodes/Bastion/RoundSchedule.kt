@@ -52,7 +52,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 1,
                 HoldoutDifficulty.EXTREME to 1
             ),
-            baseCount = 5, perRoundGrowth = 1, maxCount = 24, intervalTicks = 9, baseDelayTicks = 0, spotlightMultiplier = 1.2
+            baseCount = 5, perRoundGrowth = 1, maxCount = 24, intervalTicks = 8, baseDelayTicks = 0, spotlightMultiplier = 1.2
         ),
         MobWaveProfile(
             archetype = MobArchetype.SWARMER,
@@ -62,7 +62,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 5,
                 HoldoutDifficulty.EXTREME to 6
             ),
-            baseCount = 6, perRoundGrowth = 1, maxCount = 18, intervalTicks = 5, baseDelayTicks = 10
+            baseCount = 6, perRoundGrowth = 1, maxCount = 18, intervalTicks = 4, baseDelayTicks = 8
         ),
         MobWaveProfile(
             archetype = MobArchetype.SPRINTER,
@@ -72,7 +72,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 10,
                 HoldoutDifficulty.EXTREME to 12
             ),
-            baseCount = 4, perRoundGrowth = 1, maxCount = 14, intervalTicks = 7, baseDelayTicks = 15
+            baseCount = 4, perRoundGrowth = 1, maxCount = 14, intervalTicks = 6, baseDelayTicks = 10
         ),
         MobWaveProfile(
             archetype = MobArchetype.BOOMER,
@@ -81,7 +81,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 15,
                 HoldoutDifficulty.EXTREME to 18
             ),
-            baseCount = 3, perRoundGrowth = 1, maxCount = 8, intervalTicks = 16, baseDelayTicks = 15
+            baseCount = 3, perRoundGrowth = 1, maxCount = 8, intervalTicks = 14, baseDelayTicks = 12
         ),
         MobWaveProfile(
             archetype = MobArchetype.BREACHER,
@@ -91,7 +91,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 21,
                 HoldoutDifficulty.EXTREME to 25
             ),
-            baseCount = 3, perRoundGrowth = 1, maxCount = 8, intervalTicks = 16, baseDelayTicks = 25
+            baseCount = 2, perRoundGrowth = 1, maxCount = 7, intervalTicks = 15, baseDelayTicks = 18
         ),
         MobWaveProfile(
             archetype = MobArchetype.SHIFTER,
@@ -100,7 +100,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 26,
                 HoldoutDifficulty.EXTREME to 30
             ),
-            baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 14, baseDelayTicks = 15
+            baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 12, baseDelayTicks = 12
         ),
         MobWaveProfile(
             archetype = MobArchetype.BRUTE,
@@ -109,7 +109,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 30,
                 HoldoutDifficulty.EXTREME to 35
             ),
-            baseCount = 2, perRoundGrowth = 1, maxCount = 6, intervalTicks = 22, baseDelayTicks = 20
+            baseCount = 2, perRoundGrowth = 1, maxCount = 6, intervalTicks = 18, baseDelayTicks = 15
         ),
         MobWaveProfile(
             archetype = MobArchetype.CARRIER,
@@ -117,7 +117,7 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 34,
                 HoldoutDifficulty.EXTREME to 40
             ),
-            baseCount = 2, perRoundGrowth = 1, maxCount = 4, intervalTicks = 32, baseDelayTicks = 25
+            baseCount = 2, perRoundGrowth = 1, maxCount = 4, intervalTicks = 26, baseDelayTicks = 18
         ),
         MobWaveProfile(
             archetype = MobArchetype.SCORCHER,
@@ -125,14 +125,14 @@ object RoundSchedule {
                 HoldoutDifficulty.HARD to 37,
                 HoldoutDifficulty.EXTREME to 44
             ),
-            baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 16, baseDelayTicks = 25
+            baseCount = 3, perRoundGrowth = 1, maxCount = 10, intervalTicks = 14, baseDelayTicks = 18
         ),
         MobWaveProfile(
             archetype = MobArchetype.BOMBARDIER,
             introByDifficulty = mapOf(
                 HoldoutDifficulty.EXTREME to 47
             ),
-            baseCount = 2, perRoundGrowth = 1, maxCount = 6, intervalTicks = 26, baseDelayTicks = 20
+            baseCount = 2, perRoundGrowth = 1, maxCount = 6, intervalTicks = 22, baseDelayTicks = 15
         )
     )
 
@@ -163,23 +163,23 @@ object RoundSchedule {
             speedMult = 1.05,
             bonusArmor = 2.0,
             knockbackResist = 0.3,
-            bossCritDamageMult = 0.85
+            bossCritDamageMult = 0.95
         )
         HoldoutDifficulty.HARD -> DifficultyModifiers(
-            healthMult = 1.75,
-            damageMult = 1.65,
+            healthMult = 1.65,
+            damageMult = 1.55,
             speedMult = 1.15,
-            bonusArmor = 4.0,
-            knockbackResist = 0.55,
-            bossCritDamageMult = 0.75
+            bonusArmor = 3.0,
+            knockbackResist = 0.45,
+            bossCritDamageMult = 0.95
         )
         HoldoutDifficulty.EXTREME -> DifficultyModifiers(
-            healthMult = 2.25,
-            damageMult = 2.1,
-            speedMult = 1.25,
-            bonusArmor = 6.0,
-            knockbackResist = 0.8,
-            bossCritDamageMult = 0.65
+            healthMult = 1.85,
+            damageMult = 1.85,
+            speedMult = 1.28,
+            bonusArmor = 4.0,
+            knockbackResist = 0.55,
+            bossCritDamageMult = 0.95
         )
     }
 
@@ -218,11 +218,18 @@ object RoundSchedule {
             }
             if (round <= baseRound) return 1.0
             val encoreIndex = bossEncoreRounds(archetype, difficulty).count { it <= round }
-            return if (encoreIndex > 0) 1.2.pow(encoreIndex) else 1.0
+            return if (encoreIndex > 0) 1.12.pow(encoreIndex) else 1.0
         }
 
         val introRound = introRoundFor(archetype, difficulty) ?: return 1.0
         if (round < introRound) return 1.0
+
+        // Give Breachers a grace window on debut so iron-gear teams aren't bricked immediately
+        val effectiveRound = if (archetype == MobArchetype.BREACHER && difficulty == HoldoutDifficulty.EXTREME) {
+            (round - 3).coerceAtLeast(introRound)
+        } else {
+            round
+        }
 
         val stepInterval = when {
             maxRound <= 20 -> 5
@@ -230,8 +237,9 @@ object RoundSchedule {
             maxRound <= 40 -> 7
             else -> 8
         }
-        val steps = ((round - introRound) / stepInterval).coerceAtLeast(0)
-        return 1.25.pow(steps)
+        val steps = ((effectiveRound - introRound) / stepInterval).coerceAtLeast(0)
+        val base = if (archetype == MobArchetype.BREACHER) 1.15 else 1.22
+        return base.pow(steps)
     }
 
     fun forRound(
@@ -261,7 +269,7 @@ object RoundSchedule {
                 archetype = profile.archetype,
                 count = scaledCount.coerceAtMost(profile.maxCount),
                 intervalTicks = profile.intervalTicks,
-                delayBeforeTicks = profile.baseDelayTicks + (idx * 3)
+                delayBeforeTicks = profile.baseDelayTicks + (idx * 2)
             )
         }
 

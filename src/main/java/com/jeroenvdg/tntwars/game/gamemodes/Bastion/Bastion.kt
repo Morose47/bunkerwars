@@ -85,32 +85,32 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
                     GamemodeRuleEntry(
                             header = "&9&lTeams & Lives",
                             description =
-                                    "Everyone plays together on &9Blue Team &7to defend the exit.\nEach mob that reaches the exit deducts &cLives &7based on its threat level—if lives hit &c0&7, the team loses."
+                                    "Everyone defends the exit together on &9Blue Team&7.\nMobs that leak deduct &cLives &7by threat cost—hitting &c0 &7ends the match in defeat."
                     ),
                     GamemodeRuleEntry(
-                            header = "&6&lMobs & Waves",
+                            header = "&6&lMobs, Knockback & Waves",
                             description =
-                                    "Mobs follow the track toward the exit and aggro onto nearby players.\nSpecialized mobs target cannons, and difficulty-gated bosses/encores escalate into each tier's finale."
+                                    "Mobs path along the track and aggro nearby players or Golems; melee hits push them back so you can space packs.\nSpecialized units target cannons, and TNT-immune/evasive foes force active combat."
                     ),
                     GamemodeRuleEntry(
-                            header = "&b&lPrep Phases & Navigation",
+                            header = "&b&lBoss Wards & Co-op Scaling",
                             description =
-                                    "Matches open with a &e30s &7build phase, &e8s &7intermissions, and &e15s &7before the final boss.\nUse &f/bastion warp ENTRANCE/EXIT&7 to cross the map, and &f/bastion ready &7to skip prep early."
+                                    "Final bosses carry a ward (&b🛡&7) that must be cracked for bonus TNT damage during &e⚡VULN&7.\nSwords crack wards fastest; charged bows also help (more shots needed), and solo runs skip boss regen."
                     ),
                     GamemodeRuleEntry(
-                            header = "&e&lShared Gold & Upgrades",
+                            header = "&e&lPrep Phases & Navigation",
                             description =
-                                    "Kills and round clears feed a shared &6Gold &7pool.\nVisit the &eQuartermaster &7(or run &f/bastion upgrades&7) for survival gear, ordnance, enchants, and attributes."
+                                    "Intermissions cap at &e20–35s &7depending on difficulty (shorter before finales).\nUse &f/bastion warp ENTRANCE/EXIT&7 to rotate, and &f/bastion ready &7to skip prep early."
                     ),
                     GamemodeRuleEntry(
-                            header = "&d&lDifficulty-Gated Progression",
+                            header = "&6&lShared Gold & Upgrades",
                             description =
-                                    "Upgrades are capped and gated by difficulty and round milestones:\n&7• &fRound 15+: &cTNT Damage &7& &eDispenser Capacity\n&7• &fRound 20+: &5Concussion &7& &6Homing TNT\n&7• &fRound 25–30+: &dGear, Enchants & Attributes &7(tier-locked)"
+                                    "Kills, round clears, and boss bounties feed a shared &6Gold &7pool.\nVisit the &eQuartermaster &7or run &f/bastion upgrades&7—every tier is tuned to answer specific wave and boss threats."
                     ),
                     GamemodeRuleEntry(
                             header = "&c&lDifficulty & Finales",
                             description =
-                                    "Vote on &aEasy &7(20 rounds), &eNormal &7(30), &6Hard &7(40), or &cExtreme &7(50, with boss encores).\nHigher tiers reduce starting lives and gold multipliers while speeding up waves."
+                                    "Vote on &aEasy &7(20 waves), &eNormal &7(30), &6Hard &7(40), or &cExtreme &7(50 with boss encores).\nHigher tiers cut starting lives and speed up waves; extra players make wards and fights easier."
                     )
             )
 
@@ -127,10 +127,16 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         return upgradeManager.state.gold.toString()
     }
 
-    private fun formatTime(seconds: Int): String {
-        val minutes = seconds / 60
-        val remainingSeconds = seconds % 60
-        return String.format("%02d:%02d", minutes, remainingSeconds)
+    fun formatTime(seconds: Int): String {
+        val safeSeconds = seconds.coerceAtLeast(0)
+        val hours = safeSeconds / 3600
+        val minutes = (safeSeconds % 3600) / 60
+        val remainingSeconds = safeSeconds % 60
+        return if (hours > 0) {
+            String.format("%02d:%02d:%02d", hours, minutes, remainingSeconds)
+        } else {
+            String.format("%02d:%02d", minutes, remainingSeconds)
+        }
     }
 
     override fun onStart(map: TNTWarsMap, world: World) {
