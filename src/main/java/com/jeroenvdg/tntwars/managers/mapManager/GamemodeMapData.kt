@@ -9,6 +9,9 @@ import com.jeroenvdg.tntwars.game.Team
 import kotlin.collections.MutableList
 import net.kyori.adventure.text.TextComponent
 import org.bukkit.configuration.ConfigurationSection
+import org.bukkit.World
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.RouteSet
+import com.jeroenvdg.tntwars.game.gamemodes.Bastion.RouteLane
 
 sealed interface GamemodeMapData {
     val configKey: String
@@ -309,12 +312,21 @@ class BWMapData : GamemodeMapData {
     }
 }
 
+data class BastionRouteConfig(
+    var id: String = "lane",
+    var weight: Double = 1.0,
+    var entrance: LocationLike? = null,
+    var exit: LocationLike? = null,
+    var waypoints: MutableList<LocationLike> = mutableListOf()
+)
+
 class BastionMapData : GamemodeMapData {
     override val configKey = "bastion"
 
     var trackWaypoints = mutableListOf<LocationLike>()
     var entrance: LocationLike? = null
     var exit: LocationLike? = null
+    var routes = mutableListOf<BastionRouteConfig>()
     var upgradeLocations = mutableListOf<LocationLike>()
     var warpEntrance: LocationLike? = null
     var warpExit: LocationLike? = null
@@ -333,36 +345,63 @@ class BastionMapData : GamemodeMapData {
         val upgradesSection = bastionSection.getConfigurationSection("upgradeLocations")
         if (upgradesSection != null) {
             upgradesSection
-                    .getKeys(false)
-                    .mapNotNull { key ->
-                        key.toIntOrNull()?.let { idx ->
-                            idx to upgradesSection.getLocationLike(key)
-                        }
+                .getKeys(false)
+                .mapNotNull { key ->
+                    key.toIntOrNull()?.let { idx ->
+                        idx to upgradesSection.getLocationLike(key)
                     }
-                    .sortedBy { (idx, _) -> idx }
-                    .mapNotNull { (_, loc) -> loc }
-                    .let { upgradeLocations.addAll(it) }
+                }
+                .sortedBy { (idx, _) -> idx }
+                .mapNotNull { (_, loc) -> loc }
+                .let { upgradeLocations.addAll(it) }
         }
 
         trackWaypoints.clear()
         val waypointsSection = bastionSection.getConfigurationSection("trackWaypoints")
         if (waypointsSection != null) {
             waypointsSection
-                    .getKeys(false)
-                    .mapNotNull { key ->
-                        key.toIntOrNull()?.let { idx ->
-                            idx to waypointsSection.getLocationLike(key)
-                        }
+                .getKeys(false)
+                .mapNotNull { key ->
+                    key.toIntOrNull()?.let { idx ->
+                        idx to waypointsSection.getLocationLike(key)
                     }
-                    .sortedBy { (idx, _) -> idx }
-                    .mapNotNull { (_, loc) -> loc }
-                    .let { trackWaypoints.addAll(it) }
+                }
+                .sortedBy { (idx, _) -> idx }
+                .mapNotNull { (_, loc) -> loc }
+                .let { trackWaypoints.addAll(it) }
+        }
+
+        routes.clear()
+        val routesSection = bastionSection.getConfigurationSection("routes")
+        if (routesSection != null) {
+            routesSection
+                .getKeys(false)
+                .mapNotNull { key -> key.toIntOrNull()?.let { idx -> idx to routesSection.getConfigurationSection(key) } }
+                .sortedBy { (idx, _) -> idx }
+                .forEach { (idx, routeSec) ->
+                    if (routeSec == null) return@forEach
+                    val pts = mutableListOf<LocationLike>()
+                    routeSec.getConfigurationSection("waypoints")?.let { wpSec ->
+                        wpSec.getKeys(false)
+                            .mapNotNull { k -> k.toIntOrNull()?.let { i -> i to wpSec.getLocationLike(k) } }
+                            .sortedBy { (i, _) -> i }
+                            .mapNotNull { (_, loc) -> loc }
+                            .let(pts::addAll)
+                    }
+                    routes += BastionRouteConfig(
+                        id = routeSec.getString("id")?.takeIf { it.isNotBlank() } ?: "lane_$idx",
+                        weight = routeSec.getDouble("weight", 1.0).coerceAtLeast(0.01),
+                        entrance = routeSec.getLocationLike("entrance"),
+                        exit = routeSec.getLocationLike("exit"),
+                        waypoints = pts
+                    )
+                }
         }
     }
 
     override fun save(section: ConfigurationSection, map: TNTWarsMap) {
         val bastionSection =
-                section.getConfigurationSection(configKey) ?: section.createSection(configKey)
+            section.getConfigurationSection(configKey) ?: section.createSection(configKey)
 
         bastionSection.setLocationLike("entrance", entrance)
         bastionSection.setLocationLike("exit", exit)
@@ -370,37 +409,74 @@ class BastionMapData : GamemodeMapData {
         bastionSection.setLocationLike("warpExit", warpExit)
         bastionSection.setLocationLike("warpMiddle", warpMiddle)
 
-        bastionSection.set(
-                "upgradeLocations",
-                null
-        )
-
+        bastionSection.set("upgradeLocations", null)
         val upgradesSection = bastionSection.createSection("upgradeLocations")
         upgradeLocations.forEachIndexed { index, point ->
             upgradesSection.setLocationLike(index.toString(), point)
         }
 
-        bastionSection.set(
-                "trackWaypoints",
-                null
-        ) // clear stale entries if waypoints were removed/reordered
+        bastionSection.set("trackWaypoints", null) // clear stale entries if waypoints were removed/reordered
         val waypointsSection = bastionSection.createSection("trackWaypoints")
         trackWaypoints.forEachIndexed { index, point ->
             waypointsSection.setLocationLike(index.toString(), point)
         }
+
+        bastionSection.set("routes", null)
+        if (routes.isNotEmpty()) {
+            val routesSection = bastionSection.createSection("routes")
+            routes.forEachIndexed { index, route ->
+                val routeSec = routesSection.createSection(index.toString())
+                routeSec.set("id", route.id)
+                routeSec.set("weight", route.weight)
+                routeSec.setLocationLike("entrance", route.entrance)
+                routeSec.setLocationLike("exit", route.exit)
+                val wpSec = routeSec.createSection("waypoints")
+                route.waypoints.forEachIndexed { wpIdx, point ->
+                    wpSec.setLocationLike(wpIdx.toString(), point)
+                }
+            }
+        }
     }
 
     override fun isReady(map: TNTWarsMap): Boolean {
-        if (entrance == null) return false
-        if (exit == null) return false
         if (upgradeLocations.isEmpty()) return false
-        if (trackWaypoints.isEmpty()) return false
-
         if (warpEntrance == null) return false
         if (warpExit == null) return false
         if (warpMiddle == null) return false
 
+        val hasConfiguredRoutes = routes.any { it.waypoints.isNotEmpty() }
+        if (hasConfiguredRoutes) return true
+
+        if (entrance == null) return false
+        if (exit == null) return false
+        if (trackWaypoints.isEmpty()) return false
         return true
+    }
+
+    fun toRouteSet(world: World): RouteSet {
+        val validRoutes = routes.filter { it.waypoints.isNotEmpty() }
+        if (validRoutes.isNotEmpty()) {
+            val lanes = validRoutes.map { cfg ->
+                val pts = buildList {
+                    cfg.entrance?.let { add(it.toLocation(world)) }
+                    cfg.waypoints.forEach { add(it.toLocation(world)) }
+                    cfg.exit?.let { add(it.toLocation(world)) }
+                }
+                RouteLane(
+                    id = cfg.id,
+                    waypoints = pts,
+                    weight = cfg.weight
+                )
+            }
+            return RouteSet(lanes)
+        }
+
+        val fallbackPts = buildList {
+            entrance?.let { add(it.toLocation(world)) }
+            trackWaypoints.forEach { add(it.toLocation(world)) }
+            exit?.let { add(it.toLocation(world)) }
+        }
+        return RouteSet(listOf(RouteLane(id = "default", waypoints = fallbackPts)))
     }
 
     override fun appendInfo(builder: TextComponent.Builder, data: CommandData) {
@@ -419,5 +495,11 @@ class BastionMapData : GamemodeMapData {
         builder.append(data.format("warp middle: ${if (warpMiddleCoords == null) "&cUnset" else "&a Set &8(&7$warpMiddleCoords&8)"}")).appendNewline()
         builder.append(data.format("upgrade locations: ${upgradeLocations.size}")).appendNewline()
         builder.append(data.format("track waypoints: ${trackWaypoints.size}")).appendNewline()
+        if (routes.isNotEmpty()) {
+            val summary = routes.joinToString(", ") { "${it.id}(${it.waypoints.size}pt)" }
+            builder.append(data.format("routes: &a${routes.size} &8(&7$summary&8)")).appendNewline()
+        } else {
+            builder.append(data.format("routes: &7fallback (trackWaypoints)")).appendNewline()
+        }
     }
 }

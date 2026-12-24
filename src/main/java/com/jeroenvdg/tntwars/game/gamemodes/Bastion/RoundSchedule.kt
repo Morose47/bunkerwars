@@ -42,6 +42,15 @@ private data class MobWaveProfile(
 
 object RoundSchedule {
     const val totalRounds: Int = 50
+    const val MAX_FREEPLAY_ROUND: Int = 250
+    private const val FREEPLAY_TARGET_MAX_HP: Double = 20480.0
+    private const val CAMPAIGN_MAX_BOSS_HP: Double = 1024.0
+    private const val DAMAGE_STEP_INTERVAL_ROUNDS: Int = 12
+    private const val FREEPLAY_BOSS_STEP_ROUNDS: Int = 5
+    private const val MAX_FREEPLAY_BONUS_COUNT: Int = 8
+    private const val MAX_MOB_DAMAGE_MULT: Double = 3.5
+    private const val MAX_BOSS_DAMAGE_MULT: Double = 2.5
+    private const val MAX_FREEPLAY_SPEED_MULT: Double = 2.25
 
     private val profiles: List<MobWaveProfile> = listOf(
         MobWaveProfile(
@@ -148,6 +157,45 @@ object RoundSchedule {
     fun isArchetypeAllowed(archetype: MobArchetype, difficulty: HoldoutDifficulty): Boolean =
         introRoundFor(archetype, difficulty) != null
 
+    private fun freeplayIntroRound(profile: MobWaveProfile, effectiveMax: Int): Int {
+        val baseIntro = introRoundByArchetype[profile.archetype] ?: (effectiveMax + 1)
+        if (baseIntro > effectiveMax) return baseIntro
+        val tierOffset = when (profile.minDifficulty) {
+            HoldoutDifficulty.EASY -> 0
+            HoldoutDifficulty.NORMAL -> 3
+            HoldoutDifficulty.HARD -> 10
+            HoldoutDifficulty.EXTREME -> 18
+        }
+        return (effectiveMax + tierOffset).coerceAtMost(totalRounds - 1)
+    }
+
+    /**
+     * Linear freeplay multiplier from 1.0 at [maxRound] to [targetAtMaxFreeplay] (20.0, i.e. 20480 / 1024)
+     * at [MAX_FREEPLAY_ROUND] (250), so Astral Dreadwing lands on 20,480 HP unclamped at Round 250.
+     */
+    fun freeplayHealthMultiplier(
+        round: Int,
+        maxRound: Int = totalRounds,
+        targetAtMaxFreeplay: Double = FREEPLAY_TARGET_MAX_HP / CAMPAIGN_MAX_BOSS_HP
+    ): Double {
+        if (round <= maxRound) return 1.0
+        val span = (MAX_FREEPLAY_ROUND - maxRound).coerceAtLeast(1)
+        val t = ((round - maxRound).toDouble() / span).coerceIn(0.0, 1.0)
+        return 1.0 + (targetAtMaxFreeplay - 1.0) * t
+    }
+
+    fun freeplaySpeedMultiplier(round: Int, maxRound: Int = totalRounds): Double {
+        if (round <= maxRound) return 1.0
+        val r = round - maxRound
+        val jump = when {
+            r >= 150 -> 0.45
+            r >= 100 -> 0.30
+            r >= 50 -> 0.15
+            else -> 0.0
+        }
+        return (1.0 + r * 0.008 + jump).coerceAtMost(MAX_FREEPLAY_SPEED_MULT)
+    }
+
     fun modifiersFor(difficulty: HoldoutDifficulty): DifficultyModifiers = when (difficulty) {
         HoldoutDifficulty.EASY -> DifficultyModifiers(
             healthMult = 1.0,
@@ -183,6 +231,19 @@ object RoundSchedule {
         )
     }
 
+    fun modifiersForRound(
+        difficulty: HoldoutDifficulty,
+        round: Int,
+        maxRound: Int = difficulty.maxWaves
+    ): DifficultyModifiers {
+        val base = modifiersFor(difficulty)
+        if (round <= maxRound) return base
+        return base.copy(
+            healthMult = base.healthMult * freeplayHealthMultiplier(round, maxRound),
+            speedMult = (base.speedMult * freeplaySpeedMultiplier(round, maxRound)).coerceAtMost(MAX_FREEPLAY_SPEED_MULT)
+        )
+    }
+
     fun bossEncoreRounds(archetype: MobArchetype, difficulty: HoldoutDifficulty): Set<Int> {
         if (difficulty != HoldoutDifficulty.EXTREME) return emptySet()
         return when (archetype) {
@@ -194,7 +255,28 @@ object RoundSchedule {
     }
 
     fun bossEncoresForRound(difficulty: HoldoutDifficulty, round: Int): List<MobArchetype> {
-        if (difficulty != HoldoutDifficulty.EXTREME) return emptyList()
+        if (round > totalRounds) {
+            // Freeplay: rotate bosses every 5 rounds past 50
+            if ((round - totalRounds) % FREEPLAY_BOSS_STEP_ROUNDS != 0) return emptyList()
+            val bossCycle = listOf(
+                MobArchetype.BOSS_WITCH,
+                MobArchetype.BOSS_EVOKER,
+                MobArchetype.BOSS_VINDICATOR,
+                MobArchetype.BOSS_PHANTOM
+            )
+            val cycleIdx = (((round - totalRounds) / FREEPLAY_BOSS_STEP_ROUNDS) - 1).mod(bossCycle.size)
+            return listOf(bossCycle[cycleIdx])
+        }
+
+        if (difficulty != HoldoutDifficulty.EXTREME) {
+            return when (round) {
+                30 -> listOf(MobArchetype.BOSS_EVOKER)
+                40 -> listOf(MobArchetype.BOSS_VINDICATOR)
+                50 -> listOf(MobArchetype.BOSS_PHANTOM)
+                else -> emptyList()
+            }
+        }
+
         return listOf(
             MobArchetype.BOSS_WITCH,
             MobArchetype.BOSS_EVOKER,
@@ -208,38 +290,83 @@ object RoundSchedule {
         maxRound: Int = totalRounds,
         difficulty: HoldoutDifficulty = HoldoutDifficulty.EXTREME
     ): Double {
+        val effectiveCap = maxRound.coerceAtMost(totalRounds)
+
         if (archetype.isFinalBoss) {
             val baseRound = when (archetype) {
                 MobArchetype.BOSS_WITCH -> 20
                 MobArchetype.BOSS_EVOKER -> 30
                 MobArchetype.BOSS_VINDICATOR -> 40
                 MobArchetype.BOSS_PHANTOM -> 50
-                else -> maxRound
+                else -> effectiveCap
             }
             if (round <= baseRound) return 1.0
-            val encoreIndex = bossEncoreRounds(archetype, difficulty).count { it <= round }
-            return if (encoreIndex > 0) 1.12.pow(encoreIndex) else 1.0
+
+            val campaignEncoreIndex = bossEncoreRounds(archetype, difficulty)
+                .count { it <= round.coerceAtMost(effectiveCap) }
+            val campaignMult = if (campaignEncoreIndex > 0) 1.12.pow(campaignEncoreIndex) else 1.0
+            if (round <= effectiveCap) return campaignMult
+
+            // Freeplay scales linearly from campaign end-state without compounding extra pow steps.
+            return campaignMult * freeplayHealthMultiplier(round, effectiveCap)
         }
 
-        val introRound = introRoundFor(archetype, difficulty) ?: return 1.0
+        val introRound = introRoundFor(archetype, difficulty)
+            ?: if (round > effectiveCap) introRoundByArchetype[archetype] ?: return 1.0 else return 1.0
         if (round < introRound) return 1.0
 
-        // Give Breachers a grace window on debut so iron-gear teams aren't bricked immediately
+        // Freeze exponential step growth at the campaign ceiling so freeplay stays linear.
+        val stepRound = round.coerceAtMost(effectiveCap)
         val effectiveRound = if (archetype == MobArchetype.BREACHER && difficulty == HoldoutDifficulty.EXTREME) {
-            (round - 3).coerceAtLeast(introRound)
+            (stepRound - 3).coerceAtLeast(introRound)
         } else {
-            round
+            stepRound
         }
 
         val stepInterval = when {
-            maxRound <= 20 -> 5
-            maxRound <= 30 -> 6
-            maxRound <= 40 -> 7
+            effectiveCap <= 20 -> 5
+            effectiveCap <= 30 -> 6
+            effectiveCap <= 40 -> 7
             else -> 8
         }
         val steps = ((effectiveRound - introRound) / stepInterval).coerceAtLeast(0)
         val base = if (archetype == MobArchetype.BREACHER) 1.15 else 1.22
-        return base.pow(steps)
+        val campaignMult = base.pow(steps)
+        if (round <= effectiveCap) return campaignMult
+
+        return campaignMult * freeplayHealthMultiplier(round, effectiveCap)
+    }
+
+    fun getDamageMultiplier(
+        archetype: MobArchetype,
+        round: Int,
+        maxRound: Int = totalRounds,
+        difficulty: HoldoutDifficulty = HoldoutDifficulty.EXTREME
+    ): Double {
+        val effectiveCap = maxRound.coerceAtMost(totalRounds)
+
+        if (archetype.isFinalBoss) {
+            val baseRound = when (archetype) {
+                MobArchetype.BOSS_WITCH -> 20
+                MobArchetype.BOSS_EVOKER -> 30
+                MobArchetype.BOSS_VINDICATOR -> 40
+                MobArchetype.BOSS_PHANTOM -> 50
+                else -> effectiveCap
+            }
+            if (round <= baseRound) return 1.0
+            val campaignEncoreIndex = bossEncoreRounds(archetype, difficulty)
+                .count { it <= round.coerceAtMost(effectiveCap) }
+            val bossMult = if (campaignEncoreIndex > 0) 1.12.pow(campaignEncoreIndex) else 1.0
+            return bossMult.coerceAtMost(MAX_BOSS_DAMAGE_MULT)
+        }
+
+        val introRound = introRoundFor(archetype, difficulty)
+            ?: if (round > effectiveCap) introRoundByArchetype[archetype] ?: return 1.0 else return 1.0
+        if (round < introRound) return 1.0
+
+        val steps = ((round - introRound) / DAMAGE_STEP_INTERVAL_ROUNDS).coerceAtLeast(0)
+        val base = if (archetype == MobArchetype.BREACHER) 1.15 else 1.22
+        return base.pow(steps).coerceAtMost(MAX_MOB_DAMAGE_MULT)
     }
 
     fun forRound(
@@ -248,17 +375,25 @@ object RoundSchedule {
         difficulty: HoldoutDifficulty = HoldoutDifficulty.EXTREME
     ): RoundDefinition? {
         val effectiveMax = maxRound.coerceAtLeast(1)
-        if (round !in 1..effectiveMax) return null
+        if (round !in 1..MAX_FREEPLAY_ROUND) return null
 
+        val isFreeplay = round > effectiveMax
         val activeProfiles = profiles.mapNotNull { profile ->
             val intro = profile.introRound(difficulty)
+                ?: if (isFreeplay) freeplayIntroRound(profile, effectiveMax) else null
             if (intro != null && intro <= round) profile to intro else null
+        }
+
+        val freeplayBonus = if (isFreeplay) {
+            ((round - effectiveMax) / 5).coerceAtMost(MAX_FREEPLAY_BONUS_COUNT)
+        } else {
+            0
         }
 
         val groups = activeProfiles.mapIndexed { idx, (profile, intro) ->
             val roundsActive = round - intro
             val isSpotlight = round == intro || round == effectiveMax
-            val rawCount = profile.baseCount + (roundsActive * profile.perRoundGrowth)
+            val rawCount = profile.baseCount + (roundsActive * profile.perRoundGrowth) + freeplayBonus
             val scaledCount = if (isSpotlight) {
                 (rawCount * profile.spotlightMultiplier).toInt().coerceAtLeast(profile.baseCount)
             } else {
@@ -267,7 +402,7 @@ object RoundSchedule {
 
             SpawnGroup(
                 archetype = profile.archetype,
-                count = scaledCount.coerceAtMost(profile.maxCount),
+                count = scaledCount.coerceAtMost(profile.maxCount + freeplayBonus),
                 intervalTicks = profile.intervalTicks,
                 delayBeforeTicks = profile.baseDelayTicks + (idx * 2)
             )

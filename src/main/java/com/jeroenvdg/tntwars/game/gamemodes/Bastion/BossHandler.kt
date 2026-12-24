@@ -1,6 +1,7 @@
 package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.tntwars.game.Team
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
@@ -28,10 +29,13 @@ class BossHandler {
         private const val SWORD_CRACK_DELTA = 1.0
         private const val BOW_CRACK_DELTA = 0.35
         private const val VULN_TNT_MULT = 1.4
+        private const val BOSS_DPS_MULT = 1.35
+        private const val CAMPAIGN_MAX_HP = 1024.0
+        private const val FREEPLAY_MAX_HP = 20480.0
     }
 
     private data class BossShield(
-        var requiredCharges: Double = 3.0,
+        var requiredCharges: Double = 2.0,
         var progress: Double = 0.0,
         var vulnTicks: Int = 0,
         var lastHintMs: Long = 0L
@@ -51,38 +55,105 @@ class BossHandler {
         var diveCooldownTicks: Int = 140,
         var diveTelegraphTicks: Int = 0,
         var diveTargetLoc: Location? = null,
+        var hookCooldownTicks: Int = 160,
+        var hookTelegraphTicks: Int = 0,
+        var hookTargetId: UUID? = null,
         val activeVexIds: MutableSet<UUID> = mutableSetOf()
     )
 
     private val states = ConcurrentHashMap<UUID, BossRuntimeState>()
     private val bigOrbEntities = ConcurrentHashMap<UUID, UUID>() // projectileId -> bossMobId
     private val matronSwarmerTiers = ConcurrentHashMap<UUID, Int>() // swarmerEntityId -> tier (1..3)
+    private val activeDiveExplosions = ConcurrentHashMap.newKeySet<UUID>()
 
     fun isBoss(tdMob: TDMob): Boolean = tdMob.archetype.isFinalBoss || states.containsKey(tdMob.id)
 
-    fun onBossSpawn(tdMob: TDMob, activeBlueCount: Int): BossArchetype? {
-        val entity = tdMob.entity
-        applyBossScale(entity, tdMob.archetype)
+    fun isDiveExplosionActive(entityId: UUID): Boolean = activeDiveExplosions.contains(entityId)
 
-        val requiredCharges = when {
-            activeBlueCount <= 1 -> 2.0
-            activeBlueCount <= 3 -> 3.0
-            else -> 4.0
-        }
-        val shield = BossShield(requiredCharges = requiredCharges)
+    fun onBossSpawn(
+    tdMob: TDMob,
+    activeBlueCount: Int,
+    round: Int = 1,
+    difficulty: HoldoutDifficulty = HoldoutDifficulty.EXTREME
+): BossArchetype? {
+    val entity = tdMob.entity
+    applyBossScale(entity, tdMob.archetype)
 
-        val boss = BossArchetype.fromArchetype(tdMob.archetype) ?: return null
-        boss.configureBaseStats(entity)
-        val state = BossRuntimeState(boss = boss, shield = shield)
-        states[tdMob.id] = state
-        syncBossCoopRegen(tdMob, state, activeBlueCount, allowDuringVuln = false)
-        return boss
+    val requiredCharges = when {
+        activeBlueCount <= 1 -> 1.0
+        activeBlueCount <= 3 -> 2.0
+        else -> 3.0
     }
+    val shield = BossShield(requiredCharges = requiredCharges)
+
+    val boss = BossArchetype.fromArchetype(tdMob.archetype) ?: return null
+    boss.configureBaseStats(entity)
+    applyBossHealth(entity, boss, round, difficulty)
+
+    val state = BossRuntimeState(boss = boss, shield = shield)
+    states[tdMob.id] = state
+    syncBossCoopRegen(tdMob, state, activeBlueCount, allowDuringVuln = false)
+    return boss
+}
+
+private fun applyBossHealth(
+    entity: LivingEntity,
+    boss: BossArchetype,
+    round: Int,
+    difficulty: HoldoutDifficulty
+) {
+    val maxHpAttr = entity.getAttribute(Attribute.MAX_HEALTH) ?: return
+    val isFreeplay = round > RoundSchedule.totalRounds
+
+    val targetHp = if (!isFreeplay) {
+        val power = RoundSchedule.getPowerMultiplier(
+            archetype = boss.archetype,
+            round = round,
+            maxRound = difficulty.maxWaves,
+            difficulty = difficulty
+        )
+        val mods = RoundSchedule.modifiersFor(difficulty)
+        val raw = boss.baseHp * power * mods.healthMult
+
+        // Keep Astral Dreadwing at 1024.0 on Extreme R50; keep earlier bosses below it
+        if (boss == BossArchetype.ASTRAL_DREADWING && difficulty == HoldoutDifficulty.EXTREME && round == RoundSchedule.totalRounds) {
+            CAMPAIGN_MAX_HP
+        } else if (boss == BossArchetype.ASTRAL_DREADWING) {
+            raw.coerceAtMost(CAMPAIGN_MAX_HP)
+        } else {
+            raw.coerceAtMost(CAMPAIGN_MAX_HP - 1.0)
+        }
+    } else {
+        // Linear-style freeplay ramp from campaign end up to boss-specific cap (max 20480.0)
+        val span = (RoundSchedule.MAX_FREEPLAY_ROUND - RoundSchedule.totalRounds).coerceAtLeast(1)
+        val t = ((round - RoundSchedule.totalRounds).toDouble() / span).coerceIn(0.0, 1.0)
+        val bossCap = when (boss) {
+            BossArchetype.COVEN_MATRON -> FREEPLAY_MAX_HP * 0.55
+            BossArchetype.GRAND_WARLOCK -> FREEPLAY_MAX_HP * 0.70
+            BossArchetype.DREAD_EXECUTIONER -> FREEPLAY_MAX_HP * 0.85
+            BossArchetype.ASTRAL_DREADWING -> FREEPLAY_MAX_HP
+        }
+        val campaignEndHp = if (boss == BossArchetype.ASTRAL_DREADWING) CAMPAIGN_MAX_HP else boss.baseHp * RoundSchedule.modifiersFor(difficulty).healthMult
+        val power = RoundSchedule.getPowerMultiplier(
+            archetype = boss.archetype,
+            round = round,
+            maxRound = difficulty.maxWaves,
+            difficulty = difficulty
+        )
+        val ramped = campaignEndHp + (bossCap - campaignEndHp) * t
+        (ramped * (power / RoundSchedule.freeplayHealthMultiplier(round, RoundSchedule.totalRounds).coerceAtLeast(1.0)))
+            .coerceIn(campaignEndHp, bossCap)
+    }
+
+    maxHpAttr.baseValue = targetHp
+    entity.health = targetHp.coerceAtMost(maxHpAttr.value)
+}
 
     fun onBossRemove(mobId: UUID) {
         val state = states.remove(mobId) ?: return
         state.activeVexIds.clear()
         bigOrbEntities.entries.removeIf { it.value == mobId }
+        activeDiveExplosions.remove(mobId)
     }
 
     fun wardTag(mobId: UUID): String {
@@ -177,6 +248,7 @@ class BossHandler {
             if (--s.vulnTicks == 0 && s.progress >= s.requiredCharges) {
                 s.progress = 0.0
                 syncBossCoopRegen(tdMob, state, activeBlueCount, allowDuringVuln = false)
+                broadcastBossShieldRestored(state)
             }
         } else {
             syncBossCoopRegen(tdMob, state, activeBlueCount, allowDuringVuln = false)
@@ -191,14 +263,14 @@ class BossHandler {
             BossArchetype.COVEN_MATRON -> tickMatronThresholds(tdMob, state, route, spawnChild)
             BossArchetype.GRAND_WARLOCK -> tickGrandWarlock(tdMob, state, nearest)
             BossArchetype.ASTRAL_DREADWING -> tickDreadwingDive(tdMob, state, nearbyPlayers)
-            BossArchetype.DREAD_EXECUTIONER -> Unit
+            BossArchetype.DREAD_EXECUTIONER -> tickDreadExecutionerHook(tdMob, state, nearbyPlayers)
         }
 
         if (state.smallFireballTicks > 0) {
             state.smallFireballTicks--
         } else if (nearest != null && nearest.location.distanceSquared(entity.location) <= 28.0 * 28.0) {
-            state.smallFireballTicks = state.boss.smallFireballIntervalTicks
-            val speed = if (state.boss == BossArchetype.GRAND_WARLOCK) 1.45 else 1.25
+            state.smallFireballTicks = (state.boss.smallFireballIntervalTicks * 0.8).toInt().coerceAtLeast(4)
+            val speed = if (state.boss == BossArchetype.GRAND_WARLOCK) 1.65 else 1.45
             state.boss.launchSmallFireball(entity, nearest, speed)
             if (state.boss == BossArchetype.COVEN_MATRON && nearest.location.distanceSquared(entity.location) <= 14.0 * 14.0) {
                 nearest.addPotionEffect(PotionEffect(PotionEffectType.POISON, 90, 1, false, true, true))
@@ -206,7 +278,72 @@ class BossHandler {
             }
         }
 
-        return state.retreatingForOrb || state.diveTelegraphTicks > 0
+        return state.retreatingForOrb || state.diveTelegraphTicks > 0 || state.hookTelegraphTicks > 0
+    }
+
+    private fun tickDreadExecutionerHook(
+        tdMob: TDMob,
+        state: BossRuntimeState,
+        players: List<Player>
+    ) {
+        val boss = tdMob.entity
+        val world = boss.world
+
+        if (state.hookTelegraphTicks > 0) {
+            state.hookTelegraphTicks--
+            val target = players.firstOrNull { it.uniqueId == state.hookTargetId && it.isOnline && it.world == world }
+            if (target == null) {
+                state.hookTelegraphTicks = 0
+                state.hookTargetId = null
+                return
+            }
+
+            drawHookBeam(boss.eyeLocation, target.location.clone().add(0.0, 1.0, 0.0))
+
+            if (state.hookTelegraphTicks == 0) {
+                val toBoss = boss.location.toVector().subtract(target.location.toVector())
+                if (toBoss.lengthSquared() > 0.01) {
+                    val pull = toBoss.normalize().multiply(1.55).setY(0.45)
+                    target.velocity = pull
+                    target.addPotionEffect(PotionEffect(PotionEffectType.SLOWNESS, 40, 1, false, true, true))
+                    target.sendActionBar(Textial.msg.format("&4&lHOOKED &7by Dread Executioner!"))
+                }
+                world.playSound(target.location, Sound.ENTITY_FISHING_BOBBER_RETRIEVE, 1.5f, 0.7f)
+                world.playSound(boss.location, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.2f, 0.8f)
+                state.hookCooldownTicks = 175
+                state.hookTargetId = null
+            }
+            return
+        }
+
+        if (state.hookCooldownTicks > 0) {
+            state.hookCooldownTicks--
+            return
+        }
+
+        val candidate = players
+            .filter { it.world == world && it.location.distanceSquared(boss.location) in (6.0 * 6.0)..(24.0 * 24.0) }
+            .maxByOrNull { it.location.distanceSquared(boss.location) }
+            ?: return
+
+        state.hookTargetId = candidate.uniqueId
+        state.hookTelegraphTicks = 16
+        world.playSound(boss.location, Sound.ENTITY_FISHING_BOBBER_THROW, 1.6f, 0.75f)
+        candidate.sendActionBar(Textial.msg.format("&c&lEXECUTIONER HOOK! &7Brace or break line of sight!"))
+    }
+
+    private fun drawHookBeam(start: Location, end: Location) {
+        val world = start.world ?: return
+        val delta = end.toVector().subtract(start.toVector())
+        val length = delta.length()
+        if (length < 0.25) return
+        val step = delta.normalize().multiply(0.6)
+        val steps = (length / 0.6).toInt().coerceAtMost(45)
+        val cursor = start.clone()
+        repeat(steps) {
+            cursor.add(step)
+            world.spawnParticle(Particle.CRIT, cursor, 1, 0.0, 0.0, 0.0, 0.0)
+        }
     }
 
     private fun crackShield(tdMob: TDMob, state: BossRuntimeState, delta: Double) {
@@ -221,8 +358,31 @@ class BossHandler {
                 val loc = tdMob.entity.location.add(0.0, 1.0, 0.0)
                 loc.world?.playSound(loc, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1.2f, 0.7f)
                 loc.world?.spawnParticle(Particle.CRIT, loc, 25, 0.7, 0.7, 0.7, 0.15)
+                broadcastBossVulnerability(state, ceil(SHIELD_BREAK_TICKS / 20.0).toInt())
             }
         }
+    }
+
+    private fun broadcastBossVulnerability(
+        state: BossRuntimeState,
+        secondsLeft: Int
+    ) {
+        val message = Textial.msg.parse(
+            "&e&l⚡ ${state.boss.displayName} &fis now &e&lVULNERABLE TO TNT &7(${VULN_TNT_MULT}x damage for ${secondsLeft}s)!"
+        )
+        broadcastToBlueTeam(message)
+    }
+
+    private fun broadcastBossShieldRestored(state: BossRuntimeState) {
+        val message = Textial.msg.parse(
+            "&b&l🛡 ${state.boss.displayName}'s &fshields are back up!"
+        )
+        broadcastToBlueTeam(message)
+    }
+
+    private fun broadcastToBlueTeam(message: Any) {
+        Team.Blue.usersInTeam()
+            .forEach { it.bukkitPlayer.sendMessage(message as net.kyori.adventure.text.Component) }
     }
 
     private fun syncBossCoopRegen(
@@ -269,6 +429,37 @@ class BossHandler {
         attr?.let { entity.getAttribute(it)?.baseValue = scale }
     }
 
+    /**
+     * Applies boss damage and enforces a post-mitigation floor + brief Wither sustain tax
+     * so maxed-out players cannot outheal consecutive boss hits via crit-spam.
+     */
+    private fun applyBossDamage(
+        target: Player,
+        source: LivingEntity?,
+        rawDamage: Double,
+        minFloorHp: Double,
+        witherTicks: Int = 60,
+        witherAmplifier: Int = 0
+    ) {
+        val hpBefore = target.health
+        target.damage(rawDamage, source)
+        val actualLoss = (hpBefore - target.health).coerceAtLeast(0.0)
+
+        if (actualLoss < minFloorHp && target.isOnline && !target.isDead) {
+            val topUp = (minFloorHp - actualLoss).coerceAtMost((target.health - 0.5).coerceAtLeast(0.0))
+            if (topUp > 0.0) {
+                target.health = (target.health - topUp).coerceAtLeast(0.5)
+            }
+        }
+
+        if (witherTicks > 0) {
+            val existing = target.getPotionEffect(PotionEffectType.WITHER)
+            val nextAmp = maxOf(witherAmplifier, existing?.amplifier ?: -1)
+            val nextDuration = maxOf(witherTicks, existing?.duration ?: 0)
+            target.addPotionEffect(PotionEffect(PotionEffectType.WITHER, nextDuration, nextAmp, false, true, true))
+        }
+    }
+
     private fun retaliate(
         tdMob: TDMob,
         attacker: Player,
@@ -287,33 +478,30 @@ class BossHandler {
             .multiply(1.2)
         attacker.velocity = push
 
+        val mult = mods.damageMult * BOSS_DPS_MULT
         when (state.boss) {
             BossArchetype.COVEN_MATRON -> {
-                attacker.damage((6.5 * mods.damageMult).coerceAtLeast(3.5), boss)
+                applyBossDamage(attacker, boss, (6.5 * mult).coerceAtLeast(4.7), minFloorHp = 3.0, witherTicks = 60, witherAmplifier = 0)
                 attacker.addPotionEffect(PotionEffect(PotionEffectType.POISON, 100, 1, false, true, true))
-                attacker.addPotionEffect(PotionEffect(PotionEffectType.WITHER, 50, 0, false, true, true))
                 boss.world.playSound(loc, Sound.ENTITY_WITCH_HURT, 1.1f, 0.9f)
                 boss.world.spawnParticle(Particle.WITCH, loc, 24, 0.8, 0.6, 0.8, 0.1)
             }
             BossArchetype.GRAND_WARLOCK -> {
-                attacker.damage((7.5 * mods.damageMult).coerceAtLeast(4.0), boss)
+                applyBossDamage(attacker, boss, (7.5 * mult).coerceAtLeast(5.4), minFloorHp = 3.5, witherTicks = 85, witherAmplifier = 1)
                 attacker.addPotionEffect(PotionEffect(PotionEffectType.POISON, 100, 2, false, true, true))
-                attacker.addPotionEffect(PotionEffect(PotionEffectType.WITHER, 80, 1, false, true, true))
                 state.boss.spawnFangsRing(boss.world, boss, attacker.location, count = 6)
                 summonCappedVexSwarm(tdMob, attacker, count = 3)
                 boss.world.playSound(loc, Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1.4f, 0.85f)
                 boss.world.spawnParticle(Particle.SOUL_FIRE_FLAME, loc, 26, 0.8, 0.6, 0.8, 0.08)
             }
             BossArchetype.DREAD_EXECUTIONER -> {
-                attacker.damage((9.5 * mods.damageMult).coerceAtLeast(5.0), boss)
-                attacker.addPotionEffect(PotionEffect(PotionEffectType.WITHER, 90, 1, false, true, true))
+                applyBossDamage(attacker, boss, (9.5 * mult).coerceAtLeast(6.75), minFloorHp = 4.0, witherTicks = 95, witherAmplifier = 1)
                 boss.world.playSound(loc, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.4f, 0.75f)
                 boss.world.spawnParticle(Particle.SWEEP_ATTACK, loc, 6, 0.7, 0.4, 0.7, 0.0)
             }
             BossArchetype.ASTRAL_DREADWING -> {
-                attacker.damage((10.0 * mods.damageMult).coerceAtLeast(5.5), boss)
+                applyBossDamage(attacker, boss, (10.0 * mult).coerceAtLeast(7.4), minFloorHp = 4.5, witherTicks = 105, witherAmplifier = 1)
                 attacker.addPotionEffect(PotionEffect(PotionEffectType.BLINDNESS, 50, 0, false, true, true))
-                attacker.addPotionEffect(PotionEffect(PotionEffectType.WITHER, 100, 1, false, true, true))
             }
         }
     }
@@ -343,7 +531,7 @@ class BossHandler {
 
                 val childEntity = child.entity
                 childEntity.getAttribute(Attribute.MAX_HEALTH)?.let { hpAttr ->
-                    val scaledHp = (hpAttr.baseValue * (1.0 + tier * 0.45)).coerceAtMost(1024.0)
+                    val scaledHp = (hpAttr.baseValue * (1.0 + tier * 0.45)).coerceAtMost(100240.0)
                     hpAttr.baseValue = scaledHp
                     childEntity.health = scaledHp
                 }
@@ -455,7 +643,15 @@ class BossHandler {
 
         val radiusSq = 6.5 * 6.5
         world.players.filter { it.location.distanceSquared(loc) <= radiusSq }.forEach { player ->
-            player.damage(12.0, owner)
+            val maxHp = player.getAttribute(Attribute.MAX_HEALTH)?.value ?: 20.0
+            applyBossDamage(
+                target = player,
+                source = owner,
+                rawDamage = 16.5,
+                minFloorHp = maxHp * 0.18,
+                witherTicks = 100,
+                witherAmplifier = 1
+            )
             player.addPotionEffect(PotionEffect(PotionEffectType.LEVITATION, 55, 1, false, true, true))
             player.addPotionEffect(PotionEffect(PotionEffectType.WEAKNESS, 140, 1, false, true, true))
             player.sendActionBar(Textial.msg.format("&6&lHit by Cataclysmic Orb: &fLevitation & Weakness!"))
@@ -477,10 +673,17 @@ class BossHandler {
             }
 
             if (state.diveTelegraphTicks == 0) {
-                world.playSound(target, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 0.9f)
-                world.spawnParticle(Particle.SWEEP_ATTACK, target.clone().add(0.0, 0.6, 0.0), 10, 2.2, 0.5, 2.2, 0.0)
+                activeDiveExplosions += tdMob.id
+                try {
+                    world.createExplosion(target, 7.5f, false, false, entity)
+                } finally {
+                    activeDiveExplosions.remove(tdMob.id)
+                }
+                world.playSound(target, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.65f)
+                world.spawnParticle(Particle.EXPLOSION_EMITTER, target, 3, 1.2, 0.6, 1.2, 0.0)
+                world.spawnParticle(Particle.SWEEP_ATTACK, target.clone().add(0.0, 0.6, 0.0), 14, 2.8, 0.6, 2.8, 0.0)
 
-                val slamRadiusSq = 5.5 * 5.5
+                val slamRadiusSq = 6.5 * 6.5
                 players.filter { it.world == world && it.location.distanceSquared(target) <= slamRadiusSq }.forEach { player ->
                     val lift = Vector(
                         (player.location.x - target.x) * 0.25,
@@ -488,12 +691,14 @@ class BossHandler {
                         (player.location.z - target.z) * 0.25
                     )
                     player.velocity = lift
-                    player.damage(9.0, entity)
+                    val maxHp = player.getAttribute(Attribute.MAX_HEALTH)?.value ?: 20.0
 
                     if (player.isBlocking) {
+                        applyBossDamage(player, entity, 6.0, minFloorHp = maxHp * 0.10, witherTicks = 40, witherAmplifier = 0)
                         world.playSound(player.location, Sound.ITEM_SHIELD_BLOCK, 1.4f, 0.85f)
                         player.sendActionBar(Textial.msg.format("&a&lBlocked Dive Slam! &7(Avoided Concussion)"))
                     } else {
+                        applyBossDamage(player, entity, 12.5, minFloorHp = maxHp * 0.22, witherTicks = 120, witherAmplifier = 1)
                         player.addPotionEffect(PotionEffect(PotionEffectType.NAUSEA, 140, 0, false, true, true))
                         player.addPotionEffect(PotionEffect(PotionEffectType.BLINDNESS, 60, 0, false, true, true))
                         player.addPotionEffect(PotionEffect(PotionEffectType.SLOWNESS, 90, 1, false, true, true))
@@ -501,7 +706,7 @@ class BossHandler {
                         player.sendActionBar(Textial.msg.format("&4&lCONCUSSED &7by Astral Dreadwing dive!"))
                     }
                 }
-                state.diveCooldownTicks = 170
+                state.diveCooldownTicks = 145
                 state.diveTargetLoc = null
             }
             return

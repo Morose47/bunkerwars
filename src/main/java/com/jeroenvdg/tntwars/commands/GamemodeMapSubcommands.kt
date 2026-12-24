@@ -7,6 +7,7 @@ import com.jeroenvdg.minigame_utilities.round
 import com.jeroenvdg.tntwars.commands.parameters.teamParam
 import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.managers.mapManager.BastionMapData
+import com.jeroenvdg.tntwars.managers.mapManager.BastionRouteConfig
 import com.jeroenvdg.tntwars.managers.mapManager.BWMapData
 import com.jeroenvdg.tntwars.managers.mapManager.CTFMapData
 import com.jeroenvdg.tntwars.managers.mapManager.CoreDefenseMapData
@@ -145,10 +146,33 @@ object GamemodeMapSubcommands {
                 subCommand("addUpgradeLocation") { execute(::addBastionUpgradeLoc) }
                 subCommand("addWaypoint") { execute(::addBastionWaypoint) }
                 subCommand("clearWaypoints") { execute(::clearBasWaypoints) }
-                subCommand("addTrack") {
+                subCommand("addTrackProtection") {
                     enumParam<Material>("Material", true)
                     stringParam("Name", true)
                     execute(::addTrack)
+                }
+
+                subCommand("addRouteWaypoint") {
+                    stringParam("RouteId", true)
+                    floatParam("Weight", false)
+                    execute(::addBastionRouteWaypoint)
+                }
+                subCommand("setRouteEndpoints") {
+                    stringParam("RouteId", true)
+                    stringParam("Role", true) // ENTRANCE or EXIT
+                    execute(::setBastionRouteEndpoint)
+                }
+                subCommand("setRouteWeight") {
+                    stringParam("RouteId", true)
+                    floatParam("Weight", true)
+                    execute(::setBastionRouteWeight)
+                }
+                subCommand("clearRoute") {
+                    stringParam("RouteId", true)
+                    execute(::clearBastionRoute)
+                }
+                subCommand("listRoutes") {
+                    execute(::listBastionRoutes)
                 }
             }
         }
@@ -540,7 +564,7 @@ object GamemodeMapSubcommands {
         map.saveToConfig()
         val coordinates = "${bastion.warpMiddle?.x}, ${bastion.warpMiddle?.y}, ${bastion.warpMiddle?.z}"
         sender.sendMessage(
-                data.format("Set warp exit location to &8(&7${coordinates}&8)")
+                data.format("Set warp middle location to &8(&7${coordinates}&8)")
         )
     }
 
@@ -599,5 +623,107 @@ object GamemodeMapSubcommands {
         bastion.trackWaypoints.clear()
         map.saveToConfig()
         sender.sendMessage(data.format("Cleared all track waypoints for &p${map.name}&7."))
+    }
+
+    private fun getOrCreateRoute(bastion: BastionMapData, routeId: String, defaultWeight: Double = 1.0): BastionRouteConfig {
+        val normalized = routeId.trim()
+        return bastion.routes.firstOrNull { it.id.equals(normalized, ignoreCase = true) }
+            ?: BastionRouteConfig(id = normalized, weight = defaultWeight.coerceAtLeast(0.01)).also {
+                bastion.routes.add(it)
+            }
+    }
+
+    private fun addBastionRouteWaypoint(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val routeId = data.getParam<String>("RouteId")
+        val weight = runCatching { data.getParam<Double>("Weight") }.getOrDefault(1.0)
+        val bastion = map.modeData<BastionMapData>()
+            ?: throw CommandError("This map is not configured for &pBastion&r!")
+
+        val location = getTargetOrStandingBlock(sender)
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        val route = getOrCreateRoute(bastion, routeId, weight)
+        val point = LocationLike(location)
+        route.waypoints.add(point)
+        map.saveToConfig()
+
+        sender.sendMessage(
+            data.format(
+                "Added waypoint &p#${route.waypoints.size}&7 to route &p${route.id}&7 at &8(&7${point.x}, ${point.y}, ${point.z}&8)"
+            )
+        )
+    }
+
+    private fun setBastionRouteEndpoint(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val routeId = data.getParam<String>("RouteId")
+        val role = data.getParam<String>("Role").uppercase()
+        val bastion = map.modeData<BastionMapData>()
+            ?: throw CommandError("This map is not configured for &pBastion&r!")
+
+        val location = getTargetOrStandingBlock(sender)
+        if (location.world != map.managedWorld.world) {
+            throw CommandError("You must be in the same world as the map")
+        }
+
+        val route = getOrCreateRoute(bastion, routeId)
+        val point = LocationLike(location)
+        when (role) {
+            "ENTRANCE" -> route.entrance = point
+            "EXIT" -> route.exit = point
+            else -> throw CommandError("Role must be &pENTRANCE&r or &pEXIT&r.")
+        }
+
+        map.saveToConfig()
+        sender.sendMessage(
+            data.format("Set &p${route.id}&7 $role to &8(&7${point.x}, ${point.y}, ${point.z}&8)")
+        )
+    }
+
+    private fun setBastionRouteWeight(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val routeId = data.getParam<String>("RouteId")
+        val weight = data.getParam<Float>("Weight").coerceAtLeast(0.01f).toDouble()
+        val bastion = map.modeData<BastionMapData>()
+            ?: throw CommandError("This map is not configured for &pBastion&r!")
+
+        val route = bastion.routes.firstOrNull { it.id.equals(routeId, ignoreCase = true) }
+            ?: throw CommandError("Unknown route &p$routeId&r.")
+
+        route.weight = weight
+        map.saveToConfig()
+        sender.sendMessage(data.format("Set weight of route &p${route.id}&7 to &p$weight&7."))
+    }
+
+    private fun clearBastionRoute(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val routeId = data.getParam<String>("RouteId")
+        val bastion = map.modeData<BastionMapData>()
+            ?: throw CommandError("This map is not configured for &pBastion&r!")
+
+        val removed = bastion.routes.removeIf { it.id.equals(routeId, ignoreCase = true) }
+        if (!removed) throw CommandError("Unknown route &p$routeId&r.")
+
+        map.saveToConfig()
+        sender.sendMessage(data.format("Removed route &p$routeId&7 from &p${map.name}&7."))
+    }
+
+    private fun listBastionRoutes(data: CommandData, sender: Player) {
+        val map = data.getParam<TNTWarsMap>("Map")
+        val bastion = map.modeData<BastionMapData>()
+            ?: throw CommandError("This map is not configured for &pBastion&r!")
+
+        if (bastion.routes.isEmpty()) {
+            sender.sendMessage(data.format("No custom routes on &p${map.name}&7 (using legacy trackWaypoints: ${bastion.trackWaypoints.size})."))
+            return
+        }
+
+        val summary = bastion.routes.joinToString(", ") { r ->
+            "${r.id} [w=${r.weight}, pts=${r.waypoints.size}]"
+        }
+        sender.sendMessage(data.format("Routes (&p${bastion.routes.size}&7): &8(&7$summary&8)"))
     }
 }

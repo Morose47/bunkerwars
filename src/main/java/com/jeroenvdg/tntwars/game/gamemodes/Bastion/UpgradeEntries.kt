@@ -32,21 +32,31 @@ internal object UpgradeEntries {
         val bastion = Bastion.instance
         val gearManager = bastion?.gearManager
         val difficulty = bastion?.difficulty ?: HoldoutDifficulty.NORMAL
-        val bluePlayers = onlineBluePlayers()
+        val bluePlayers = getDefenders()
         val playerCount = bluePlayers.size.coerceAtLeast(1)
-        val roundAvailable = effectiveRound >= category.unlockRound
+        val roundAvailable = UpgradePrices.isCategoryUnlocked(category.domainCategory, effectiveRound, difficulty)
 
         return when (category) {
             UiCategory.GEAR -> gearEntries(player, bluePlayers, state, gearManager, upgradeManager, difficulty, effectiveRound, playerCount)
-            UiCategory.EFFECTS -> effectsEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
-            UiCategory.TNT -> tntEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
-            UiCategory.ENCHANTMENTS -> enchantmentEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
-            UiCategory.ATTRIBUTES -> attributeEntries(player, state, difficulty, roundAvailable, category.unlockRound, playerCount)
-            UiCategory.POTIONS -> potionEntries(player, gearManager, difficulty, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.EFFECTS -> effectsEntries(player, state, difficulty, effectiveRound, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.TNT -> tntEntries(player, state, upgradeManager, difficulty, effectiveRound, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.ENCHANTMENTS -> enchantmentEntries(player, state, difficulty, effectiveRound, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.ATTRIBUTES -> attributeEntries(player, state, difficulty, effectiveRound, roundAvailable, category.unlockRound, playerCount)
+            UiCategory.POTIONS -> potionEntries(player, gearManager, difficulty, effectiveRound, roundAvailable, category.unlockRound, playerCount)
         }
     }
 
-    private fun onlineBluePlayers(): List<Player> =
+    private val UiCategory.domainCategory: UpgradeCategory
+        get() = when (this) {
+            UiCategory.GEAR -> UpgradeCategory.IRON_GOLEM
+            UiCategory.EFFECTS -> UpgradeCategory.EFFECTS
+            UiCategory.TNT -> UpgradeCategory.TNT
+            UiCategory.ENCHANTMENTS -> UpgradeCategory.ENCHANTS
+            UiCategory.ATTRIBUTES -> UpgradeCategory.ATTRIBUTES
+            UiCategory.POTIONS -> UpgradeCategory.SPLASH_POTIONS
+        }
+
+    private fun getDefenders(): List<Player> =
         PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
 
     private fun tierEntry(
@@ -91,8 +101,8 @@ internal object UpgradeEntries {
     ): List<TierEntry> {
         val nextWeapon = gearManager?.getNextWeaponTier()
         val nextArmor = gearManager?.getNextArmorTier()
-        val weaponAllowed = nextWeapon?.let { UpgradePrices.isWeaponAllowed(it, difficulty) } ?: true
-        val armorAllowed = nextArmor?.let { UpgradePrices.isArmorAllowed(it, difficulty) } ?: true
+        val weaponAllowed = nextWeapon?.let { UpgradePrices.isWeaponAllowed(it, difficulty, effectiveRound) } ?: true
+        val armorAllowed = nextArmor?.let { UpgradePrices.isArmorAllowed(it, difficulty, effectiveRound) } ?: true
         val weaponReqRound = nextWeapon?.let(UpgradePrices::requiredRoundForWeapon) ?: 1
         val armorReqRound = nextArmor?.let(UpgradePrices::requiredRoundForArmor) ?: 1
 
@@ -104,6 +114,7 @@ internal object UpgradeEntries {
             (Bastion.instance?.mobHandler?.hasActiveGolemBatch(state.golemBatch) == true)
         val golemHp = UpgradePrices.ironGolemHealth(nextGolemBatch).toInt()
         val golemDmg = UpgradePrices.ironGolemDamage(nextGolemBatch).toInt()
+        val freeplay = UpgradePrices.isFreeplayRound(effectiveRound, difficulty)
 
         fun unlockEntry(
             name: String,
@@ -120,8 +131,8 @@ internal object UpgradeEntries {
             tierNumber = 1,
             cost = UpgradePrices.scaleCost(baseCost, playerCount),
             maxed = owned,
-            roundAvailable = effectiveRound >= unlockRound,
-            requiredRound = if (unlockRound > 1) unlockRound else 0,
+            roundAvailable = freeplay || effectiveRound >= unlockRound,
+            requiredRound = if (unlockRound > 1 && !freeplay) unlockRound else 0,
             onPurchase = { mgr ->
                 mgr.buyUnlock(
                     player = player,
@@ -145,8 +156,8 @@ internal object UpgradeEntries {
                 tierNumber = nextWeapon?.let { it.ordinal + 1 } ?: WeaponTier.entries.size,
                 cost = nextWeaponCost ?: 0,
                 maxed = nextWeapon == null || !weaponAllowed || nextWeaponCost == null,
-                roundAvailable = effectiveRound >= weaponReqRound && weaponAllowed,
-                requiredRound = weaponReqRound,
+                roundAvailable = (freeplay || effectiveRound >= weaponReqRound) && weaponAllowed,
+                requiredRound = if (freeplay) 0 else weaponReqRound,
                 onPurchase = { it.buyWeaponUpgrade(player) }
             ),
             TierEntry(
@@ -156,8 +167,8 @@ internal object UpgradeEntries {
                 tierNumber = nextArmor?.let { it.ordinal + 1 } ?: ArmorTier.entries.size,
                 cost = nextArmorCost ?: 0,
                 maxed = nextArmor == null || !armorAllowed || nextArmorCost == null,
-                roundAvailable = effectiveRound >= armorReqRound && armorAllowed,
-                requiredRound = armorReqRound,
+                roundAvailable = (freeplay || effectiveRound >= armorReqRound) && armorAllowed,
+                requiredRound = if (freeplay) 0 else armorReqRound,
                 onPurchase = { it.buyArmorUpgrade(player) }
             ),
             unlockEntry("Bow & Arrows", "&7Unlocks bow for team; arrows stay personal.", Material.BOW, UpgradePrices.BOW_UNLOCK, gearManager?.hasBow() == true) { gm, p -> gm.unlockBowForAll(p) },
@@ -175,8 +186,8 @@ internal object UpgradeEntries {
                 tierNumber = nextGolemBatch,
                 cost = UpgradePrices.ironGolemCost(nextGolemBatch, playerCount),
                 maxed = false,
-                roundAvailable = effectiveRound >= UpgradePrices.UNLOCK_ROUND_IRON_GOLEM,
-                requiredRound = UpgradePrices.UNLOCK_ROUND_IRON_GOLEM,
+                roundAvailable = freeplay || effectiveRound >= UpgradePrices.UNLOCK_ROUND_IRON_GOLEM,
+                requiredRound = if (freeplay) 0 else UpgradePrices.UNLOCK_ROUND_IRON_GOLEM,
                 onPurchase = { it.buyIronGolemBatch(player) }
             )
         )
@@ -186,29 +197,38 @@ internal object UpgradeEntries {
         player: Player,
         state: SharedUpgradeState,
         difficulty: HoldoutDifficulty,
+        effectiveRound: Int,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
     ): List<TierEntry> {
-        val cap: Int? = UpgradePrices.maxEffectTier(difficulty)
+        val effectCap = UpgradePrices.maxEffectTier(difficulty, effectiveRound)
+        val strengthCap = UpgradePrices.maxStrengthTier(difficulty, effectiveRound)
+        val strengthGlobalMax = UpgradePrices.MAX_STRENGTH_TIER + UpgradePrices.FREEPLAY_STRENGTH_BONUS_TIERS
         return listOf(
-            tierEntry(UpgradeId.SPEED, "Speed", Material.SUGAR, state.tier(UpgradeId.SPEED), UpgradePrices.MAX_SPEED_TIER, cap, { UpgradePrices.speedCost(it, playerCount) }, { listOf("&7Shared permanent Speed $it buff.") }, roundAvailable, unlockRound, player),
-            tierEntry(UpgradeId.STRENGTH, "Strength", Material.BLAZE_POWDER, state.tier(UpgradeId.STRENGTH), UpgradePrices.MAX_STRENGTH_TIER, cap, { UpgradePrices.strengthCost(it, playerCount) }, { listOf("&7Shared permanent Strength $it buff.") }, roundAvailable, unlockRound, player),
-            tierEntry(UpgradeId.RESISTANCE, "Resistance", Material.SHIELD, state.tier(UpgradeId.RESISTANCE), UpgradePrices.MAX_RESISTANCE_TIER, cap, { UpgradePrices.resistanceCost(it, playerCount) }, { listOf("&7Shared permanent Resistance $it buff.") }, roundAvailable, unlockRound, player),
-            tierEntry(UpgradeId.REGENERATION, "Regeneration", Material.GLISTERING_MELON_SLICE, state.tier(UpgradeId.REGENERATION), UpgradePrices.MAX_REGENERATION_TIER, cap, { UpgradePrices.regenerationCost(it, playerCount) }, { listOf("&7Shared permanent Regeneration $it buff.") }, roundAvailable, unlockRound, player)
+            tierEntry(UpgradeId.SPEED, "Speed", Material.SUGAR, state.tier(UpgradeId.SPEED), UpgradePrices.MAX_SPEED_TIER, effectCap, { UpgradePrices.speedCost(it, playerCount) }, { listOf("&7Shared permanent Speed $it buff.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.STRENGTH, "Strength", Material.BLAZE_POWDER, state.tier(UpgradeId.STRENGTH), strengthGlobalMax, strengthCap, { UpgradePrices.strengthCost(it, playerCount, effectiveRound, difficulty) }, { listOf("&7Shared permanent Strength $it buff.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.RESISTANCE, "Resistance", Material.SHIELD, state.tier(UpgradeId.RESISTANCE), UpgradePrices.MAX_RESISTANCE_TIER, effectCap, { UpgradePrices.resistanceCost(it, playerCount) }, { listOf("&7Shared permanent Resistance $it buff.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.REGENERATION, "Regeneration", Material.GLISTERING_MELON_SLICE, state.tier(UpgradeId.REGENERATION), UpgradePrices.MAX_REGENERATION_TIER, effectCap, { UpgradePrices.regenerationCost(it, playerCount) }, { listOf("&7Shared permanent Regeneration $it buff.") }, roundAvailable, unlockRound, player)
         )
     }
 
     private fun tntEntries(
         player: Player,
         state: SharedUpgradeState,
+        upgradeManager: UpgradeManager,
         difficulty: HoldoutDifficulty,
+        effectiveRound: Int,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
     ): List<TierEntry> {
-        val cap: Int? = UpgradePrices.maxTntTier(difficulty)
-        val concussionCap = UpgradePrices.maxConcussionTntTier(difficulty)
+        val tntCap = UpgradePrices.maxTntTier(difficulty, effectiveRound)
+        val tntGlobalMax = UpgradePrices.MAX_TNT_DAMAGE_TIER + UpgradePrices.FREEPLAY_TNT_BONUS_TIERS
+        val dispenserCap = UpgradePrices.maxDispenserTntTier(difficulty, effectiveRound)
+        val dispenserGlobalMax = UpgradePrices.MAX_DISPENSER_TNT_TIER + UpgradePrices.FREEPLAY_TNT_COUNT_BONUS_TIERS
+
+        val concussionCap = UpgradePrices.maxConcussionTntTier(difficulty, effectiveRound)
         val concussionCurrent = state.concussionTntTier
         val concussionMaxed = concussionCurrent >= concussionCap
         val concussionNext = (concussionCurrent + 1).coerceAtMost(concussionCap.coerceAtLeast(1))
@@ -219,9 +239,25 @@ internal object UpgradeEntries {
             null
         }
 
+        val reloadInterval = UpgradePrices.dispenserReloadInterval(effectiveRound, difficulty)
+        val freeplay = UpgradePrices.isFreeplayRound(effectiveRound, difficulty)
+        val lastReloadRound = state.lastDispenserReloadRound
+        val nextAvailableRound = if (freeplay || lastReloadRound == null) {
+            effectiveRound
+        } else {
+            lastReloadRound + reloadInterval
+        }
+        val reloadAvailable = freeplay || lastReloadRound == null || effectiveRound >= nextAvailableRound
+        val reloadNumber = state.dispenserReloadPurchases + 1
+        val cadenceNote = when {
+            freeplay -> "&aNo cooldown in Freeplay (1.5x shared sink)."
+            reloadAvailable -> "&aAvailable now (re-buys every &e$reloadInterval &around after purchase)."
+            else -> "&eCooldown: available on Round &6$nextAvailableRound&e."
+        }
+
         return listOf(
-            tierEntry(UpgradeId.TNT_DAMAGE, "High-Yield TNT", Material.TNT, state.tier(UpgradeId.TNT_DAMAGE), UpgradePrices.MAX_TNT_DAMAGE_TIER, cap, { UpgradePrices.tntDamageCost(it, playerCount) }, { listOf("&7+${it * 25}% total TNT blast damage to mobs.") }, roundAvailable, unlockRound, player),
-            tierEntry(UpgradeId.TNT_COUNT, "Dispenser TNT Count", Material.DISPENSER, state.tier(UpgradeId.TNT_COUNT), UpgradePrices.MAX_DISPENSER_TNT_TIER, cap, { UpgradePrices.dispenserTntCost(it, playerCount) }, { listOf("&7+96 TNT inside dispensers.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.TNT_DAMAGE, "High-Yield TNT", Material.TNT, state.tier(UpgradeId.TNT_DAMAGE), tntGlobalMax, tntCap, { UpgradePrices.tntDamageCost(it, playerCount, effectiveRound, difficulty) }, { listOf("&7+${it * 25}% total TNT blast damage to mobs.") }, roundAvailable, unlockRound, player),
+            tierEntry(UpgradeId.TNT_COUNT, "Dispenser TNT Count", Material.DISPENSER, state.tier(UpgradeId.TNT_COUNT), dispenserGlobalMax, dispenserCap, { UpgradePrices.dispenserTntCost(it, playerCount) }, { listOf("&7+96 TNT inside dispensers.") }, roundAvailable, unlockRound, player),
             tierEntry(UpgradeId.HOMING_MISSILE, "Homing Missile", Material.FIREWORK_ROCKET, state.tier(UpgradeId.HOMING_MISSILE), UpgradePrices.MAX_HOMING_MISSILE_TIER, UpgradePrices.MAX_HOMING_MISSILE_TIER, { UpgradePrices.homingMissileCost(it, playerCount) }, { listOf("&7Primed TNT magnetizes with &e${(UpgradePrices.homingMissileAccuracy(it) * 100).toInt()}% &7accuracy.") }, roundAvailable, unlockRound, player),
             TierEntry(
                 name = if (concussionMaxed) "Concussion Charges Maxed" else "Concussion Charges Tier $concussionNext",
@@ -236,6 +272,22 @@ internal object UpgradeEntries {
                 roundAvailable = roundAvailable && concussionCap > 0,
                 requiredRound = unlockRound,
                 onPurchase = { it.buyConcussionTnt(player) }
+            ),
+            TierEntry(
+                name = "Dispenser Reload #$reloadNumber",
+                description = listOf(
+                    "&7Tops up TNT in dispensers within &e10 &7blocks of each player",
+                    cadenceNote
+                ),
+                icon = Material.HOPPER,
+                tierNumber = reloadNumber,
+                cost = upgradeManager.getDispenserReloadCost(),
+                maxed = false,
+                roundAvailable = roundAvailable && reloadAvailable,
+                requiredRound = if (reloadAvailable) 0 else nextAvailableRound,
+                repeatable = true,
+                heldCount = state.dispenserReloadPurchases,
+                onPurchase = { it.buyDispenserReload(player) }
             )
         )
     }
@@ -244,11 +296,12 @@ internal object UpgradeEntries {
         player: Player,
         state: SharedUpgradeState,
         difficulty: HoldoutDifficulty,
+        effectiveRound: Int,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
     ): List<TierEntry> {
-        val cap: Int? = UpgradePrices.maxEnchantTier(difficulty)
+        val cap = UpgradePrices.maxEnchantTier(difficulty, effectiveRound)
         return listOf(
             tierEntry(UpgradeId.SHARPNESS, "Sharpness", Material.ENCHANTED_BOOK, state.tier(UpgradeId.SHARPNESS), UpgradePrices.MAX_SHARPNESS_TIER, cap, { UpgradePrices.sharpnessCost(it, playerCount) }, { listOf("&7Enchants team swords & axes with Sharpness $it.") }, roundAvailable, unlockRound, player),
             tierEntry(UpgradeId.SWEEPING_EDGE, "Sweeping Edge", Material.IRON_SWORD, state.tier(UpgradeId.SWEEPING_EDGE), UpgradePrices.MAX_SWEEPING_EDGE_TIER, cap, { UpgradePrices.sweepingEdgeCost(it, playerCount) }, { listOf("&7Enchants team swords with Sweeping Edge $it.") }, roundAvailable, unlockRound, player),
@@ -274,18 +327,21 @@ internal object UpgradeEntries {
         player: Player,
         state: SharedUpgradeState,
         difficulty: HoldoutDifficulty,
+        effectiveRound: Int,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
     ): List<TierEntry> {
-        val cap: Int? = UpgradePrices.maxAttributeTier(difficulty)
-        val allowed = UpgradePrices.isCategoryUnlocked(UpgradeCategory.ATTRIBUTES, unlockRound, difficulty)
+        val attrCap = UpgradePrices.maxAttributeTier(difficulty, effectiveRound)
+        val healthGlobalMax = UpgradePrices.MAX_MAX_HEALTH_TIER + UpgradePrices.FREEPLAY_ATTRIBUTE_BONUS_TIERS
+        val damageGlobalMax = UpgradePrices.MAX_ATTACK_DAMAGE_TIER + UpgradePrices.FREEPLAY_ATTRIBUTE_BONUS_TIERS
+        val allowed = UpgradePrices.isCategoryUnlocked(UpgradeCategory.ATTRIBUTES, effectiveRound, difficulty)
         return listOf(
-            tierEntry(UpgradeId.MAX_HEALTH, "Max Health", Material.APPLE, state.tier(UpgradeId.MAX_HEALTH), UpgradePrices.MAX_MAX_HEALTH_TIER, cap, { UpgradePrices.maxHealthCost(it, playerCount) }, { listOf("&7+${UpgradePrices.maxHealthBonusHp(it).toInt()} bonus max HP.") }, roundAvailable && allowed, unlockRound, player),
-            tierEntry(UpgradeId.MOVE_SPEED, "Move Speed", Material.FEATHER, state.tier(UpgradeId.MOVE_SPEED), UpgradePrices.MAX_MOVE_SPEED_TIER, cap, { UpgradePrices.moveSpeedCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.moveSpeedBonusMultiplier(it) * 100).toInt()}% base movement speed.") }, roundAvailable && allowed, unlockRound, player),
-            tierEntry(UpgradeId.ATTACK_DAMAGE, "Attack Damage", Material.DIAMOND_SWORD, state.tier(UpgradeId.ATTACK_DAMAGE), UpgradePrices.MAX_ATTACK_DAMAGE_TIER, cap, { UpgradePrices.attackDamageCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.attackDamageBonusMultiplier(it) * 100).toInt()}% melee/attribute damage.") }, roundAvailable && allowed, unlockRound, player),
-            tierEntry(UpgradeId.ATTACK_SPEED, "Attack Speed", Material.GOLDEN_SWORD, state.tier(UpgradeId.ATTACK_SPEED), UpgradePrices.MAX_ATTACK_SPEED_TIER, cap, { UpgradePrices.attackSpeedCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.attackSpeedBonusMultiplier(it) * 100).toInt()}% attack speed.") }, roundAvailable && allowed, unlockRound, player),
-            tierEntry(UpgradeId.TOUGHNESS, "Toughness", Material.NETHERITE_CHESTPLATE, state.tier(UpgradeId.TOUGHNESS), UpgradePrices.MAX_TOUGHNESS_TIER, cap, { UpgradePrices.toughnessCost(it, playerCount) }, { listOf("&7+${UpgradePrices.toughnessBonusValue(it).toInt()} armor toughness.") }, roundAvailable && allowed, unlockRound, player)
+            tierEntry(UpgradeId.MAX_HEALTH, "Max Health", Material.APPLE, state.tier(UpgradeId.MAX_HEALTH), healthGlobalMax, attrCap, { UpgradePrices.maxHealthCost(it, playerCount, effectiveRound, difficulty) }, { listOf("&7+${UpgradePrices.maxHealthBonusHp(it, healthGlobalMax).toInt()} bonus max HP.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.MOVE_SPEED, "Move Speed", Material.FEATHER, state.tier(UpgradeId.MOVE_SPEED), UpgradePrices.MAX_MOVE_SPEED_TIER, attrCap, { UpgradePrices.moveSpeedCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.moveSpeedBonusMultiplier(it) * 100).toInt()}% base movement speed.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.ATTACK_DAMAGE, "Attack Damage", Material.DIAMOND_SWORD, state.tier(UpgradeId.ATTACK_DAMAGE), damageGlobalMax, attrCap, { UpgradePrices.attackDamageCost(it, playerCount, effectiveRound, difficulty) }, { listOf("&7+${(UpgradePrices.attackDamageBonusMultiplier(it, damageGlobalMax) * 100).toInt()}% melee/attribute damage.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.ATTACK_SPEED, "Attack Speed", Material.GOLDEN_SWORD, state.tier(UpgradeId.ATTACK_SPEED), UpgradePrices.MAX_ATTACK_SPEED_TIER, attrCap, { UpgradePrices.attackSpeedCost(it, playerCount) }, { listOf("&7+${(UpgradePrices.attackSpeedBonusMultiplier(it) * 100).toInt()}% attack speed.") }, roundAvailable && allowed, unlockRound, player),
+            tierEntry(UpgradeId.TOUGHNESS, "Toughness", Material.NETHERITE_CHESTPLATE, state.tier(UpgradeId.TOUGHNESS), UpgradePrices.MAX_TOUGHNESS_TIER, attrCap, { UpgradePrices.toughnessCost(it, playerCount) }, { listOf("&7+${UpgradePrices.toughnessBonusValue(it).toInt()} armor toughness.") }, roundAvailable && allowed, unlockRound, player)
         )
     }
 
@@ -293,13 +349,14 @@ internal object UpgradeEntries {
         player: Player,
         gearManager: PlayerGearManager?,
         difficulty: HoldoutDifficulty,
+        effectiveRound: Int,
         roundAvailable: Boolean,
         unlockRound: Int,
         playerCount: Int
     ): List<TierEntry> {
         val batch = PlayerGearManager.SPLASH_POTION_BATCH_SIZE
         val maxCap = PlayerGearManager.MAX_SPLASH_POTION_CAP
-        val allowed = UpgradePrices.isCategoryUnlocked(UpgradeCategory.SPLASH_POTIONS, unlockRound, difficulty)
+        val allowed = UpgradePrices.isCategoryUnlocked(UpgradeCategory.SPLASH_POTIONS, effectiveRound, difficulty)
 
         val specs = listOf(
             Triple(SplashPotionKind.SLOWNESS, "Splash Frostbite", "&7Slowness IV (20s) splash potions to stall late-game rushes."),

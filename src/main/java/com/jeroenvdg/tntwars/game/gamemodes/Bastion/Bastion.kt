@@ -27,6 +27,23 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.scheduler.BukkitRunnable
 import org.bukkit.scheduler.BukkitTask
+import org.bukkit.GameMode
+
+
+fun getDefenders(isAlive: Boolean = false): List<Player> {
+    val defenders =  Team.Blue.usersInTeam()
+
+    if (isAlive) {
+        return defenders.mapNotNull { it.bukkitPlayer }.filter { it.gameMode != GameMode.SPECTATOR &&
+                                it.gameMode != GameMode.CREATIVE }
+    }
+
+    return defenders.mapNotNull { it.bukkitPlayer }
+}
+
+fun broadcast(message: String) {
+    getDefenders().forEach { it.sendMessage(Textial.info.format(message)) }
+}
 
 class Bastion : Gamemode, SingleTeamGameMode, Listener {
     companion object {
@@ -44,7 +61,7 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
     override val id = "Bastion"
     override val displayName = "§9§lBastion"
     override val isActive: Boolean
-        get() = instance == this
+        get() = instance === this
 
     override val team = Team.Blue
 
@@ -57,10 +74,23 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         private set
 
     private var customDifficultySelected: Boolean = false
-    private var endingMatch: Boolean = false
+    @Volatile private var endingMatch: Boolean = false
     private val joinedSyncIds = ConcurrentHashMap.newKeySet<UUID>()
+    private var cachedRouteSet: RouteSet? = null
+    private var cachedRouteSetWorldId: UUID? = null
 
     var elapsedSeconds = 0
+    var freeplayRoundsCleared = 0
+        private set
+
+    val currentRoundNumber: Int
+        get() = roundManager?.currentRound ?: 1
+
+    val maxFreeplayRound: Int
+        get() = RoundSchedule.MAX_FREEPLAY_ROUND
+
+    val isInFreeplay: Boolean
+        get() = currentRoundNumber > difficulty.maxWaves
 
     val gearManager = PlayerGearManager()
     val upgradeManager = UpgradeManager(this, gearManager)
@@ -73,7 +103,8 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
                     gearManager = gearManager,
                     routeProvider = { resolveRoute() },
                     worldProvider = { matchWorld },
-                    difficultyProvider = { difficulty }
+                    difficultyProvider = { difficulty },
+                    routeSetProvider = { resolveRouteSet() }
             )
     var roundManager: RoundManager? = null
         private set
@@ -108,6 +139,11 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
                                     "Kills, round clears, and boss bounties feed a shared &6Gold &7pool.\nVisit the &eQuartermaster &7or run &f/bastion upgrades&7—every tier is tuned to answer specific wave and boss threats."
                     ),
                     GamemodeRuleEntry(
+                            header = "&d&lFreeplay & Endless Scaling",
+                            description =
+                                    "Clearing the campaign unlocks &dFreeplay &7up to Round &f${RoundSchedule.MAX_FREEPLAY_ROUND}&7.\nHealth ramps linearly from campaign end toward the Round 250 ceiling while boss encores rotate every 5 rounds."
+                    ),
+                    GamemodeRuleEntry(
                             header = "&c&lDifficulty & Finales",
                             description =
                                     "Vote on &aEasy &7(20 waves), &eNormal &7(30), &6Hard &7(40), or &cExtreme &7(50 with boss encores).\nHigher tiers cut starting lives and speed up waves; extra players make wards and fights easier."
@@ -123,9 +159,7 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
     }
 
     fun getCurrentDifficulty(): String = difficulty.displayName
-    fun getTeamGold(): String {
-        return upgradeManager.state.gold.toString()
-    }
+    fun getTeamGold(): String = upgradeManager.state.gold.toString()
 
     fun formatTime(seconds: Int): String {
         val safeSeconds = seconds.coerceAtLeast(0)
@@ -147,7 +181,11 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
 
         instance = this
         endingMatch = false
+        elapsedSeconds = 0
+        freeplayRoundsCleared = 0
         joinedSyncIds.clear()
+        cachedRouteSet = null
+        cachedRouteSetWorldId = null
         activeMap = map
         matchWorld = world
 
@@ -171,10 +209,20 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
                 RoundManager(
                                 gearManager = gearManager,
                                 onSpawnMob = { archetype -> mobHandler.spawnMob(archetype) },
-                                onRoundCleared = { _, bonus -> upgradeManager.addGold(bonus) },
+                                onRoundCleared = { clearedRound, bonus ->
+                                    upgradeManager.addGold(bonus)
+                                    if (clearedRound > difficulty.maxWaves) {
+                                        freeplayRoundsCleared++
+                                        if (clearedRound == RoundSchedule.MAX_FREEPLAY_ROUND) {
+                                            broadcast(
+                                                    "&d&lLegend! &7You cleared Freeplay Round &f${RoundSchedule.MAX_FREEPLAY_ROUND}&7! Further rounds remain capped at peak scaling."
+                                            )
+                                        }
+                                    }
+                                },
                                 onAllRoundsCleared = {
                                     broadcast(
-                                            "&a&lVictory! &7All ${difficulty.maxWaves} waves defeated with &c$lives &7lives left in &e${formatTime(elapsedSeconds)}."
+                                            "&a&lVictory! &7All ${difficulty.maxWaves} waves defeated with &c$lives &7lives left in &e${formatTime(elapsedSeconds)}&7. &dFreeplay unlocked!"
                                     )
                                 },
                                 activeMobCount = { mobHandler.activeMobCount },
@@ -191,7 +239,7 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         fastTickTask =
                 object : BukkitRunnable() {
                             override fun run() {
-                                if (!isActive) {
+                                if (!isActive || endingMatch) {
                                     cancel()
                                     return
                                 }
@@ -203,6 +251,7 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
 
     /** Called every 1 second by the minigame framework */
     override fun onTick() {
+        if (!isActive || endingMatch) return
         elapsedSeconds++
 
         syncBlueTeam(giveGear = false)
@@ -213,14 +262,16 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
 
     /** Called every 1 server tick (20 TPS) */
     private fun onGameTick() {
-        if (lives <= 0) return
+        if (!isActive || endingMatch || lives <= 0) return
 
+        Pathfinding.tick()
         roundManager?.tickFast()
         mobHandler.tickGame()
     }
 
     override fun onEnd() {
         val isCurrentInstance = instance === this
+        endingMatch = true
 
         fastTickTask?.cancel()
         fastTickTask = null
@@ -234,12 +285,14 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         gearManager.resetToDefaults(activePlayers)
         upgradeManager.reset()
         joinedSyncIds.clear()
+        cachedRouteSet = null
+        cachedRouteSetWorldId = null
+        freeplayRoundsCleared = 0
 
         roundManager?.stop()
         roundManager = null
 
         customDifficultySelected = false
-        endingMatch = false
         lives = difficulty.startingLives
         matchWorld = null
         activeMap = null
@@ -253,17 +306,26 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
     }
 
     fun handleMobLeak(tdMob: TDMob) {
-        if (endingMatch) return
+        if (endingMatch || !isActive) return
 
         lives = (lives - tdMob.archetype.leakCost).coerceAtLeast(0)
         Soundial.playAll(Soundial.LostLife, 0.8f)
+        val roundTag = if (isInFreeplay) " &7[&dFreeplay R$currentRoundNumber&7]" else ""
         broadcast(
-                "&c${tdMob.archetype.displayName} &7reached the exit! &c-${tdMob.archetype.leakCost} &7lives (&c$lives &7remaining)"
+                "&c${tdMob.archetype.displayName} &7reached the exit! &c-${tdMob.archetype.leakCost} &7lives (&c$lives &7remaining)$roundTag"
         )
 
         if (lives <= 0) {
             endingMatch = true
-            broadcast("&4&lDEFEAT! &cThe mobs breached your defenses!")
+            fastTickTask?.cancel()
+            fastTickTask = null
+            val summary =
+                    if (freeplayRoundsCleared > 0) {
+                        " &7(&d$freeplayRoundsCleared &7freeplay rounds cleared)"
+                    } else {
+                        ""
+                    }
+            broadcast("&4&lDEFEAT! &cThe mobs breached your defenses!$summary")
             roundManager?.stop()
             GameManager.instance.endMatch(MatchEndReason.BastionLose)
         }
@@ -271,7 +333,9 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
 
     @EventHandler
     fun onPlayerJoin(event: PlayerJoinEvent) {
-        if (!isActive) return
+        if (!isActive || endingMatch) return
+        val world = matchWorld
+        if (world != null && event.player.world != world) return
         val user = PlayerManager.instance.get(event.player) ?: return
         user.team = Team.Blue
         if (joinedSyncIds.add(event.player.uniqueId)) {
@@ -296,6 +360,28 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
         return (blue + worldPlayers).distinctBy { it.uniqueId }
     }
 
+    private fun resolveRouteSet(): RouteSet? {
+        val world = matchWorld ?: return null
+        val mapData = activeMap?.modeData<BastionMapData>() ?: return null
+
+        if (cachedRouteSet != null && cachedRouteSetWorldId == world.uid) {
+            return cachedRouteSet
+        }
+
+        val built = if (mapData.routes.any { it.waypoints.isNotEmpty() }) {
+            mapData.toRouteSet(world)
+        } else {
+            val legacy = resolveRoute()
+            if (legacy.isNotEmpty()) RouteSet.single(legacy) else null
+        }
+
+        if (built != null) {
+            cachedRouteSet = built
+            cachedRouteSetWorldId = world.uid
+        }
+        return built
+    }
+
     private fun resolveRoute(): List<Location> {
         val world = matchWorld ?: return emptyList()
         val adData = activeMap?.modeData<BastionMapData>() ?: return emptyList()
@@ -308,28 +394,20 @@ class Bastion : Gamemode, SingleTeamGameMode, Listener {
     }
 
     private fun syncBlueTeam(giveGear: Boolean) {
+        val world = matchWorld
         val queueUsers = PlayerManager.instance.findUsersInTeam(Team.Queue)
         val blueUsers = PlayerManager.instance.findUsersInTeam(Team.Blue)
 
         (queueUsers + blueUsers).distinct().forEach { user ->
+            val player = user.bukkitPlayer
+            if (world != null && player != null && player.world != world) return@forEach
             if (user.team != Team.Blue) {
                 user.team = Team.Blue
             }
-            if (giveGear) {
-                user.bukkitPlayer?.let { p ->
-                    if (joinedSyncIds.add(p.uniqueId)) {
-                        gearManager.refreshPlayer(p)
-                        upgradeManager.applyUpgradesToPlayer(p)
-                    }
-                }
+            if (giveGear && player != null && joinedSyncIds.add(player.uniqueId)) {
+                gearManager.refreshPlayer(player)
+                upgradeManager.applyUpgradesToPlayer(player)
             }
         }
-    }
-
-    private fun onlineBluePlayers(): List<Player> =
-            PlayerManager.instance.findUsersInTeam(Team.Blue).mapNotNull { it.bukkitPlayer }
-
-    private fun broadcast(message: String) {
-        onlineBluePlayers().forEach { it.sendMessage(Textial.info.format(message)) }
     }
 }

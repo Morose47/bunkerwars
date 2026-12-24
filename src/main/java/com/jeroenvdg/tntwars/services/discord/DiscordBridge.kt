@@ -225,7 +225,7 @@ class DiscordBridge : IDiscordBridge {
                     .setColor(if (isBastion) Color(0x3B, 0x82, 0xF6) else Color(0x22, 0xC5, 0x5E))
 
             if (!difficulty.isNullOrBlank()) {
-                embed.addField("Difficulty", difficulty, true)
+                embed.addField("Difficulty", difficulty.stripMinecraftColors(), true)
             }
 
             teams.forEach { (teamName, players) ->

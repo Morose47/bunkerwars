@@ -1,6 +1,7 @@
 package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Textial
+import com.jeroenvdg.minigame_utilities.Soundial
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.Team
 import java.util.UUID
@@ -24,8 +25,8 @@ private data class TierSpec(
     val category: UpgradeCategory,
     val unlockRound: Int,
     val maxTier: Int,
-    val difficultyCap: (HoldoutDifficulty) -> Int,
-    val cost: (nextTier: Int, players: Int) -> Int,
+    val difficultyCap: (HoldoutDifficulty, Int) -> Int,
+    val cost: (nextTier: Int, players: Int, round: Int, difficulty: HoldoutDifficulty) -> Int,
     val onApplied: (UpgradeManager, Player?) -> Unit
 )
 
@@ -34,6 +35,8 @@ class SharedUpgradeState(var gold: Int = UpgradePrices.STARTING_GOLD) {
     var golemBatch: Int = 0
     var concussionTntTier: Int = 0
     var infinityBow: Boolean = false
+    var dispenserReloadPurchases: Int = 0
+    var lastDispenserReloadRound: Int = 0
 
     fun tier(id: UpgradeId): Int = tiers[id] ?: 0
     fun setTier(id: UpgradeId, value: Int) { tiers[id] = value }
@@ -43,6 +46,7 @@ class SharedUpgradeState(var gold: Int = UpgradePrices.STARTING_GOLD) {
         golemBatch = 0
         concussionTntTier = 0
         infinityBow = false
+        dispenserReloadPurchases = 0
     }
 }
 
@@ -59,27 +63,117 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         }
 
     private val tierSpecs: Map<UpgradeId, TierSpec> = listOf(
-        TierSpec(UpgradeId.SPEED, "&bSwiftness", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS, UpgradePrices.MAX_SPEED_TIER, { UpgradePrices.maxEffectTier(it).coerceAtMost(UpgradePrices.MAX_SPEED_TIER) }, UpgradePrices::speedCost) { manager, player -> manager.applyEffects(player) },
-        TierSpec(UpgradeId.STRENGTH, "&cStrength", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS, UpgradePrices.MAX_STRENGTH_TIER, UpgradePrices::maxEffectTier, UpgradePrices::strengthCost) { manager, player -> manager.applyEffects(player) },
-        TierSpec(UpgradeId.RESISTANCE, "&9Resistance", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS, UpgradePrices.MAX_RESISTANCE_TIER, { UpgradePrices.maxEffectTier(it).coerceAtMost(UpgradePrices.MAX_RESISTANCE_TIER) }, UpgradePrices::resistanceCost) { manager, player -> manager.applyEffects(player) },
-        TierSpec(UpgradeId.REGENERATION, "&dRegeneration", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS, UpgradePrices.MAX_REGENERATION_TIER, { UpgradePrices.maxEffectTier(it).coerceAtMost(UpgradePrices.MAX_REGENERATION_TIER) }, UpgradePrices::regenerationCost) { manager, player -> manager.applyEffects(player) },
+        TierSpec(
+            UpgradeId.SPEED, "&bSwiftness", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS,
+            UpgradePrices.MAX_SPEED_TIER,
+            { diff, round -> UpgradePrices.maxEffectTier(diff, round).coerceAtMost(UpgradePrices.MAX_SPEED_TIER) },
+            { next, players, _, _ -> UpgradePrices.speedCost(next, players) }
+        ) { manager, player -> manager.applyEffects(player) },
+        TierSpec(
+            UpgradeId.STRENGTH, "&cStrength", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS,
+            UpgradePrices.MAX_STRENGTH_TIER + UpgradePrices.FREEPLAY_STRENGTH_BONUS_TIERS,
+            { diff, round -> UpgradePrices.maxStrengthTier(diff, round) },
+            { next, players, round, diff -> UpgradePrices.strengthCost(next, players, round, diff) }
+        ) { manager, player -> manager.applyEffects(player) },
+        TierSpec(
+            UpgradeId.RESISTANCE, "&9Resistance", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS,
+            UpgradePrices.MAX_RESISTANCE_TIER,
+            { diff, round -> UpgradePrices.maxEffectTier(diff, round).coerceAtMost(UpgradePrices.MAX_RESISTANCE_TIER) },
+            { next, players, _, _ -> UpgradePrices.resistanceCost(next, players) }
+        ) { manager, player -> manager.applyEffects(player) },
+        TierSpec(
+            UpgradeId.REGENERATION, "&dRegeneration", UpgradeCategory.EFFECTS, UpgradePrices.UNLOCK_ROUND_EFFECTS,
+            UpgradePrices.MAX_REGENERATION_TIER,
+            { diff, round -> UpgradePrices.maxEffectTier(diff, round).coerceAtMost(UpgradePrices.MAX_REGENERATION_TIER) },
+            { next, players, _, _ -> UpgradePrices.regenerationCost(next, players) }
+        ) { manager, player -> manager.applyEffects(player) },
 
-        TierSpec(UpgradeId.TNT_DAMAGE, "&cTNT Damage", UpgradeCategory.TNT, UpgradePrices.UNLOCK_ROUND_TNT, UpgradePrices.MAX_TNT_DAMAGE_TIER, UpgradePrices::maxTntTier, UpgradePrices::tntDamageCost) { manager, _ -> manager.applyTntStrength() },
-        TierSpec(UpgradeId.TNT_COUNT, "&cTNT Count", UpgradeCategory.TNT, UpgradePrices.UNLOCK_ROUND_TNT, UpgradePrices.MAX_DISPENSER_TNT_TIER, UpgradePrices::maxTntTier, UpgradePrices::dispenserTntCost) { manager, _ -> manager.applyTntCount() },
-        TierSpec(UpgradeId.HOMING_MISSILE, "&6Homing Missile", UpgradeCategory.TNT, UpgradePrices.UNLOCK_ROUND_TNT, UpgradePrices.MAX_HOMING_MISSILE_TIER, { UpgradePrices.MAX_HOMING_MISSILE_TIER }, UpgradePrices::homingMissileCost) { _, _ -> },
+        TierSpec(
+            UpgradeId.TNT_DAMAGE, "&cTNT Damage", UpgradeCategory.TNT, UpgradePrices.UNLOCK_ROUND_TNT,
+            UpgradePrices.MAX_TNT_DAMAGE_TIER + UpgradePrices.FREEPLAY_TNT_BONUS_TIERS,
+            { diff, round -> UpgradePrices.maxTntTier(diff, round) },
+            { next, players, round, diff -> UpgradePrices.tntDamageCost(next, players, round, diff) }
+        ) { manager, _ -> manager.applyTntStrength() },
+        TierSpec(
+            UpgradeId.TNT_COUNT, "&cTNT Count", UpgradeCategory.TNT, UpgradePrices.UNLOCK_ROUND_TNT,
+            UpgradePrices.MAX_DISPENSER_TNT_TIER + UpgradePrices.FREEPLAY_TNT_COUNT_BONUS_TIERS,
+            { diff, round -> UpgradePrices.maxDispenserTntTier(diff, round) },
+            { next, players, _, _ -> UpgradePrices.dispenserTntCost(next, players) }
+        ) { manager, _ -> manager.applyTntCount() },
+        TierSpec(
+            UpgradeId.HOMING_MISSILE, "&6Homing Missile", UpgradeCategory.TNT, UpgradePrices.UNLOCK_ROUND_TNT,
+            UpgradePrices.MAX_HOMING_MISSILE_TIER,
+            { _, _ -> UpgradePrices.MAX_HOMING_MISSILE_TIER },
+            { next, players, _, _ -> UpgradePrices.homingMissileCost(next, players) }
+        ) { _, _ -> },
 
-        TierSpec(UpgradeId.SHARPNESS, "&dSharpness", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS, UpgradePrices.MAX_SHARPNESS_TIER, UpgradePrices::maxEnchantTier, UpgradePrices::sharpnessCost) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
-        TierSpec(UpgradeId.POWER, "&dPower", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS, UpgradePrices.MAX_POWER_TIER, UpgradePrices::maxEnchantTier, UpgradePrices::powerCost) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
-        TierSpec(UpgradeId.PROTECTION, "&dProtection", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS, UpgradePrices.MAX_PROTECTION_TIER, { UpgradePrices.maxEnchantTier(it).coerceAtMost(UpgradePrices.MAX_PROTECTION_TIER) }, UpgradePrices::protectionCost) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
-        TierSpec(UpgradeId.SWEEPING_EDGE, "&dSweeping Edge", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS, UpgradePrices.MAX_SWEEPING_EDGE_TIER, UpgradePrices::maxEnchantTier, UpgradePrices::sweepingEdgeCost) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
-        TierSpec(UpgradeId.PIERCING, "&dPiercing", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS, UpgradePrices.MAX_PIERCING_TIER, { UpgradePrices.maxEnchantTier(it).coerceAtMost(UpgradePrices.MAX_PIERCING_TIER) }, UpgradePrices::piercingCost) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
-        TierSpec(UpgradeId.QUICK_CHARGE, "&dQuick Charge", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS, UpgradePrices.MAX_QUICK_CHARGE_TIER, { UpgradePrices.maxEnchantTier(it).coerceAtMost(UpgradePrices.MAX_QUICK_CHARGE_TIER) }, UpgradePrices::quickChargeCost) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.SHARPNESS, "&dSharpness", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS,
+            UpgradePrices.MAX_SHARPNESS_TIER,
+            { diff, round -> UpgradePrices.maxEnchantTier(diff, round).coerceAtMost(UpgradePrices.MAX_SHARPNESS_TIER) },
+            { next, players, _, _ -> UpgradePrices.sharpnessCost(next, players) }
+        ) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.POWER, "&dPower", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS,
+            UpgradePrices.MAX_POWER_TIER,
+            { diff, round -> UpgradePrices.maxEnchantTier(diff, round).coerceAtMost(UpgradePrices.MAX_POWER_TIER) },
+            { next, players, _, _ -> UpgradePrices.powerCost(next, players) }
+        ) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.PROTECTION, "&dProtection", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS,
+            UpgradePrices.MAX_PROTECTION_TIER,
+            { diff, round -> UpgradePrices.maxEnchantTier(diff, round).coerceAtMost(UpgradePrices.MAX_PROTECTION_TIER) },
+            { next, players, _, _ -> UpgradePrices.protectionCost(next, players) }
+        ) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.SWEEPING_EDGE, "&dSweeping Edge", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS,
+            UpgradePrices.MAX_SWEEPING_EDGE_TIER,
+            { diff, round -> UpgradePrices.maxEnchantTier(diff, round).coerceAtMost(UpgradePrices.MAX_SWEEPING_EDGE_TIER) },
+            { next, players, _, _ -> UpgradePrices.sweepingEdgeCost(next, players) }
+        ) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.PIERCING, "&dPiercing", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS,
+            UpgradePrices.MAX_PIERCING_TIER,
+            { diff, round -> UpgradePrices.maxEnchantTier(diff, round).coerceAtMost(UpgradePrices.MAX_PIERCING_TIER) },
+            { next, players, _, _ -> UpgradePrices.piercingCost(next, players) }
+        ) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.QUICK_CHARGE, "&dQuick Charge", UpgradeCategory.ENCHANTS, UpgradePrices.UNLOCK_ROUND_ENCHANTS,
+            UpgradePrices.MAX_QUICK_CHARGE_TIER,
+            { diff, round -> UpgradePrices.maxEnchantTier(diff, round).coerceAtMost(UpgradePrices.MAX_QUICK_CHARGE_TIER) },
+            { next, players, _, _ -> UpgradePrices.quickChargeCost(next, players) }
+        ) { manager, player -> manager.syncGearEnchants(player?.let(::listOf)) },
 
-        TierSpec(UpgradeId.MAX_HEALTH, "&cMax Health", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES, UpgradePrices.MAX_MAX_HEALTH_TIER, UpgradePrices::maxAttributeTier, UpgradePrices::maxHealthCost) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
-        TierSpec(UpgradeId.MOVE_SPEED, "&bMove Speed", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES, UpgradePrices.MAX_MOVE_SPEED_TIER, UpgradePrices::maxAttributeTier, UpgradePrices::moveSpeedCost) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
-        TierSpec(UpgradeId.ATTACK_DAMAGE, "&6Attack Damage", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES, UpgradePrices.MAX_ATTACK_DAMAGE_TIER, UpgradePrices::maxAttributeTier, UpgradePrices::attackDamageCost) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
-        TierSpec(UpgradeId.ATTACK_SPEED, "&fAttack Speed", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES, UpgradePrices.MAX_ATTACK_SPEED_TIER, UpgradePrices::maxAttributeTier, UpgradePrices::attackSpeedCost) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
-        TierSpec(UpgradeId.TOUGHNESS, "&9Armor Toughness", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES, UpgradePrices.MAX_TOUGHNESS_TIER, UpgradePrices::maxAttributeTier, UpgradePrices::toughnessCost) { manager, player -> manager.syncAttributes(player?.let(::listOf)) }
+        TierSpec(
+            UpgradeId.MAX_HEALTH, "&cMax Health", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+            UpgradePrices.MAX_MAX_HEALTH_TIER + UpgradePrices.FREEPLAY_ATTRIBUTE_BONUS_TIERS,
+            { diff, round -> UpgradePrices.maxAttributeTier(diff, round) },
+            { next, players, round, diff -> UpgradePrices.maxHealthCost(next, players, round, diff) }
+        ) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.MOVE_SPEED, "&bMove Speed", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+            UpgradePrices.MAX_MOVE_SPEED_TIER,
+            { diff, round -> UpgradePrices.maxAttributeTier(diff, round).coerceAtMost(UpgradePrices.MAX_MOVE_SPEED_TIER) },
+            { next, players, _, _ -> UpgradePrices.moveSpeedCost(next, players) }
+        ) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.ATTACK_DAMAGE, "&6Attack Damage", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+            UpgradePrices.MAX_ATTACK_DAMAGE_TIER + UpgradePrices.FREEPLAY_ATTRIBUTE_BONUS_TIERS,
+            { diff, round -> UpgradePrices.maxAttributeTier(diff, round) },
+            { next, players, round, diff -> UpgradePrices.attackDamageCost(next, players, round, diff) }
+        ) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.ATTACK_SPEED, "&fAttack Speed", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+            UpgradePrices.MAX_ATTACK_SPEED_TIER,
+            { diff, round -> UpgradePrices.maxAttributeTier(diff, round).coerceAtMost(UpgradePrices.MAX_ATTACK_SPEED_TIER) },
+            { next, players, _, _ -> UpgradePrices.attackSpeedCost(next, players) }
+        ) { manager, player -> manager.syncAttributes(player?.let(::listOf)) },
+        TierSpec(
+            UpgradeId.TOUGHNESS, "&9Armor Toughness", UpgradeCategory.ATTRIBUTES, UpgradePrices.UNLOCK_ROUND_ATTRIBUTES,
+            UpgradePrices.MAX_TOUGHNESS_TIER,
+            { diff, round -> UpgradePrices.maxAttributeTier(diff, round).coerceAtMost(UpgradePrices.MAX_TOUGHNESS_TIER) },
+            { next, players, _, _ -> UpgradePrices.toughnessCost(next, players) }
+        ) { manager, player -> manager.syncAttributes(player?.let(::listOf)) }
     ).associateBy { it.id }
 
     fun reset() {
@@ -104,9 +198,10 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     fun getNextArmorUnlockRound(): Int = gearManager.getNextArmorTier()?.let(UpgradePrices::requiredRoundForArmor) ?: 1
 
     fun buyWeaponUpgrade(player: Player): Boolean {
+        val round = currentRound
         val next = gearManager.getNextWeaponTier() ?: return msg(player, "&aWeapon is already at maximum tier!")
-        if (!UpgradePrices.isWeaponAllowed(next, difficulty)) return msg(player, "&cWeapon tier locked on $difficulty!")
-        if (!checkRound(player, UpgradePrices.requiredRoundForWeapon(next))) return false
+        if (!UpgradePrices.isWeaponAllowed(next, difficulty, round)) return msg(player, "&cWeapon tier locked on $difficulty!")
+        if (!UpgradePrices.isFreeplayRound(round, difficulty) && !checkRound(player, UpgradePrices.requiredRoundForWeapon(next))) return false
         if (!spend(player, UpgradePrices.weaponCost(next, players()))) return false
         gearManager.upgradeWeapon()
         applyUpgradesToAllPlayers()
@@ -115,9 +210,10 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     }
 
     fun buyArmorUpgrade(player: Player): Boolean {
+        val round = currentRound
         val next = gearManager.getNextArmorTier() ?: return msg(player, "&aArmor is already at maximum tier!")
-        if (!UpgradePrices.isArmorAllowed(next, difficulty)) return msg(player, "&cArmor tier locked on $difficulty!")
-        if (!checkRound(player, UpgradePrices.requiredRoundForArmor(next))) return false
+        if (!UpgradePrices.isArmorAllowed(next, difficulty, round)) return msg(player, "&cArmor tier locked on $difficulty!")
+        if (!UpgradePrices.isFreeplayRound(round, difficulty) && !checkRound(player, UpgradePrices.requiredRoundForArmor(next))) return false
         if (!spend(player, UpgradePrices.armorCost(next, players()))) return false
         gearManager.upgradeArmor()
         applyUpgradesToAllPlayers()
@@ -133,10 +229,11 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         alreadyOwned: () -> Boolean,
         grant: (List<Player>) -> Unit
     ): Boolean {
-        if (!checkRound(player, unlockRound)) return false
+        val round = currentRound
+        if (!UpgradePrices.isFreeplayRound(round, difficulty) && !checkRound(player, unlockRound)) return false
         if (alreadyOwned()) return msg(player, "&a$name are already unlocked!")
         if (!spend(player, UpgradePrices.scaleCost(baseCost, players()))) return false
-        grant(onlineBluePlayers())
+        grant(getDefenders())
         applyUpgradesToAllPlayers()
         broadcast("&e${player.name} &7unlocked &f$name &7for the team!")
         return true
@@ -145,14 +242,15 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     // --- Tiered Upgrades ---
     fun buyUpgrade(player: Player, id: UpgradeId): Boolean {
         val spec = tierSpecs.getValue(id)
-        if (!UpgradePrices.isCategoryUnlocked(spec.category, currentRound, difficulty)) {
+        val round = currentRound
+        if (!UpgradePrices.isCategoryUnlocked(spec.category, round, difficulty)) {
             return msg(player, "&c${spec.label} &cis unavailable here (unlocks Round ${spec.unlockRound}).")
         }
         val current = state.tier(id)
-        val cap = spec.difficultyCap(difficulty)
+        val cap = spec.difficultyCap(difficulty, round)
         if (current >= cap) return msg(player, "&aAlready at max tier ($cap) for $difficulty!")
 
-        val cost = spec.cost(current + 1, players())
+        val cost = spec.cost(current + 1, players(), round, difficulty)
         if (!spend(player, cost)) return false
 
         val next = current + 1
@@ -163,14 +261,15 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     }
 
     fun buyConcussionTnt(player: Player): Boolean {
-        if (!checkRound(player, UpgradePrices.UNLOCK_ROUND_TNT)) return false
-        if (!UpgradePrices.isCategoryUnlocked(UpgradeCategory.TNT, currentRound, difficulty)) {
+        val round = currentRound
+        if (!UpgradePrices.isCategoryUnlocked(UpgradeCategory.TNT, round, difficulty)) {
             return msg(player, "&cConcussion Charges &cis unavailable on $difficulty.")
         }
-        val cap = UpgradePrices.maxConcussionTntTier(difficulty)
+        if (!UpgradePrices.isFreeplayRound(round, difficulty) && !checkRound(player, UpgradePrices.UNLOCK_ROUND_TNT)) return false
+        val cap = UpgradePrices.maxConcussionTntTier(difficulty, round)
         val current = state.concussionTntTier
         if (current >= cap) {
-            return msg(player, "&aConcussion Charges are already at max tier ($cap) for $difficulty!")
+            return msg(player, "&aConcussion Charges are already at max tier ($cap)!")
         }
         val next = current + 1
         val cost = UpgradePrices.concussionTntCost(next, players())
@@ -181,6 +280,53 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         return true
     }
 
+    // --- Shared-Pool Dispenser Reload Sink ---
+    fun canBuyDispenserReload(): Boolean =
+        UpgradePrices.canBuyDispenserReload(currentRound, difficulty, state.lastDispenserReloadRound)
+
+    fun getDispenserReloadCost(): Int =
+        UpgradePrices.dispenserReloadCost(
+            purchaseCount = state.dispenserReloadPurchases,
+            playerCount = players(),
+            round = currentRound,
+            difficulty = difficulty
+        )
+
+    fun buyDispenserReload(
+        player: Player,
+        targetPerDispenser: Int = GameManager.instance.activeMap.tntCount.coerceIn(64, 576)
+    ): Boolean {
+        val round = currentRound
+        if (!UpgradePrices.canBuyDispenserReload(round, difficulty)) {
+            val interval = UpgradePrices.dispenserReloadInterval(round, difficulty)
+            return msg(player, "&cDispenser reload unlocks every &e$interval &crounds!")
+        }
+        val cost = getDispenserReloadCost()
+        if (!spend(player, cost)) return false
+
+        val bluePlayers = getDefenders()
+        val world = player.world
+        val result = DispenserReload.reloadNearbyDispensers(
+            world = world,
+            players = bluePlayers,
+            targetPerDispenser = targetPerDispenser,
+            range = DispenserReload.RELOAD_RANGE
+        )
+        if (!result.succeeded) {
+            state.gold += cost
+            return msg(player, "&cNo dispensers within &e${DispenserReload.RELOAD_RANGE} &cblocks needed TNT.")
+        }
+
+        state.dispenserReloadPurchases++
+        state.lastDispenserReloadRound = currentRound
+        Soundial.playAll(Soundial.DispensersReloaded, 1f)
+        broadcast(
+            "&e${player.name} &7reloaded &f${result.dispensersReloaded} &7dispensers (&6+${result.tntAdded} TNT&7) for &e${cost}g&7!"
+        )
+
+        return true
+    }
+
     fun buyInfinityBow(player: Player): Boolean = buyUnlock(
         player, "Infinity Bow", UpgradePrices.INFINITY_BOW, UpgradePrices.UNLOCK_ROUND_ENCHANTS,
         alreadyOwned = { state.infinityBow },
@@ -188,7 +334,8 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     )
 
     fun buyIronGolemBatch(player: Player): Boolean {
-        if (!checkRound(player, UpgradePrices.UNLOCK_ROUND_IRON_GOLEM)) return false
+        val round = currentRound
+        if (!UpgradePrices.isFreeplayRound(round, difficulty) && !checkRound(player, UpgradePrices.UNLOCK_ROUND_IRON_GOLEM)) return false
         val mobHandler = gamemode.mobHandler
         if (state.golemBatch > 0 && mobHandler.hasActiveGolemBatch(state.golemBatch)) {
             return msg(player, "&cBatch &f${state.golemBatch} &cIron Golems are still active!")
@@ -197,7 +344,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
         val cost = UpgradePrices.ironGolemCost(nextBatch, players())
         if (!spend(player, cost)) return false
 
-        val spawned = mobHandler.spawnGolemBatchAtPlayers(onlineBluePlayers(), nextBatch)
+        val spawned = mobHandler.spawnGolemBatchAtPlayers(getDefenders(), nextBatch)
         if (spawned <= 0) {
             state.gold += cost
             return msg(player, "&cNo eligible Blue Team players in the match world!")
@@ -240,7 +387,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
 
     fun applyUpgradesToAllPlayers() {
         syncAttributes(null)
-        onlineBluePlayers().forEach(::applyUpgradesToPlayer)
+        getDefenders().forEach(::applyUpgradesToPlayer)
     }
 
     private fun applyEffects(target: Player?) {
@@ -250,7 +397,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
             PotionEffectType.RESISTANCE to state.tier(UpgradeId.RESISTANCE),
             PotionEffectType.REGENERATION to state.tier(UpgradeId.REGENERATION)
         )
-        val recipients = target?.let(::listOf) ?: onlineBluePlayers()
+        val recipients = target?.let(::listOf) ?: getDefenders()
         for (p in recipients) {
             for ((type, tier) in effects) {
                 if (tier > 0) p.addPotionEffect(PotionEffect(type, Int.MAX_VALUE, tier - 1, true, false))
@@ -259,7 +406,7 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     }
 
     private fun syncGearEnchants(players: Iterable<Player>?) {
-        val targets = players?.toList() ?: onlineBluePlayers()
+        val targets = players?.toList() ?: getDefenders()
         gearManager.setSharpnessLevel(state.tier(UpgradeId.SHARPNESS), targets)
         gearManager.setPowerLevel(state.tier(UpgradeId.POWER), targets)
         gearManager.setProtectionLevel(state.tier(UpgradeId.PROTECTION), targets)
@@ -294,9 +441,10 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     }
 
     private fun syncAttributes(players: Iterable<Player>?) {
-        gearManager.setMaxHealthLevel(state.tier(UpgradeId.MAX_HEALTH), players)
+        val attrCap = UpgradePrices.maxAttributeTier(difficulty, currentRound)
+        gearManager.setMaxHealthLevel(state.tier(UpgradeId.MAX_HEALTH).coerceAtMost(attrCap), players)
         gearManager.setMoveSpeedLevel(state.tier(UpgradeId.MOVE_SPEED), players)
-        gearManager.setAttackDamageLevel(state.tier(UpgradeId.ATTACK_DAMAGE), players)
+        gearManager.setAttackDamageLevel(state.tier(UpgradeId.ATTACK_DAMAGE).coerceAtMost(attrCap), players)
         gearManager.setAttackSpeedLevel(state.tier(UpgradeId.ATTACK_SPEED), players)
         gearManager.setToughnessLevel(state.tier(UpgradeId.TOUGHNESS), players)
     }
@@ -306,7 +454,9 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     }
 
     fun applyTntCount() {
-        GameManager.instance.activeMap.tntCount = UpgradePrices.dispenserTntAmount(state.tier(UpgradeId.TNT_COUNT))
+        val cap = UpgradePrices.maxDispenserTntTier(difficulty, currentRound)
+        GameManager.instance.activeMap.tntCount =
+            UpgradePrices.dispenserTntAmount(state.tier(UpgradeId.TNT_COUNT), cap)
     }
 
     fun getTntDamageMultiplier(): Double = 1.0 + (state.tier(UpgradeId.TNT_DAMAGE) * 0.25)
@@ -317,8 +467,8 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
     fun hasConcussionTnt(playerId: UUID): Boolean = hasConcussionTnt()
     fun getHomingMissileAccuracy(): Double = UpgradePrices.homingMissileAccuracy(state.tier(UpgradeId.HOMING_MISSILE))
 
-    private fun players(): Int = onlineBluePlayers().size.coerceAtLeast(1)
-    private fun onlineBluePlayers(): List<Player> =
+    private fun players(): Int = getDefenders().size.coerceAtLeast(1)
+    private fun getDefenders(): List<Player> =
         Team.Blue.usersInTeam().mapNotNull { it.bukkitPlayer }
 
     private fun checkRound(player: Player, round: Int): Boolean =
@@ -335,6 +485,6 @@ class UpgradeManager(private val gamemode: Bastion, private val gearManager: Pla
 
     private fun broadcast(text: String) {
         val parsed = Textial.msg.parse(text)
-        onlineBluePlayers().forEach { it.sendMessage(parsed) }
+        getDefenders().forEach { it.sendMessage(parsed) }
     }
 }

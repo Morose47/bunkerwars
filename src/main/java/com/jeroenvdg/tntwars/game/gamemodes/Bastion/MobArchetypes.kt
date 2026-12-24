@@ -98,7 +98,7 @@ enum class MobArchetype(
     BOOMER(
             displayName = "Boomer",
             entityType = EntityType.CREEPER,
-            baseHp = 58.0,
+            baseHp = 15.0,
             baseSpeed = 0.1875,
             leakCost = 3,
             baseBounty = 18,
@@ -675,7 +675,7 @@ enum class MobArchetype(
         entity.isPersistent = true
 
         val maxHpAttr = entity.getAttribute(Attribute.MAX_HEALTH)
-        val clampedHp = baseHp.coerceAtMost(1024.0)
+        val clampedHp = baseHp.coerceAtMost(100240.0)
         maxHpAttr?.baseValue = clampedHp
         entity.health = clampedHp.coerceAtMost(maxHpAttr?.value ?: clampedHp)
 

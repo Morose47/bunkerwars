@@ -40,7 +40,7 @@ enum class BossArchetype(
         archetype = MobArchetype.BOSS_WITCH,
         displayName = "&a&lCoven Matron",
         entityType = EntityType.WITCH,
-        baseHp = 360.0,
+        baseHp = 280.0,
         baseSpeed = 0.125,
         baseBounty = 500,
         aggroRadius = 16.0,
@@ -54,7 +54,7 @@ enum class BossArchetype(
         archetype = MobArchetype.BOSS_EVOKER,
         displayName = "&e&lGrand Warlock",
         entityType = EntityType.EVOKER,
-        baseHp = 640.0,
+        baseHp = 380.0,
         baseSpeed = 0.135,
         baseBounty = 1000,
         aggroRadius = 18.0,
@@ -68,7 +68,7 @@ enum class BossArchetype(
         archetype = MobArchetype.BOSS_VINDICATOR,
         displayName = "&c&lDread Executioner",
         entityType = EntityType.VINDICATOR,
-        baseHp = 1040.0,
+        baseHp = 460.0,
         baseSpeed = 0.135,
         baseBounty = 1750,
         aggroRadius = 16.0,
@@ -82,7 +82,7 @@ enum class BossArchetype(
         archetype = MobArchetype.BOSS_PHANTOM,
         displayName = "&4&lAstral Dreadwing",
         entityType = EntityType.PHANTOM,
-        baseHp = 1024.0,
+        baseHp = 553.0,
         baseSpeed = 0.145,
         baseBounty = 3000,
         aggroRadius = 24.0,
@@ -103,7 +103,7 @@ enum class BossArchetype(
         runCatching { entity.isVisualFire = false }
 
         val maxHpAttr = entity.getAttribute(Attribute.MAX_HEALTH)
-        val clampedHp = baseHp.coerceAtMost(1024.0)
+        val clampedHp = baseHp.coerceAtMost(100240.0)
         maxHpAttr?.baseValue = clampedHp
         entity.health = clampedHp.coerceAtMost(maxHpAttr?.value ?: clampedHp)
 

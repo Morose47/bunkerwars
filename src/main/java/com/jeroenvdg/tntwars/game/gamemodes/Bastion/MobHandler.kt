@@ -2,9 +2,7 @@ package com.jeroenvdg.tntwars.game.gamemodes.Bastion
 
 import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.TNTWars
-import com.jeroenvdg.tntwars.game.Team
 import com.jeroenvdg.tntwars.listeners.BlockOwnershipManager.Companion.getOwner
-import com.jeroenvdg.tntwars.player.PlayerManager
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
@@ -13,12 +11,9 @@ import kotlin.math.roundToInt
 import org.bukkit.Bukkit
 import org.bukkit.GameMode
 import org.bukkit.Location
-import org.bukkit.Sound
 import org.bukkit.World
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Arrow
-import org.bukkit.entity.Enderman
-import org.bukkit.entity.Entity
 import org.bukkit.entity.IronGolem
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
@@ -44,15 +39,13 @@ class MobHandler(
         private val gearManager: PlayerGearManager,
         private val routeProvider: () -> List<Location>,
         private val worldProvider: () -> World?,
-        private val difficultyProvider: () -> HoldoutDifficulty
+        private val difficultyProvider: () -> HoldoutDifficulty,
+        private val routeSetProvider: (() -> RouteSet?)? = null,
+        private val laneSelectionMode: LaneSelectionMode = LaneSelectionMode.ROUND_ROBIN
 ) : Listener {
     companion object {
-        private const val MAX_HP = 1024.0
-        private const val HOMING_R_SQ = 14.0 * 14.0
+        private const val MAX_HP = 100240.0
         private const val GOLEM_R_SQ = 24.0 * 24.0
-        private const val SHIFTER_CORRIDOR = 5.0
-        private const val SHIFTER_CORRIDOR_SQ = SHIFTER_CORRIDOR * SHIFTER_CORRIDOR
-        private const val SHIFTER_DODGE_R_SQ = 5.5 * 5.5
         private const val MELEE_KNOCKBACK_GRACE_TICKS = 8L
         private const val BOSS_KNOCKBACK_GRACE_TICKS = 2L
     }
@@ -63,22 +56,27 @@ class MobHandler(
 
     private val knockbackGraceUntilTick = ConcurrentHashMap<UUID, Long>()
     private val bossHandler = BossHandler()
-    private var boomerIdx = 0
     private var tickCounter = 0L
 
     private val golems = GolemDefenderController(worldProvider, MAX_HP, GOLEM_R_SQ)
-    private val explosionGuard =
-            ExplosionGuard({ gamemode.isActive }, worldProvider, activeMobs::containsKey)
+    private val explosionHandler =
+            ExplosionHandler({ gamemode.isActive }, worldProvider, activeMobs::containsKey)
+    private val specialMobs =
+            SpecialMobHandler(
+                    worldProvider = worldProvider,
+                    activeMobs = activeMobs,
+                    explosionHandler = explosionHandler
+            )
 
     fun register() {
         Bukkit.getPluginManager().registerEvents(this, TNTWars.instance)
-        explosionGuard.register()
+        explosionHandler.register()
         golems.register()
     }
 
     fun unregister() {
         HandlerList.unregisterAll(this)
-        explosionGuard.unregister()
+        explosionHandler.unregister()
         golems.unregister()
         clearAll()
     }
@@ -91,56 +89,103 @@ class MobHandler(
         activeMobs.clear()
         knockbackGraceUntilTick.clear()
         golems.clearAll()
-        boomerIdx = 0
+        specialMobs.reset()
         tickCounter = 0L
     }
 
-    fun registerMobExplosionSource(id: UUID) = explosionGuard.registerMobExplosionSource(id)
+    fun registerMobExplosionSource(id: UUID) = explosionHandler.registerMobExplosionSource(id)
     fun hasActiveGolemBatch(batch: Int) = golems.hasActiveBatch(batch)
     fun spawnGolemBatchAtPlayers(players: List<Player>, batch: Int) =
             golems.spawnBatchAtPlayers(players, batch)
 
+    private fun resolveRouteSet(): RouteSet? {
+        val provided = routeSetProvider?.invoke()
+        if (provided != null && provided.lanes.any { it.waypoints.isNotEmpty() }) {
+            return provided
+        }
+        val fallback = routeProvider()
+        return if (fallback.isNotEmpty()) RouteSet.single(fallback) else null
+    }
+
+    private fun laneFor(tdMob: TDMob, routeSet: RouteSet?): RouteLane? {
+        val set = routeSet ?: return null
+        return set.lane(tdMob.pathState.laneId) ?: set.primaryLane
+    }
+
     fun spawnMob(
             archetype: MobArchetype,
             customLocation: Location? = null,
-            startWaypointIndex: Int = 1
+            startWaypointIndex: Int = 1,
+            laneId: String? = null
     ): TDMob? {
         val world = worldProvider() ?: return null
-        val route = routeProvider()
+        val routeSet = resolveRouteSet() ?: return null
+
+        val lane =
+                routeSet.selectLane(
+                        archetype = archetype,
+                        mode = laneSelectionMode,
+                        origin = customLocation,
+                        explicitLaneId = laneId
+                )
+                        ?: return null
+        val route = lane.waypoints
         if (route.isEmpty()) return null
 
-        val wp = startWaypointIndex.coerceIn(0, route.lastIndex)
-        val base =
-                (customLocation ?: route.first().clone().apply { y += archetype.hoverHeight })
-                        .clone()
-                        .apply {
-                            this.world = world
-                            y += 1.0
+        val wp =
+                if (customLocation != null) {
+                    Pathfinding.findNearestWaypointIndex(customLocation, route)
+                            .coerceAtLeast(startWaypointIndex.coerceIn(0, route.lastIndex))
+                } else {
+                    startWaypointIndex.coerceIn(0, route.lastIndex)
+                }
+
+        val spawnOrigin =
+                customLocation
+                        ?: (lane.spawn ?: route.first()).clone().apply {
+                            y += archetype.hoverHeight
                         }
-        val loc =
-                if (archetype == MobArchetype.BOOMER && customLocation == null)
-                        spreadBoomer(base, route, wp)
-                else base
+        val base =
+                spawnOrigin.clone().apply {
+                    this.world = world
+                    y += 1.0
+                }
+        val loc = specialMobs.resolveSpawnLocation(archetype, base, route, wp, customLocation)
 
         val entity = world.spawnEntity(loc, archetype.entityType) as? LivingEntity ?: return null
         archetype.configureBaseStats(entity)
 
         val difficulty = difficultyProvider()
-        val mods = RoundSchedule.modifiersFor(difficulty)
         val round = gamemode.roundManager?.currentRound ?: 1
+        val mods = RoundSchedule.modifiersForRound(difficulty, round, difficulty.maxWaves)
         val power =
                 RoundSchedule.getPowerMultiplier(archetype, round, difficulty.maxWaves, difficulty)
+        val damagePower =
+                RoundSchedule.getDamageMultiplier(archetype, round, difficulty.maxWaves, difficulty)
 
-        if (power * mods.healthMult > 1.0) {
-            entity.getAttribute(Attribute.MAX_HEALTH)?.let { attr ->
-                val hp = (attr.baseValue * power * mods.healthMult).coerceAtMost(MAX_HP)
-                attr.baseValue = hp
-                entity.health = hp.coerceAtMost(attr.value)
+        if (!archetype.isFinalBoss) {
+            // modifiersForRound already applies freeplayHealthMultiplier; strip it from power to
+            // avoid squaring it.
+            val freeplayMult = RoundSchedule.freeplayHealthMultiplier(round, difficulty.maxWaves)
+            val campaignPower =
+                    if (round > difficulty.maxWaves && freeplayMult > 0.0) {
+                        power / freeplayMult
+                    } else {
+                        power
+                    }
+            val totalHealthMult = campaignPower * mods.healthMult
+
+            if (totalHealthMult > 1.0) {
+                entity.getAttribute(Attribute.MAX_HEALTH)?.let { attr ->
+                    val hp = (attr.baseValue * totalHealthMult).coerceAtMost(MAX_HP)
+                    attr.baseValue = hp
+                    entity.health = hp.coerceAtMost(attr.value)
+                }
             }
         }
-        if (power * mods.damageMult > 1.0) {
+        if (damagePower * mods.damageMult > 1.0) {
             entity.getAttribute(Attribute.ATTACK_DAMAGE)?.let {
-                it.baseValue *= power * mods.damageMult
+                it.baseValue *= damagePower * mods.damageMult
             }
         }
         entity.getAttribute(Attribute.MOVEMENT_SPEED)?.let { it.baseValue *= mods.speedMult }
@@ -152,10 +197,11 @@ class MobHandler(
         }
 
         val tdMob = TDMob(entity.uniqueId, entity, archetype, wp)
+        tdMob.pathState.laneId = lane.id
         activeMobs[entity.uniqueId] = tdMob
         if (archetype.isFinalBoss) {
-            val blueCount = activeBlueCountInWorld(world)
-            bossHandler.onBossSpawn(tdMob, blueCount)
+            val blueCount = getDefenders().size
+            bossHandler.onBossSpawn(tdMob, blueCount, round, difficulty)
         }
         updateNameplate(tdMob)
         return tdMob
@@ -163,18 +209,21 @@ class MobHandler(
 
     fun tickGame() {
         tickCounter++
-        val route = routeProvider()
-        if (route.size < 2) return
+        val routeSet = resolveRouteSet() ?: return
+        val fallbackRoute = routeProvider()
+        if (routeSet.lanes.none { it.waypoints.size >= 2 } && fallbackRoute.size < 2) return
 
         val world = worldProvider()
         val difficulty = difficultyProvider()
+        val round = gamemode.roundManager?.currentRound ?: 1
+        val mods = RoundSchedule.modifiersForRound(difficulty, round, difficulty.maxWaves)
         golems.tick(activeMobs.keys)
 
         val activeTnt =
                 world?.getEntitiesByClass(TNTPrimed::class.java)
                         ?.filter { it.isValid && !it.isDead }
                         .orEmpty()
-        val players = onlineBluePlayers().filter { it.world == world }
+        val players = getDefenders().filter { it.world == world }
 
         val iter = activeMobs.values.iterator()
         while (iter.hasNext()) {
@@ -186,26 +235,17 @@ class MobHandler(
                 continue
             }
 
-            if (tdMob.dodgeCooldownTicks > 0) tdMob.dodgeCooldownTicks--
+            val mobLane = laneFor(tdMob, routeSet)
+            val mobRoute = mobLane?.waypoints?.takeIf { it.isNotEmpty() } ?: fallbackRoute
+            if (mobRoute.size < 2) continue
 
-            if (tdMob.archetype == MobArchetype.SHIFTER) {
-                clampShifter(tdMob, route)
-                if (tdMob.dodgeCooldownTicks <= 0 &&
-                                activeTnt.any {
-                                    it.location.distanceSquared(entity.location) <=
-                                            SHIFTER_DODGE_R_SQ
-                                }
-                ) {
-                    tdMob.archetype.onExplosionDodge(tdMob, route)
-                    clampShifter(tdMob, route)
-                }
-            }
+            specialMobs.tickMob(tdMob, mobRoute, activeTnt)
 
             val overrideMove =
                     if (bossHandler.isBoss(tdMob)) {
                         val handled =
-                                bossHandler.tickBoss(tdMob, route, players) { t, l, i ->
-                                    spawnMob(t, l, i)
+                                bossHandler.tickBoss(tdMob, mobRoute, players) { t, l, i ->
+                                    spawnMob(t, l, i, laneId = tdMob.pathState.laneId)
                                 }
                         updateNameplate(tdMob)
                         handled
@@ -222,17 +262,18 @@ class MobHandler(
             if (!overrideMove && !inKnockbackGrace) {
                 val step =
                         if (target != null && tdMob.archetype.hoverHeight <= 0.0) {
-                            stepToward(entity, target, tdMob.archetype, difficulty)
+                            stepToward(entity, target, tdMob.archetype, difficulty, mods.speedMult)
                         } else {
                             Pathfinding.step(
                                     entity = entity,
                                     archetype = tdMob.archetype,
                                     difficulty = difficulty,
                                     state = tdMob.pathState,
-                                    waypointProvider = { route }
+                                    routes = routeSet,
+                                    selectionMode = laneSelectionMode
                             )
                         }
-                if (tdMob.archetype == MobArchetype.SHIFTER) clampShifter(tdMob, route)
+                specialMobs.postStep(tdMob, mobRoute)
                 if (step == PathStepResult.REACHED_EXIT) {
                     cleanupMob(entity.uniqueId)
                     iter.remove()
@@ -242,7 +283,15 @@ class MobHandler(
                 }
             }
         }
-        applyHomingPull()
+
+        val homingTargets =
+                activeMobs.values
+                        .filter { it.archetype != MobArchetype.BREACHER }
+                        .map { it.entity }
+        explosionHandler.applyHomingPull(
+                accuracy = gamemode.upgradeManager.getHomingMissileAccuracy(),
+                targets = homingTargets
+        )
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -269,7 +318,7 @@ class MobHandler(
         var isMeleePlayerHit = false
 
         if (event is EntityDamageByEntityEvent) {
-            if (isMobExplosion(event.damager)) {
+            if (specialMobs.isMobExplosion(event.damager)) {
                 event.isCancelled = true
                 return
             }
@@ -288,15 +337,18 @@ class MobHandler(
                 knockbackGraceUntilTick[tdMob.entity.uniqueId] = tickCounter + grace
 
                 if (isBoss) {
-                    val mods = RoundSchedule.modifiersFor(difficultyProvider())
+                    val diff = difficultyProvider()
+                    val round = gamemode.roundManager?.currentRound ?: 1
+                    val mods = RoundSchedule.modifiersForRound(diff, round, diff.maxWaves)
+                    val mobRoute = laneFor(tdMob, resolveRouteSet())?.waypoints ?: routeProvider()
                     event.damage =
                             bossHandler.onPlayerMeleeHit(
                                     tdMob = tdMob,
                                     attacker = attacker,
                                     mods = mods,
                                     currentDamage = event.damage,
-                                    route = routeProvider()
-                            ) { t, l, i -> spawnMob(t, l, i) }
+                                    route = mobRoute
+                            ) { t, l, i -> spawnMob(t, l, i, laneId = tdMob.pathState.laneId) }
                 }
             } else if (shooter != null && bossHandler.isBoss(tdMob)) {
                 bossHandler.onArrowHit(tdMob, arrow.isCritical, arrow.velocity.lengthSquared())
@@ -305,7 +357,8 @@ class MobHandler(
 
         if (isExplosion) {
             if (tdMob.archetype == MobArchetype.BREACHER ||
-                            (event is EntityDamageByEntityEvent && isMobExplosion(event.damager)) ||
+                            (event is EntityDamageByEntityEvent &&
+                                    specialMobs.isMobExplosion(event.damager)) ||
                             event !is EntityDamageByEntityEvent
             ) {
                 event.isCancelled = true
@@ -321,8 +374,9 @@ class MobHandler(
                 event.damage *= tntMult
             }
 
+            val mobRoute = laneFor(tdMob, resolveRouteSet())?.waypoints ?: routeProvider()
             val concussion = gamemode.upgradeManager.getConcussionTntTier()
-            if (tdMob.archetype.onExplosionHit(tdMob, routeProvider(), concussion > 0)) {
+            if (tdMob.archetype.onExplosionHit(tdMob, mobRoute, concussion > 0)) {
                 event.isCancelled = true
                 return
             }
@@ -333,7 +387,7 @@ class MobHandler(
                 val mult =
                         if (diff == HoldoutDifficulty.EASY) 1.0
                         else
-                                explosionGuard.effectiveBlastMultiplier(
+                                explosionHandler.effectiveBlastMultiplier(
                                         tdMob.archetype,
                                         round,
                                         intro,
@@ -355,9 +409,15 @@ class MobHandler(
     fun onEntityChangeBlock(event: EntityChangeBlockEvent) {
         if (!gamemode.isActive || event.entity.world != worldProvider()) return
         val tdMob = activeMobs[event.entity.uniqueId] ?: return
-        if (tdMob.archetype != MobArchetype.SHIFTER || event.block.getOwner() == null)
-                event.isCancelled = true
+        if (specialMobs.shouldCancelBlockChange(tdMob, event.block.getOwner() != null)) {
+            event.isCancelled = true
+        }
     }
+
+    private fun isAlive(player: Player): Boolean =
+            !player.isDead &&
+                    player.gameMode != GameMode.SPECTATOR &&
+                    player.gameMode != GameMode.CREATIVE
 
     @EventHandler(priority = EventPriority.NORMAL)
     fun onMobDeath(event: EntityDeathEvent) {
@@ -382,8 +442,9 @@ class MobHandler(
         event.entity.killer?.takeIf { tdMob.qualifiesForMeleeReward() }?.let {
             gearManager.onMeleeKill(it, true)
         }
-        tdMob.archetype.onDeathSplit(event.entity.location, routeProvider()) { t, l, i ->
-            spawnMob(t, l, i)
+        val mobRoute = laneFor(tdMob, resolveRouteSet())?.waypoints ?: routeProvider()
+        tdMob.archetype.onDeathSplit(event.entity.location, mobRoute) { t, l, i ->
+            spawnMob(t, l, i, laneId = tdMob.pathState.laneId)
         }
     }
 
@@ -397,9 +458,7 @@ class MobHandler(
         }
         if (!activeMobs.containsKey(event.entity.uniqueId)) return
         val valid =
-                (target is Player &&
-                        target.gameMode != GameMode.SPECTATOR &&
-                        target.gameMode != GameMode.CREATIVE) ||
+                (target is Player && isAlive(target)) ||
                         (target is IronGolem && golems.isDefender(target.uniqueId))
         if (!valid) event.isCancelled = true
     }
@@ -407,12 +466,7 @@ class MobHandler(
     @EventHandler(ignoreCancelled = true)
     fun onEndermanTeleport(event: EntityTeleportEvent) {
         val tdMob = activeMobs[event.entity.uniqueId] ?: return
-        if (event.entity is Enderman &&
-                        tdMob.archetype == MobArchetype.SHIFTER &&
-                        !tdMob.allowControlledTeleport
-        ) {
-            event.isCancelled = true
-        }
+        specialMobs.handleEndermanTeleport(event, tdMob)
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -427,47 +481,20 @@ class MobHandler(
         }
     }
 
-    private fun activeBlueCountInWorld(world: World): Int =
-            onlineBluePlayers().count { it.world == world }
-
     private fun cleanupMob(id: UUID) {
         knockbackGraceUntilTick.remove(id)
         bossHandler.onBossRemove(id)
     }
 
-    private fun isMobExplosion(damager: Entity): Boolean =
-            explosionGuard.isMobOwned(damager) ||
-                    (damager is TNTPrimed &&
-                            damager.source?.let {
-                                activeMobs[it.uniqueId]?.archetype == MobArchetype.BOOMER
-                            } == true)
-
-    private fun spreadBoomer(base: Location, route: List<Location>, wp: Int): Location {
-        if (route.size < 2) return base
-        val a = route[(wp - 1).coerceAtLeast(0)]
-        val b = route[wp.coerceAtMost(route.lastIndex)]
-        val dir = b.toVector().setY(0.0).subtract(a.toVector().setY(0.0))
-        if (dir.lengthSquared() < 1e-4) return base
-        val perp = Vector(-dir.z, 0.0, dir.x).normalize()
-        val slot = boomerIdx++
-        val sign = if (slot == 0) 0.0 else if (slot % 2 == 1) 1.0 else -1.0
-        val candidate =
-                base.clone()
-                        .add(perp.multiply(((slot + 1) / 2) * 2.25 * sign))
-                        .add(dir.normalize().multiply((slot % 3) * 1.4))
-        return if (candidate.block.isPassable &&
-                        candidate.clone().add(0.0, 1.0, 0.0).block.isPassable
-        )
-                candidate
-        else base
-    }
-
     private fun addAttr(name: String, entity: LivingEntity, delta: Double) {
-        runCatching { Attribute.valueOf(name) }.getOrNull()?.let { attr ->
-            entity.getAttribute(attr)?.let {
-                it.baseValue = (it.baseValue + delta).coerceAtMost(1.0)
-            }
-        }
+        val attr =
+                when (name) {
+                    "ARMOR" -> Attribute.ARMOR
+                    "KNOCKBACK_RESISTANCE" -> Attribute.KNOCKBACK_RESISTANCE
+                    else -> null
+                }
+                        ?: return
+        entity.getAttribute(attr)?.let { it.baseValue = (it.baseValue + delta).coerceAtMost(1.0) }
     }
 
     private fun updateNameplate(tdMob: TDMob, overrideHp: Double? = null) {
@@ -492,87 +519,11 @@ class MobHandler(
         entity.isCustomNameVisible = true
     }
 
-    private fun clampShifter(tdMob: TDMob, route: List<Location>) {
-        val loc = tdMob.entity.location
-        val p = loc.toVector().setY(0.0)
-        var best = route.first().toVector().setY(0.0)
-        var bestDistSq = Double.MAX_VALUE
-        var bestEnd = 1
-        for (i in 0 until route.lastIndex) {
-            val a = route[i].toVector().setY(0.0)
-            val b = route[i + 1].toVector().setY(0.0)
-            val ab = b.clone().subtract(a)
-            val lenSq = ab.lengthSquared()
-            val t =
-                    if (lenSq > 1e-6) p.clone().subtract(a).dot(ab).div(lenSq).coerceIn(0.0, 1.0)
-                    else 0.0
-            val closest = a.clone().add(ab.multiply(t))
-            val dSq = p.distanceSquared(closest)
-            if (dSq < bestDistSq) {
-                bestDistSq = dSq
-                best = closest
-                bestEnd = i + 1
-            }
-        }
-        if (bestDistSq > SHIFTER_CORRIDOR_SQ) {
-            val offset = p.clone().subtract(best)
-            val clamped =
-                    if (offset.lengthSquared() > 1e-6)
-                            best.add(offset.normalize().multiply(SHIFTER_CORRIDOR))
-                    else best
-            tdMob.allowControlledTeleport = true
-            try {
-                tdMob.entity.teleport(
-                        Location(loc.world, clamped.x, loc.y, clamped.z, loc.yaw, loc.pitch)
-                )
-            } finally {
-                tdMob.allowControlledTeleport = false
-            }
-        }
-        tdMob.pathState.waypointIndex =
-                maxOf(tdMob.pathState.waypointIndex, bestEnd.coerceIn(0, route.lastIndex))
-    }
-
-    private fun applyHomingPull() {
-        val world = worldProvider() ?: return
-        val acc = gamemode.upgradeManager.getHomingMissileAccuracy()
-        if (acc <= 0.0 || activeMobs.isEmpty()) return
-        val targets =
-                activeMobs.values.map { it.entity }.filter {
-                    it.isValid && !it.isDead && it.world == world
-                }
-        if (targets.isEmpty()) return
-        val steer = acc * 0.35
-        for (tnt in world.getEntitiesByClass(TNTPrimed::class.java)) {
-            if (!tnt.isValid || tnt.isDead) continue
-            val nearest =
-                    targets.minByOrNull { it.location.distanceSquared(tnt.location) }?.takeIf {
-                        it.location.distanceSquared(tnt.location) <= HOMING_R_SQ
-                    }
-                            ?: continue
-            val speed = tnt.velocity.length()
-            if (speed < 0.05) continue
-            val desired =
-                    nearest.location
-                            .add(0.0, 0.8, 0.0)
-                            .subtract(tnt.location)
-                            .toVector()
-                            .normalize()
-            tnt.velocity =
-                    tnt.velocity
-                            .normalize()
-                            .multiply(1.0 - steer)
-                            .add(desired.multiply(steer))
-                            .normalize()
-                            .multiply(speed)
-        }
-    }
-
     private fun findTarget(tdMob: TDMob): LivingEntity? {
         val e = tdMob.entity
         val maxSq = tdMob.archetype.aggroRadius * tdMob.archetype.aggroRadius
         val player =
-                onlineBluePlayers()
+                getDefenders(true)
                         .filter { it.world == e.world }
                         .minByOrNull { it.location.distanceSquared(e.location) }
                         ?.takeIf { it.location.distanceSquared(e.location) <= maxSq }
@@ -590,13 +541,14 @@ class MobHandler(
             entity: LivingEntity,
             target: LivingEntity,
             archetype: MobArchetype,
-            difficulty: HoldoutDifficulty
+            difficulty: HoldoutDifficulty,
+            speedMultiplier: Double = difficulty.speedMultiplier
     ): PathStepResult {
         val cur = entity.location
         val dst = target.location
         val dist = hypot(dst.x - cur.x, dst.z - cur.z)
         if (dist > 1.15) {
-            val speed = (archetype.baseSpeed * difficulty.speedMultiplier).coerceIn(0.05, dist)
+            val speed = (archetype.baseSpeed * speedMultiplier).coerceIn(0.05, dist)
             val desiredHoriz = Vector(dst.x - cur.x, 0.0, dst.z - cur.z).normalize().multiply(speed)
             val currentVel = entity.velocity
             val horizSpeedSq = currentVel.x * currentVel.x + currentVel.z * currentVel.z
@@ -633,7 +585,7 @@ class MobHandler(
         if (interval <= 0 || --tdMob.rangedAttackCooldownTicks > 0) return
         tdMob.rangedAttackCooldownTicks = interval
         val target =
-                onlineBluePlayers()
+                getDefenders(true)
                         .filter {
                             it.world == tdMob.entity.world &&
                                     it.location.distanceSquared(tdMob.entity.location) <=
@@ -643,14 +595,4 @@ class MobHandler(
                         ?: return
         tdMob.archetype.performRangedAttack(tdMob.entity, target)
     }
-
-    private fun onlineBluePlayers(): List<Player> =
-            PlayerManager.instance
-                    .findUsersInTeam(Team.Blue)
-                    .mapNotNull { it.bukkitPlayer }
-                    .filter {
-                        !it.isDead &&
-                                it.gameMode != GameMode.SPECTATOR &&
-                                it.gameMode != GameMode.CREATIVE
-                    }
 }

@@ -33,6 +33,7 @@ enum class Soundial {
     BeaconActivate("block.beacon.activate"),
     ToastComplete("ui.toast.challenge_complete"),
     RespawnAnchorDeplete("block.respawn_anchor.deplete"),
+    ChestOpen("block.chest.open"),
 
     Success(Pling),
     Fail(VillagerNo),
@@ -47,6 +48,7 @@ enum class Soundial {
     PlayersGlowing(BeaconActivate),
     RoundOver(ToastComplete),
     LostLife(RespawnAnchorDeplete),
+    DispensersReloaded(ChestOpen),
     UIOpen(Harp),
     UIClick(Hat),
     UIFail(VillagerNo);

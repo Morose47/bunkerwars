@@ -37,6 +37,9 @@ import org.bukkit.event.player.PlayerGameModeChangeEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerSwapHandItemsEvent
+import org.bukkit.event.inventory.CraftItemEvent
+import org.bukkit.event.inventory.InventoryType
+import org.bukkit.event.inventory.PrepareItemCraftEvent
 
 private const val TEAM_CHAT_BODY_COLOR = "&b"
 
@@ -231,6 +234,26 @@ class PlayerEventListener : Listener {
                             "&c&l${event.player.name} is banned from creative mode, they cannot be trusted with it."
                     )
             )
+            event.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onPrepareCraft(event: PrepareItemCraftEvent) {
+        val viewer = event.view.player as? Player ?: return
+        if (!GameManager.instance.isGameWorld(viewer.world)) return
+        if (viewer.gameMode != GameMode.SURVIVAL) return
+        if (event.inventory.type == InventoryType.CRAFTING) {
+            event.inventory.result = null
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onCraftItem(event: CraftItemEvent) {
+        val player = event.whoClicked as? Player ?: return
+        if (!GameManager.instance.isGameWorld(player.world)) return
+        if (player.gameMode != GameMode.SURVIVAL) return
+        if (event.inventory.type == InventoryType.CRAFTING) {
             event.isCancelled = true
         }
     }

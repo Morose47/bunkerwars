@@ -5,13 +5,16 @@ import com.jeroenvdg.minigame_utilities.Textial
 import com.jeroenvdg.tntwars.game.GameManager
 import com.jeroenvdg.tntwars.game.MatchEndReason
 import com.jeroenvdg.tntwars.game.Team
+import com.jeroenvdg.tntwars.managers.PollManager
 import com.jeroenvdg.tntwars.player.PlayerManager
+import java.util.UUID
 import kotlin.math.roundToInt
 import org.bukkit.Bukkit
 import org.bukkit.ChatColor
 import org.bukkit.boss.BarColor
 import org.bukkit.boss.BarStyle
 import org.bukkit.boss.BossBar
+import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 
 enum class HoldoutDifficulty(
@@ -37,6 +40,7 @@ enum class RoundPhase {
     INTERMISSION,
     SPAWNING,
     CLEARING,
+    FREEPLAY_VOTE,
     COMPLETE
 }
 
@@ -46,20 +50,27 @@ class RoundManager(
     private val onRoundCleared: (round: Int, bonus: Int) -> Unit,
     private val onAllRoundsCleared: () -> Unit,
     private val activeMobCount: () -> Int,
+    private val activeMobEntities: () -> List<LivingEntity> = { emptyList() },
     private val onClearMobs: (() -> Unit)? = null,
-    private val difficulty: HoldoutDifficulty = HoldoutDifficulty.NORMAL
+    private val difficulty: HoldoutDifficulty = HoldoutDifficulty.NORMAL,
+    private val freeplayPollSeconds: Int = 25
 ) {
     companion object {
         const val CHAT_COUNTDOWN_THRESHOLD = 5
         const val BOSS_SPAWN_DELAY_TICKS = 40
         const val MAX_INITIAL_GROUP_DELAY_TICKS = 40
         const val MAX_SPAWN_INTERVAL_TICKS = 24
+        const val LAST_MOBS_GLOW_THRESHOLD = 5
+        const val FREEPLAY_POLL_ID = "bastion_freeplay"
     }
 
     var currentRound: Int = 0
         private set
 
     var phase: RoundPhase = RoundPhase.IDLE
+        private set
+
+    var freeplayEnabled: Boolean = false
         private set
 
     private var phaseSecondsRemaining: Int = 0
@@ -69,6 +80,7 @@ class RoundManager(
     private val introducedArchetypes: MutableSet<MobArchetype> = mutableSetOf()
     private val announcedBossPrepRounds: MutableSet<String> = mutableSetOf()
     private val spawnedBossRounds: MutableSet<String> = mutableSetOf()
+    private val glowingEntityIds: MutableSet<UUID> = mutableSetOf()
     private var bossBar: BossBar? = null
 
     private data class ActiveSpawnGroup(
@@ -119,6 +131,20 @@ class RoundManager(
                 syncBossBarViewers(bar)
             }
 
+            RoundPhase.FREEPLAY_VOTE -> {
+                bar.color = BarColor.PURPLE
+                bar.style = BarStyle.SOLID
+                bar.setTitle(
+                    ChatColor.translateAlternateColorCodes(
+                        '&',
+                        "&d&lFreeplay Vote in Progress"
+                    )
+                )
+                bar.progress = 1.0
+                bar.isVisible = true
+                syncBossBarViewers(bar)
+            }
+
             RoundPhase.SPAWNING, RoundPhase.CLEARING -> {
                 val alive = getMobsRemaining()
                 val total = roundTotalSpawns.coerceAtLeast(alive).coerceAtLeast(1)
@@ -144,7 +170,7 @@ class RoundManager(
     }
 
     private fun syncBossBarViewers(bar: BossBar) {
-        val viewers = onlineBluePlayers().toSet()
+        val viewers = getDefenders().toSet()
         bar.players.filter { it !in viewers }.forEach { bar.removePlayer(it) }
         viewers.filter { it !in bar.players }.forEach { bar.addPlayer(it) }
     }
@@ -158,16 +184,57 @@ class RoundManager(
     }
 
     // =========================================================================
+    // ✨ LAST-5-MOBS GLOW
+    // =========================================================================
+
+    private fun updateLastFiveGlow() {
+        val aliveEntities = activeMobEntities().filter { it.isValid && !it.isDead }
+        val shouldGlowIds: Set<UUID> = if (
+            phase == RoundPhase.CLEARING &&
+            aliveEntities.size in 1..LAST_MOBS_GLOW_THRESHOLD
+        ) {
+            aliveEntities.map { it.uniqueId }.toSet()
+        } else {
+            emptySet()
+        }
+
+        for (entity in aliveEntities) {
+            val wantGlow = entity.uniqueId in shouldGlowIds
+            if (entity.isGlowing != wantGlow) {
+                entity.isGlowing = wantGlow
+            }
+        }
+
+        val staleIds = glowingEntityIds - shouldGlowIds
+        if (staleIds.isNotEmpty()) {
+            aliveEntities.filter { it.uniqueId in staleIds }.forEach { it.isGlowing = false }
+            glowingEntityIds.removeAll(staleIds)
+        }
+        glowingEntityIds.addAll(shouldGlowIds)
+    }
+
+    private fun clearGlowingMobs() {
+        activeMobEntities().forEach { entity ->
+            if (entity.uniqueId in glowingEntityIds || entity.isGlowing) {
+                entity.isGlowing = false
+            }
+        }
+        glowingEntityIds.clear()
+    }
+
+    // =========================================================================
     // 🔄 ROUND LIFECYCLE
     // =========================================================================
 
     fun start() {
         currentRound = 0
+        freeplayEnabled = false
         roundTotalSpawns = 0
         introducedArchetypes.clear()
         announcedBossPrepRounds.clear()
         spawnedBossRounds.clear()
         activeSpawnGroups.clear()
+        clearGlowingMobs()
         ensureBossBar()
         enterIntermission(difficulty.initialBuildSeconds)
         updateBossBar()
@@ -177,8 +244,10 @@ class RoundManager(
         activeSpawnGroups.clear()
         announcedBossPrepRounds.clear()
         spawnedBossRounds.clear()
+        freeplayEnabled = false
         roundTotalSpawns = 0
         phase = RoundPhase.IDLE
+        clearGlowingMobs()
         destroyBossBar()
     }
 
@@ -190,8 +259,10 @@ class RoundManager(
 
     /** Jumps directly to [targetRound] (1-based) and starts it immediately. */
     fun jumpToRound(targetRound: Int): Boolean {
-        val clampedRound = targetRound.coerceIn(1, difficulty.maxWaves)
+        val maxAllowed = if (freeplayEnabled) RoundSchedule.MAX_FREEPLAY_ROUND else difficulty.maxWaves
+        val clampedRound = targetRound.coerceIn(1, maxAllowed)
         onClearMobs?.invoke()
+        clearGlowingMobs()
         activeSpawnGroups.clear()
         roundTotalSpawns = 0
         currentRound = clampedRound - 1
@@ -204,6 +275,7 @@ class RoundManager(
         if (phase != RoundPhase.SPAWNING && phase != RoundPhase.CLEARING) return false
         activeSpawnGroups.clear()
         onClearMobs?.invoke()
+        clearGlowingMobs()
         finishCurrentRound()
         return true
     }
@@ -223,6 +295,12 @@ class RoundManager(
                 }
             }
 
+            RoundPhase.FREEPLAY_VOTE -> {
+                if (PollManager.getPoll(FREEPLAY_POLL_ID) == null && !PollManager.isVoting) {
+                    endCampaignVictory()
+                }
+            }
+
             RoundPhase.CLEARING -> {
                 if (activeMobCount() <= 0) {
                     finishCurrentRound()
@@ -231,12 +309,14 @@ class RoundManager(
 
             else -> Unit
         }
+        updateLastFiveGlow()
         updateBossBar()
     }
 
     /** Called every game tick (20 TPS) from the movement/spawn task */
     fun tickFast() {
         if (phase != RoundPhase.SPAWNING) {
+            updateLastFiveGlow()
             updateBossBar()
             return
         }
@@ -262,6 +342,7 @@ class RoundManager(
         if (phase == RoundPhase.CLEARING && activeMobCount() <= 0) {
             finishCurrentRound()
         }
+        updateLastFiveGlow()
         updateBossBar()
     }
 
@@ -273,7 +354,10 @@ class RoundManager(
         phaseSecondsRemaining = clamped
         broadcast("&ePrep phase started: &6${phaseSecondsRemaining}s &ebefore Round &6${upcomingRound}&e.")
 
-        val upcomingBosses = MobArchetype.bossesForRound(difficulty, upcomingRound)
+        val upcomingBosses = (
+            MobArchetype.bossesForRound(difficulty, upcomingRound) +
+                RoundSchedule.bossEncoresForRound(difficulty, upcomingRound)
+            ).distinct()
             .filter { announcedBossPrepRounds.add("$upcomingRound:${it.name}") }
         for (boss in upcomingBosses) {
             broadcast("&4&lBOSS INCOMING (Round $upcomingRound): ${boss.displayName}&4&l!")
@@ -284,18 +368,31 @@ class RoundManager(
     }
 
     private fun beginNextRound() {
+        if (currentRound >= RoundSchedule.MAX_FREEPLAY_ROUND) {
+            endCampaignVictory()
+            return
+        }
+
         currentRound++
         val definition = RoundSchedule.forRound(currentRound, difficulty.maxWaves, difficulty) ?: return
-        val scheduledBosses = MobArchetype.bossesForRound(difficulty, currentRound)
+        val scheduledBosses = (
+            MobArchetype.bossesForRound(difficulty, currentRound) +
+                RoundSchedule.bossEncoresForRound(difficulty, currentRound)
+            ).distinct()
             .filter { spawnedBossRounds.add("$currentRound:${it.name}") }
 
-        onlineBluePlayers().forEach { gearManager.topUpWaveConsumables(it) }
+        getDefenders().forEach { gearManager.topUpWaveConsumables(it) }
 
         val newIntros = (definition.groups.map { it.archetype } + scheduledBosses)
             .distinct()
             .filter { it.introDescription != null && introducedArchetypes.add(it) }
 
-        broadcast("&6&lRound $currentRound &8/ &7${difficulty.maxWaves} &ehas started! &7(&e${difficulty.displayName}&7)")
+        val totalLabel = if (freeplayEnabled || currentRound > difficulty.maxWaves) {
+            "Freeplay (${RoundSchedule.MAX_FREEPLAY_ROUND})"
+        } else {
+            difficulty.maxWaves.toString()
+        }
+        broadcast("&6&lRound $currentRound &8/ &7$totalLabel &ehas started! &7(&e${difficulty.displayName}&7)")
         for (archetype in newIntros) {
             if (archetype.isFinalBoss) continue
 
@@ -348,33 +445,75 @@ class RoundManager(
         updateBossBar()
     }
 
+    private fun startFreeplayPoll() {
+        val participants = getDefenders()
+        if (participants.isEmpty()) {
+            endCampaignVictory()
+            return
+        }
+
+        phase = RoundPhase.FREEPLAY_VOTE
+        roundTotalSpawns = 0
+        updateBossBar()
+
+        PollManager.startPoll(
+            id = FREEPLAY_POLL_ID,
+            title = "Enter Freeplay?",
+            question = "&7Continue to Round &d${currentRound + 1}–${RoundSchedule.MAX_FREEPLAY_ROUND} &7or claim Victory?",
+            yesDescription = "&aStart Freeplay!",
+            noDescription = "&cClaim Victory & end match.",
+            participants = participants,
+            durationSeconds = freeplayPollSeconds.coerceAtLeast(5),
+            failCooldownSeconds = 0,
+            shouldCancelEarly = {
+                phase != RoundPhase.FREEPLAY_VOTE
+            },
+            onPass = { yesVotes, noVotes ->
+                freeplayEnabled = true
+                Bukkit.broadcast(
+                    Textial.bc.format(
+                        "&6&lFreeplay vote PASSED! &7(&a$yesVotes&r YES / &c$noVotes&r NO)"
+                    )
+                )
+                enterIntermission(difficulty.intermissionSeconds)
+            },
+            onFail = { yesVotes, noVotes ->
+                Bukkit.broadcast(
+                    Textial.bc.format(
+                        "&e&lFreeplay declined! &7Claiming Victory. (&a$yesVotes&r YES / &c$noVotes&r NO)"
+                    )
+                )
+                endCampaignVictory()
+            }
+        )
+    }
+
+    private fun endCampaignVictory() {
+        phase = RoundPhase.COMPLETE
+        roundTotalSpawns = 0
+        updateBossBar()
+        broadcast("&6&lVICTORY! &eAll ${difficulty.maxWaves} rounds cleared!")
+        GameManager.instance.endMatch(MatchEndReason.BastionWin)
+        onAllRoundsCleared()
+    }
+
     private fun finishCurrentRound() {
+        clearGlowingMobs()
         broadcast("&a&lRound $currentRound Cleared!")
         Soundial.playAll(Soundial.RoundOver, 1f)
         onRoundCleared(currentRound, 0)
 
-        if (currentRound >= difficulty.maxWaves) {
-            phase = RoundPhase.COMPLETE
-            roundTotalSpawns = 0
-            updateBossBar()
-            broadcast("&6&lVICTORY! &eAll ${difficulty.maxWaves} rounds cleared!")
-            GameManager.instance.endMatch(MatchEndReason.BastionWin)
-            onAllRoundsCleared()
-        } else {
-            val nextIntermission = if (currentRound + 1 == difficulty.maxWaves) {
-                difficulty.preBossIntermissionSeconds
-            } else {
-                difficulty.intermissionSeconds
+        when {
+            currentRound >= RoundSchedule.MAX_FREEPLAY_ROUND -> endCampaignVictory()
+            currentRound >= difficulty.maxWaves && !freeplayEnabled -> startFreeplayPoll()
+            else -> {
+                val nextIntermission = if (currentRound + 1 == difficulty.maxWaves) {
+                    difficulty.preBossIntermissionSeconds
+                } else {
+                    difficulty.intermissionSeconds
+                }
+                enterIntermission(nextIntermission)
             }
-            enterIntermission(nextIntermission)
         }
-    }
-
-    private fun onlineBluePlayers(): List<Player> =
-        PlayerManager.instance.findUsersInTeam(Team.Blue)
-            .mapNotNull { it.bukkitPlayer }
-
-    private fun broadcast(message: String) {
-        onlineBluePlayers().forEach { it.sendMessage(Textial.info.format(message)) }
     }
 }
